@@ -467,6 +467,7 @@ export const FileDiffView = ({
             '& .diff-number-clickable': { cursor: 'pointer', '&:hover': { color: 'primary.main' } },
             '& .diff-marker': { width: 16, flexShrink: 0, color: 'text.secondary', userSelect: 'none' },
             '& .diff-text': { whiteSpace: 'pre' },
+            '& .diff-cell .diff-text': { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: 0 },
             '& .diff-no-newline': { color: 'text.disabled' },
           }}
         >
