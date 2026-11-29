@@ -51,7 +51,7 @@ import { DescriptionDialog } from './DescriptionDialog.tsx'
 import { DiffControls } from './DiffControls.tsx'
 import { DivergenceDialog } from './DivergenceDialog.tsx'
 import { FileDiffView } from './FileDiffView.tsx'
-import { FileBrowser, FileSidebar, type OpenRequest } from './FileTree.tsx'
+import { useFileBrowser, type OpenRequest } from './FileTree.tsx'
 import { EvologPanel, OperationsPanel } from './HistoryPanels.tsx'
 import { PullRequestDialog } from './PullRequestDialog.tsx'
 import { PushDialog } from './PushDialog.tsx'
@@ -418,6 +418,13 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
       }),
     [],
   )
+  // The sidebar is opened while the file browser is shown because the file tree is only in the sidebar.
+  useEffect(() => {
+    if (view === 'files') {
+      localStorage.setItem(sidebarKey, 'true')
+      setSidebar(true)
+    }
+  }, [view])
   // openSidebarFile opens the file selected in the sidebar in the file browser of the working copy.
   const openSidebarFile = useCallback(
     (file: string) => {
@@ -429,6 +436,25 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
     },
     [workingCopy, browseFiles],
   )
+  const files = useFileBrowser({
+    repoPath: path,
+    revision: treeTarget,
+    workingCopy,
+    request: fileRequest,
+    hidden: view !== 'files',
+    onOpenWorkingCopy: openSidebarFile,
+    onRestore: restoreFiles,
+    onClose: closeFiles,
+    onHistory: showHistory,
+  })
+  // showFiles shows the file browser opened before, or the files of the selected revision if it is not opened yet.
+  const showFiles = useCallback(() => {
+    if (treeTarget) {
+      setView('files')
+    } else if (selectedCommit) {
+      browseFiles(selectedCommit)
+    }
+  }, [treeTarget, selectedCommit, browseFiles])
 
   const slide = useCallback(
     (direction: 'down' | 'up') => {
@@ -916,13 +942,13 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
           {error.message}
         </Alert>
       )}
-      <Stack direction="row" sx={{ flex: 1, minHeight: 0, display: view === 'files' ? 'none' : 'flex' }}>
-        {sidebar && workingCopy && <FileSidebar repoPath={path} revision={workingCopy} onOpen={openSidebarFile} />}
-        <Stack sx={{ width: '45%', flexShrink: 0, borderRight: 1, borderColor: 'divider' }}>
+      <Stack direction="row" sx={{ flex: 1, minHeight: 0 }}>
+        {sidebar && files.tree}
+        <Stack sx={view === 'files' ? { flex: 1, minWidth: 0 } : { width: '45%', flexShrink: 0, borderRight: 1, borderColor: 'divider' }}>
           <Stack direction="row" sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
             <Tabs
-              value={view === 'log' || view === 'bookmarks' || view === 'oplog' || view === 'workspaces' ? view : false}
-              onChange={(_, v) => showView(v)}
+              value={view === 'evolog' ? false : view}
+              onChange={(_, v) => (v === 'files' ? showFiles() : showView(v))}
               variant="scrollable"
               sx={{ flex: 1, minWidth: 0 }}
             >
@@ -930,6 +956,7 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
               <Tab value="bookmarks" label="Bookmarks" />
               <Tab value="oplog" label="Operations" />
               <Tab value="workspaces" label="Workspaces" />
+              <Tab value="files" label="Files" disabled={!treeTarget && !selectedCommit} />
             </Tabs>
             {view === 'log' && selecting && (
               <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
@@ -942,110 +969,108 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
               </Button>
             )}
           </Stack>
-          <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-            {view === 'bookmarks' && (
-              <BookmarksPanel
-                bookmarks={bookmarks}
-                selected={bookmarkSelected}
-                onSelect={setBookmarkSelected}
-                onDelete={deleteBookmark}
-                onForget={forgetBookmark}
-                onToggleTracking={toggleTracking}
-              />
-            )}
-            {view === 'oplog' && (
-              <OperationsPanel
-                operations={operations}
-                selected={opSelected}
-                onSelect={setOpSelected}
-                onRevert={(i) => revertOperation(operations[i].id)}
-                onRestore={(i) => setRestoring(operations[i].id)}
-              />
-            )}
-            {view === 'workspaces' && (
-              <WorkspacesPanel
-                repoPath={path}
-                workspaces={workspaces}
-                selected={workspaceSelected}
-                onSelect={setWorkspaceSelected}
-                onOpen={openWorkspace}
-                onRemove={setRemovingWorkspace}
-                onForget={forgetWorkspace}
-                onRename={() => setRenamingWorkspace(true)}
-                onUpdateStale={() => run(() => repositoryClient.updateStale({ path }), false)}
-              />
-            )}
-            {view === 'evolog' && <EvologPanel entries={evolog} selected={evologSelected} onSelect={setEvologSelected} />}
-            {view === 'log' && (
-              <RevisionGraph
-                rows={rows}
-                selected={selected}
-                checked={checked}
-                marks={marks}
-                approved={approved}
-                reviews={reviews}
-                pullRequests={pullRequests}
-                agents={agents ?? []}
-                selecting={selecting}
-                onSelect={selectIndex}
-                onToggleChecked={(i) => toggleChecked(commits[i])}
-              />
-            )}
-          </Box>
+          {view === 'files' ? (
+            <>
+              {files.tabs}
+              {files.content}
+            </>
+          ) : (
+            <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              {view === 'bookmarks' && (
+                <BookmarksPanel
+                  bookmarks={bookmarks}
+                  selected={bookmarkSelected}
+                  onSelect={setBookmarkSelected}
+                  onDelete={deleteBookmark}
+                  onForget={forgetBookmark}
+                  onToggleTracking={toggleTracking}
+                />
+              )}
+              {view === 'oplog' && (
+                <OperationsPanel
+                  operations={operations}
+                  selected={opSelected}
+                  onSelect={setOpSelected}
+                  onRevert={(i) => revertOperation(operations[i].id)}
+                  onRestore={(i) => setRestoring(operations[i].id)}
+                />
+              )}
+              {view === 'workspaces' && (
+                <WorkspacesPanel
+                  repoPath={path}
+                  workspaces={workspaces}
+                  selected={workspaceSelected}
+                  onSelect={setWorkspaceSelected}
+                  onOpen={openWorkspace}
+                  onRemove={setRemovingWorkspace}
+                  onForget={forgetWorkspace}
+                  onRename={() => setRenamingWorkspace(true)}
+                  onUpdateStale={() => run(() => repositoryClient.updateStale({ path }), false)}
+                />
+              )}
+              {view === 'evolog' && <EvologPanel entries={evolog} selected={evologSelected} onSelect={setEvologSelected} />}
+              {view === 'log' && (
+                <RevisionGraph
+                  rows={rows}
+                  selected={selected}
+                  checked={checked}
+                  marks={marks}
+                  approved={approved}
+                  reviews={reviews}
+                  pullRequests={pullRequests}
+                  agents={agents ?? []}
+                  selecting={selecting}
+                  onSelect={selectIndex}
+                  onToggleChecked={(i) => toggleChecked(commits[i])}
+                />
+              )}
+            </Box>
+          )}
         </Stack>
-        <Stack sx={{ flex: 1, minWidth: 0 }}>
-          <Stack
-            direction="row"
-            sx={{ minHeight: 36, px: 1, justifyContent: 'flex-end', alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}
-          >
-            <DiffControls navigation={diffNavigation} />
+        {view !== 'files' && (
+          <Stack sx={{ flex: 1, minWidth: 0 }}>
+            <Stack
+              direction="row"
+              sx={{ minHeight: 36, px: 1, justifyContent: 'flex-end', alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}
+            >
+              <DiffControls navigation={diffNavigation} />
+            </Stack>
+            <Box ref={detailRef} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              {view === 'evolog' && (
+                <Box sx={{ p: 2 }}>
+                  {evolog[evologSelected]?.files.map((f) => (
+                    <FileDiffView
+                      key={f.path}
+                      file={f}
+                      split={split}
+                      preview={preview}
+                      repoPath={path}
+                      revision={evolog[evologSelected].commitId}
+                      oldRevision={undefined}
+                      onHistory={showHistory}
+                    />
+                  ))}
+                </Box>
+              )}
+              {(view === 'log' || view === 'bookmarks' || view === 'oplog') && selectedCommit && (
+                <RevisionDetail
+                  key={selectedCommit.commitId}
+                  path={path}
+                  commit={selectedCommit}
+                  split={split}
+                  preview={preview}
+                  reviews={reviews.get(selectedCommit.changeId)}
+                  onHistory={showHistory}
+                  onRestore={(commit, file) => setRestoringFile({ commit, file })}
+                  onResolveDivergence={setDivergent}
+                  onReview={view === 'log' && !mode ? () => startReview(targets()) : undefined}
+                  onMenu={view === 'log' && !mode ? setMenu : undefined}
+                />
+              )}
+            </Box>
           </Stack>
-          <Box ref={detailRef} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-            {view === 'evolog' && (
-              <Box sx={{ p: 2 }}>
-                {evolog[evologSelected]?.files.map((f) => (
-                  <FileDiffView
-                    key={f.path}
-                    file={f}
-                    split={split}
-                    preview={preview}
-                    repoPath={path}
-                    revision={evolog[evologSelected].commitId}
-                    oldRevision={undefined}
-                    onHistory={showHistory}
-                  />
-                ))}
-              </Box>
-            )}
-            {(view === 'log' || view === 'bookmarks' || view === 'oplog') && selectedCommit && (
-              <RevisionDetail
-                key={selectedCommit.commitId}
-                path={path}
-                commit={selectedCommit}
-                split={split}
-                preview={preview}
-                reviews={reviews.get(selectedCommit.changeId)}
-                onHistory={showHistory}
-                onRestore={(commit, file) => setRestoringFile({ commit, file })}
-                onResolveDivergence={setDivergent}
-                onReview={view === 'log' && !mode ? () => startReview(targets()) : undefined}
-                onMenu={view === 'log' && !mode ? setMenu : undefined}
-              />
-            )}
-          </Box>
-        </Stack>
+        )}
       </Stack>
-      {treeTarget && (
-        <FileBrowser
-          repoPath={path}
-          revision={treeTarget}
-          request={fileRequest}
-          hidden={view !== 'files'}
-          onRestore={restoreFiles}
-          onClose={closeFiles}
-          onHistory={showHistory}
-        />
-      )}
 
       <Menu open={repoMenuAnchor !== undefined} anchorEl={repoMenuAnchor} onClose={() => setRepoMenuAnchor(undefined)}>
         {repositoryMenuItem('Commit', 'c', startCommit)}

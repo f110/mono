@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@connectrpc/connect-query'
 import { useRouter } from '@tanstack/react-router'
 import { Box, Button, IconButton, Stack, Tab, Tabs, TextField, ToggleButton, Typography } from '@mui/material'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
@@ -15,14 +14,13 @@ import { isMarkdown } from './FileDiffView.tsx'
 import { Markdown } from './Markdown.tsx'
 
 // FileTreePanel shows the files of the revision. The keys are handled by the parent. filter shows the matching files
-// flatly instead of the tree. help is the description of the keys shown under the filter.
+// flatly instead of the tree.
 export const FileTreePanel = ({
   nodes,
   selected,
   filter,
   filterRef,
   placeholder,
-  help,
   onFilterChange,
   onSelect,
 }: {
@@ -31,7 +29,6 @@ export const FileTreePanel = ({
   filter: string
   filterRef: RefObject<HTMLInputElement | null>
   placeholder: string
-  help?: string
   onFilterChange: (filter: string) => void
   onSelect: (index: number) => void
 }) => {
@@ -56,11 +53,6 @@ export const FileTreePanel = ({
             }
           }}
         />
-        {help && (
-          <Typography variant="caption" color="text.secondary">
-            {help}
-          </Typography>
-        )}
       </Box>
       {nodes.map((n, i) => (
         <Box
@@ -181,10 +173,14 @@ export const FileView = ({
 
 // useFileTree returns the visible nodes of the file tree of the revision. filter shows the matching files flatly instead
 // of the tree. toggle expands the directory if open is true, collapses it if false and flips it if undefined.
-const useFileTree = (repoPath: string, commitId: string, initialExpanded: string[]) => {
+const useFileTree = (repoPath: string, commitId: string | undefined, initialExpanded: string[]) => {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(initialExpanded))
   const [filter, setFilter] = useState('')
-  const { data } = useQuery(RepositoryService.method.listFiles, { path: repoPath, revision: commitId }, { staleTime: Infinity })
+  const { data } = useQuery(
+    RepositoryService.method.listFiles,
+    { path: repoPath, revision: commitId ?? '' },
+    { enabled: commitId !== undefined, staleTime: Infinity },
+  )
   const nodes = useMemo(() => {
     const files = data?.files ?? []
     if (filter) {
@@ -213,28 +209,38 @@ type ActiveFile = { file: string; scrollTop: number; seq: number }
 // OpenRequest asks the file browser to open the file. seq changes every time the file is requested.
 export type OpenRequest = { file: string; seq: number }
 
-// FileBrowser shows the file tree of the revision and the opened files in the tabs. Opening the file pushes the position
-// to the history, so the browser back returns to the file and the scroll position opened before. onRestore is called
-// with the revision of the position restored by the browser back and forward. The keys are handled only while it is
-// not hidden, and the tabs and the preview of Markdown are kept while it is hidden. Markdown is previewed by default, and m
-// toggles it to the source. request opens the file every time its seq changes.
-export const FileBrowser = ({
+// FileBrowser is the parts of the file browser placed in the repository: the sidebar of the file tree, the tabs of the
+// opened files and the content of the active file.
+export type FileBrowser = { tree: ReactNode; tabs: ReactNode; content: ReactNode }
+
+// useFileBrowser returns the file browser of the revision. Opening the file pushes the position to the history, so the
+// browser back returns to the file and the scroll position opened before. onRestore is called with the revision of the
+// position restored by the browser back and forward. The keys are handled only while it is not hidden, and the tabs and
+// the preview of Markdown are kept while it is hidden. Markdown is previewed by default, and m toggles it to the source.
+// request opens the file every time its seq changes. Nothing is shown until revision is given.
+// The tree shows the files of revision while it is not hidden, and the files of workingCopy while it is hidden. The file
+// selected in the tree of workingCopy is passed to onOpenWorkingCopy.
+export const useFileBrowser = ({
   repoPath,
   revision,
+  workingCopy,
   hidden,
   request,
+  onOpenWorkingCopy,
   onRestore,
   onClose,
   onHistory,
 }: {
   repoPath: string
-  revision: FileRevision
+  revision?: FileRevision
+  workingCopy?: FileRevision
   hidden: boolean
   request?: OpenRequest
+  onOpenWorkingCopy: (file: string) => void
   onRestore: (revision: FileRevision) => void
   onClose: () => void
   onHistory: (file: string) => void
-}) => {
+}): FileBrowser => {
   const { history } = useRouter()
   const initial = useMemo(() => fileLocation(history.location.state, repoPath), [history, repoPath])
   const [tabs, setTabs] = useState<string[]>(() => (initial ? [initial.file] : []))
@@ -243,7 +249,8 @@ export const FileBrowser = ({
   )
   const [selectedPath, setSelectedPath] = useState<string | undefined>(initial?.file)
   const [preview, setPreview] = useState(true)
-  const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, revision.commitId, initial ? parentDirs(initial.file) : [])
+  const treeRevision = hidden ? workingCopy : revision
+  const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, initial ? parentDirs(initial.file) : [])
   const filterRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const scrolls = useRef(new Map<string, number>())
@@ -269,7 +276,7 @@ export const FileBrowser = ({
   // current entry of the history.
   const open = useCallback(
     (file: string) => {
-      if (active?.file === file) {
+      if (!revision || active?.file === file) {
         return
       }
       const scrollTop = scrolls.current.get(file) ?? 0
@@ -388,133 +395,97 @@ export const FileBrowser = ({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [hidden, nodes, selected, toggle, tabs, active, open, close, onClose])
 
-  return (
-    <Stack direction="row" sx={{ flex: 1, minHeight: 0, display: hidden ? 'none' : 'flex' }}>
-      <Box sx={{ width: '30%', flexShrink: 0, overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 1, pt: 1 }}>
-          <Button size="small" title="1 / Esc" startIcon={<ArrowBackIcon />} onClick={onClose}>
-            Log
-          </Button>
-          <Typography variant="body2" color="text.secondary">
-            Files at{' '}
-            <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
-              {revision.changeId.slice(0, 8)}
-            </Box>
-          </Typography>
-        </Stack>
-        <FileTreePanel
-          nodes={nodes}
-          selected={selected}
-          filter={filter}
-          filterRef={filterRef}
-          placeholder="Filter (/ to focus)"
-          help="j/k or ↓/↑: move, h/l: fold/unfold, Enter: open, H/L: previous/next tab, x: close the tab, m: preview, /: filter, 1 or Esc: log"
-          onFilterChange={(f) => {
-            setFilter(f)
-            setSelectedPath(undefined)
-          }}
-          onSelect={(i) => {
-            const n = nodes[i]
-            setSelectedPath(n.path)
-            if (n.dir) {
-              toggle(n.path)
-            } else {
-              open(n.path)
-            }
-          }}
-        />
-      </Box>
-      <Stack sx={{ flex: 1, minWidth: 0 }}>
-        {tabs.length > 0 && (
-          <Tabs value={active?.file ?? false} onChange={(_, v) => open(v)} variant="scrollable" sx={{ borderBottom: 1, borderColor: 'divider' }}>
-            {tabs.map((t) => (
-              <Tab
-                key={t}
-                value={t}
-                title={t}
-                sx={{ fontFamily: 'monospace' }}
-                label={
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    <span>{t.split('/').pop()}</span>
-                    <IconButton
-                      component="span"
-                      size="small"
-                      sx={{ p: 0 }}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        close(t)
-                      }}
-                    >
-                      <CloseIcon fontSize="inherit" />
-                    </IconButton>
-                  </Stack>
-                }
-              />
-            ))}
-          </Tabs>
-        )}
-        <Box
-          ref={contentRef}
-          onScroll={(e) => {
-            if (active && !hidden) {
-              scrolls.current.set(active.file, e.currentTarget.scrollTop)
-            }
-          }}
-          sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}
-        >
-          {active ? (
-            <FileView
-              key={`${revision.commitId}:${active.file}:${active.seq}`}
-              repoPath={repoPath}
-              revision={revision.commitId}
-              file={active.file}
-              scrollRef={contentRef}
-              scrollTop={active.scrollTop}
-              preview={preview}
-              onTogglePreview={() => setPreview((p) => !p)}
-              onHistory={() => onHistory(active.file)}
-            />
-          ) : (
-            <Typography color="text.secondary" sx={{ p: 2 }}>
-              Select the file from the tree
-            </Typography>
-          )}
-        </Box>
-      </Stack>
-    </Stack>
-  )
-}
-
-// FileSidebar shows the file tree of the revision beside the log. onOpen is called with the file selected in the tree to
-// open it in the file browser.
-export const FileSidebar = ({ repoPath, revision, onOpen }: { repoPath: string; revision: FileRevision; onOpen: (file: string) => void }) => {
-  const { nodes, filter, setFilter, toggle } = useFileTree(repoPath, revision.commitId, [])
-  const filterRef = useRef<HTMLInputElement>(null)
-
-  return (
+  const tree = treeRevision && (
     <Box sx={{ width: 280, flexShrink: 0, overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
       <Typography variant="body2" color="text.secondary" sx={{ px: 1, pt: 1 }}>
         Files at{' '}
         <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
-          {revision.changeId.slice(0, 8)}
+          {treeRevision.changeId.slice(0, 8)}
         </Box>
       </Typography>
       <FileTreePanel
         nodes={nodes}
-        selected={-1}
+        selected={hidden ? -1 : selected}
         filter={filter}
         filterRef={filterRef}
-        placeholder="Filter"
-        onFilterChange={setFilter}
+        placeholder={hidden ? 'Filter' : 'Filter (/ to focus)'}
+        onFilterChange={(f) => {
+          setFilter(f)
+          setSelectedPath(undefined)
+        }}
         onSelect={(i) => {
           const n = nodes[i]
+          setSelectedPath(n.path)
           if (n.dir) {
             toggle(n.path)
+          } else if (hidden) {
+            onOpenWorkingCopy(n.path)
           } else {
-            onOpen(n.path)
+            open(n.path)
           }
         }}
       />
     </Box>
   )
+
+  const tabBar = tabs.length > 0 && (
+    <Tabs value={active?.file ?? false} onChange={(_, v) => open(v)} variant="scrollable" sx={{ borderBottom: 1, borderColor: 'divider' }}>
+      {tabs.map((t) => (
+        <Tab
+          key={t}
+          value={t}
+          title={t}
+          sx={{ fontFamily: 'monospace' }}
+          label={
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <span>{t.split('/').pop()}</span>
+              <IconButton
+                component="span"
+                size="small"
+                sx={{ p: 0 }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  close(t)
+                }}
+              >
+                <CloseIcon fontSize="inherit" />
+              </IconButton>
+            </Stack>
+          }
+        />
+      ))}
+    </Tabs>
+  )
+
+  const content = (
+    <Box
+      ref={contentRef}
+      onScroll={(e) => {
+        if (active && !hidden) {
+          scrolls.current.set(active.file, e.currentTarget.scrollTop)
+        }
+      }}
+      sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}
+    >
+      {revision && active ? (
+        <FileView
+          key={`${revision.commitId}:${active.file}:${active.seq}`}
+          repoPath={repoPath}
+          revision={revision.commitId}
+          file={active.file}
+          scrollRef={contentRef}
+          scrollTop={active.scrollTop}
+          preview={preview}
+          onTogglePreview={() => setPreview((p) => !p)}
+          onHistory={() => onHistory(active.file)}
+        />
+      ) : (
+        <Typography color="text.secondary" sx={{ p: 2 }}>
+          Select the file from the tree
+        </Typography>
+      )}
+    </Box>
+  )
+
+  return { tree, tabs: tabBar, content }
 }
