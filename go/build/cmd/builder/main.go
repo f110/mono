@@ -647,9 +647,11 @@ type gitDataUpdater struct {
 	FSM *fsm.FSM
 	opt Options
 
-	grpcServer *grpc.Server
-	updater    *git.Updater
-	locker     leaderelection.Locker
+	grpcServer       *grpc.Server
+	updater          *git.Updater
+	locker           leaderelection.Locker
+	packfileCacheOpt packfileCacheOptions
+	packCache        *git.PackfileCache
 
 	Listen          string
 	LockFilePath    string
@@ -689,6 +691,7 @@ func (u *gitDataUpdater) Flags(fs *flag.FlagSet) {
 	fs.Int("refresh-workers", "Number of workers for refreshing repositories").Var(&u.RefreshWorkers).Default(1)
 	fs.Duration("repack-interval", "Interval for repacking the repositories which are stored in the database (--git-data-dsn). "+
 		"If set zero, the repack is disabled.").Var(&u.RepackInterval).Default(24 * time.Hour)
+	u.packfileCacheOpt.flags(fs)
 }
 
 func (u *gitDataUpdater) init(ctx context.Context) (fsm.State, error) {
@@ -703,7 +706,8 @@ func (u *gitDataUpdater) init(ctx context.Context) (fsm.State, error) {
 		return fsm.Error(err)
 	}
 	d := dao.NewOptions(conn)
-	backend, storageClient, err := newGitDataBackend(ctx, u.opt, nil)
+	u.packCache = u.packfileCacheOpt.newPackfileCache()
+	backend, storageClient, err := newGitDataBackend(ctx, u.opt, u.packCache)
 	if err != nil {
 		return fsm.Error(err)
 	}
@@ -776,6 +780,9 @@ func (u *gitDataUpdater) shutdown(_ context.Context) (fsm.State, error) {
 		u.grpcServer.GracefulStop()
 		logger.Log.Info("Shutdown git-data updater")
 	}
+	if u.packCache != nil {
+		u.packCache.Close()
+	}
 	return fsm.Finish()
 }
 
@@ -785,13 +792,11 @@ type gitDataService struct {
 	FSM *fsm.FSM
 	opt Options
 
-	grpcServer *grpc.Server
-	packCache  *git.PackfileCache
+	grpcServer       *grpc.Server
+	packfileCacheOpt packfileCacheOptions
+	packCache        *git.PackfileCache
 
-	Listen                     string
-	PackfileCacheSize          int64
-	PackfileCacheTTL           time.Duration
-	PackfileCacheSweepInterval time.Duration
+	Listen string
 }
 
 func newGitDataService() *gitDataService {
@@ -816,10 +821,7 @@ func (s *gitDataService) Flags(fs *flag.FlagSet) {
 	s.opt.GitHubClient.Flags(fs)
 	gitDataBackendFlags(fs, &s.opt)
 	fs.String("listen", "Listen addr of the gRPC server of git-data-service").Var(&s.Listen).Default(":8056")
-	fs.Int64("packfile-cache-size", "Maximum total bytes of packfiles cached in memory. If set zero, the in-memory packfile cache is disabled.").
-		Var(&s.PackfileCacheSize).Default(256 * 1024 * 1024)
-	fs.Duration("packfile-cache-ttl", "Lifetime of an in-memory cached packfile").Var(&s.PackfileCacheTTL).Default(1 * time.Hour)
-	fs.Duration("packfile-cache-sweep-interval", "Interval for reclaiming expired in-memory packfiles").Var(&s.PackfileCacheSweepInterval).Default(6 * time.Hour)
+	s.packfileCacheOpt.flags(fs)
 }
 
 func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
@@ -831,9 +833,7 @@ func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
 		return fsm.Error(err)
 	}
 	d := dao.NewOptions(conn)
-	if s.PackfileCacheSize > 0 {
-		s.packCache = git.NewPackfileCache(s.PackfileCacheTTL, s.PackfileCacheSweepInterval, s.PackfileCacheSize)
-	}
+	s.packCache = s.packfileCacheOpt.newPackfileCache()
 	backend, _, err := newGitDataBackend(ctx, s.opt, s.packCache)
 	if err != nil {
 		return fsm.Error(err)
@@ -878,6 +878,28 @@ func (s *gitDataService) shutdown(_ context.Context) (fsm.State, error) {
 		s.packCache.Close()
 	}
 	return fsm.Finish()
+}
+
+// packfileCacheOptions is the options of the in-memory cache of the packfiles in the object storage (--git-data-storage-*).
+type packfileCacheOptions struct {
+	Size          int64
+	TTL           time.Duration
+	SweepInterval time.Duration
+}
+
+func (o *packfileCacheOptions) flags(fs *flag.FlagSet) {
+	fs.Int64("packfile-cache-size", "Maximum total bytes of packfiles cached in memory. If set zero, the in-memory packfile cache is disabled.").
+		Var(&o.Size).Default(256 * 1024 * 1024)
+	fs.Duration("packfile-cache-ttl", "Lifetime of an in-memory cached packfile").Var(&o.TTL).Default(1 * time.Hour)
+	fs.Duration("packfile-cache-sweep-interval", "Interval for reclaiming expired in-memory packfiles").Var(&o.SweepInterval).Default(6 * time.Hour)
+}
+
+// newPackfileCache returns nil if the cache is disabled.
+func (o *packfileCacheOptions) newPackfileCache() *git.PackfileCache {
+	if o.Size <= 0 {
+		return nil
+	}
+	return git.NewPackfileCache(o.TTL, o.SweepInterval, o.Size)
 }
 
 // buildServerConfig converts the runtime Options into a curated, human-meaningful

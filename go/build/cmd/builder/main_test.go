@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/pflag"
+
 	"go.f110.dev/mono/go/build/database"
+	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/github"
@@ -119,6 +122,14 @@ func TestGitDataRepositories(t *testing.T) {
 	assertion.True(t, got[0] != b)
 	assertion.Equal(t, got[0].URL, "https://example.com/b2.git")
 	assertion.True(t, got[1] == c)
+}
+
+func TestGitDataUpdater_Flags(t *testing.T) {
+	fs := flag.NewFlagSet("git-data-updater", pflag.ContinueOnError)
+	newGitDataUpdater().Flags(fs)
+
+	err := fs.Parse([]string{"--packfile-cache-size=1024", "--packfile-cache-ttl=1m", "--packfile-cache-sweep-interval=1m"})
+	assertion.MustNoError(t, err)
 }
 
 func TestGitDataUpdater_Run(t *testing.T) {
