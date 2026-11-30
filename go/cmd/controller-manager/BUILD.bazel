@@ -57,7 +57,7 @@ sh_binary(
         "run",
         "--kind=$(location @kind//:file)",
         "--manifest=$(location //manifests/deploy/controller-manager/dev:dev)",
-        "--images=registry.f110.dev/tools/controller-manager:latest=$(location //containers/controller-manager:image.tar)",
+        "--images=repo.center.x.f110.dev/tools/controller-manager:latest=$(location //containers/controller-manager:image.tar)",
     ],
     data = [
         "//containers/controller-manager:image.tar",

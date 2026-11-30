@@ -20,7 +20,7 @@ spec:
       serviceAccountName: mono-controller-manager
       containers:
         - name: controller
-          image: registry.f110.dev/tools/controller-manager:latest
+          image: repo.center.x.f110.dev/tools/controller-manager:latest
           imagePullPolicy: IfNotPresent
           args:
             - --lease-lock-name=mono-controller-manager

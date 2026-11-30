@@ -1,3 +1,4 @@
+load("//build/rules/artifact:def.bzl", "cd_artifact")
 load("//build/rules/kustomize:kustomization.bzl", "kustomization")
 
 kustomization(
@@ -16,4 +17,11 @@ kustomization(
         "//manifests/rbac/nats",
     ],
     visibility = ["//visibility:public"],
+)
+
+# The overlays of the environments are in the repository of GitOps.
+cd_artifact(
+    name = "delivery",
+    manifests = [":base"],
+    repository = "repo.center.x.f110.dev/tools/controller-manager/manifests",
 )
