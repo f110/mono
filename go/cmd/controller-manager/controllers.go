@@ -42,6 +42,7 @@ const (
 	ControllerMinIOUser          = "minio-user"
 	ControllerConsulBackup       = "consul-backup"
 	ControllerNATSJetStream      = "nats-jetstream"
+	ControllerMySQLDatabase      = "mysql-database"
 )
 
 type ChildController struct {
@@ -167,6 +168,13 @@ var AllChildControllers = ChildControllers{
 				return nil, xerrors.WithStack(err)
 			}
 			return c, nil
+		},
+		Enable: true,
+	},
+	{
+		Name: ControllerMySQLDatabase,
+		New: func(_ context.Context, p *Controllers, core *k8sclient.InformerFactory, factory *client.InformerFactory, _ *thirdpartyclient.InformerFactory) (controller, error) {
+			return controllers.NewMySQLDatabaseController(p.coreClient, p.k8sClient, p.client, core, factory), nil
 		},
 		Enable: true,
 	},
