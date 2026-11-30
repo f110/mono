@@ -4,6 +4,7 @@ load("//build/rules/artifact:def.bzl", "cd_artifact")
 go_library(
     name = "codexel_lib",
     srcs = ["main.go"],
+    embedsrcs = ["codexel-agent-trailer.zsh"],
     importpath = "go.f110.dev/mono/go/cmd/codexel",
     visibility = ["//visibility:private"],
     deps = [

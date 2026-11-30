@@ -43,7 +43,7 @@ Refs: #121, #122
 
 | パス | 提供するもの |
 |---|---|
-| `go/cmd/codexel` | エントリポイント。フラグ処理とサーバー起動、エージェントへの MCP の登録 (`setup`) |
+| `go/cmd/codexel` | エントリポイント。フラグ処理とサーバー起動、エージェントへの MCP の登録と Trailer のフックのインストール (`setup`) |
 | `go/codexel/server` | Connect API と MCP のハンドラ、静的ファイル配信 |
 | `go/codexel/static` | embed したフロントエンド (`//go:embed`) |
 | `go/codexel/review` | レビューの保存と、リビジョン書き換え時のコメントの追従 |
@@ -421,7 +421,35 @@ Agent-Session: <セッション ID>
 - opencode はセッション ID を環境変数で渡さないので、プラグインの `shell.env` フックで `input.sessionID` を `OPENCODE_SESSION_ID` に設定する。
   この値は herdr の opencode 統合が `agent_session` として報告する sessionID と同じ
 - 既に `Agent-Session` がある場合は追加しない (既存の `-t` は重複を許すので、重複しない専用フラグにする)
-- エージェントへの指示は CLAUDE.md 等に書く (例: コミット後に `jj-trailer --agent-session -r <rev>` を実行する)
+
+Claude Code では、エージェントへの指示ではなく Bash ツールのフックで `jj-trailer --agent-session` を実行する。
+コマンドの文字列は解析しないので、`make` やスクリプトの中で実行された jj にも効く。
+
+- PreToolUse: フックの入力の `cwd` で実行前の最新のオペレーション ID を求め、`cwd` と一緒に `tool_use_id` をキーにして `$TMPDIR` に保存する。
+  `cwd` が jj のリポジトリでなければ何もしない
+- PostToolUse と PostToolUseFailure: 保存した `cwd` で、実行前のオペレーションに存在しなかったコミット
+  (`(mutable() & ~description(exact:"")) ~ at_operation(<op>, all())`) を求め、実行前 (`--at-op <op>`) と説明が変わったものにだけ
+  `jj-trailer --agent-session -r change_id(<id>)` を実行する
+    - 終了コードが 0 以外のコマンドでは PostToolUse が呼ばれないので、コミットした後に失敗したコマンドのために PostToolUseFailure にも登録する
+    - rebase で書き換わっただけのコミットは説明が変わらないので対象にしない
+    - 1 回のコマンドで親子が両方対象になると親に付けたときに子の commit ID が変わるので、change ID で指定する
+    - `cwd` はワークスペースのサブディレクトリのことがあり、`jj -R` はワークスペースのルートでないとエラーになるので、`cwd` に移動して jj を実行する
+- フックの環境には `CLAUDE_CODE_SESSION_ID` があるので、`jj-trailer` はそのまま使える
+- jq、jj、`jj-trailer` のどれかが PATH になければ何もしない。フックは Bash の実行を妨げない
+- インストールは `codexel setup` (§9.3) で行う。スクリプトを `~/.claude/hooks/codexel-agent-trailer.zsh` に書き、
+  `~/.claude/settings.json` の `hooks` の PreToolUse / PostToolUse / PostToolUseFailure に matcher `Bash` で登録する
+    - Claude Code にフックを登録するコマンドはないので `settings.json` を直接編集する。ほかの設定とキーの順序はそのまま残す
+    - 既にこのスクリプトを実行する登録があれば消してから登録し直す。何度実行しても同じ結果になる
+    - スクリプトは上書きする。手で編集した内容は残らない
+
+制約:
+
+- Bash ツールで実行されたコマンドだけが対象になる
+- 判定は PreToolUse の時点の `cwd` で行うので、1 回の Bash の中で `cd` した先や `jj -R` で指定したリポジトリのコミットには付かない
+- エージェントのコマンドの実行中に、同じリポジトリで人が説明を変えたコミットにも付く可能性がある
+- `jj-trailer` は既に `Agent-Session` がある説明には付けないので、別のセッションの Trailer を引き継いだコミット (`jj split` の残りの部分など) はそのままになる
+- Bash 1 回あたり約 100ms、Trailer を 1 つ付けると約 200ms 実行時間が増える
+- Claude Code 以外のエージェントでは、エージェントへの指示を CLAUDE.md 等に書く (例: コミット後に `jj-trailer --agent-session -r <rev>` を実行する)
 
 ### 6.2 Codexel での読み取り
 
@@ -544,7 +572,7 @@ codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
 
 - 起動したらブラウザを開く
 - `--issue-url` は Trailer の `#N` をリンクにする Issue トラッカーの URL (§6.3)
-- `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。今は MCP の登録 (§5.4) だけを行う
+- `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。MCP の登録 (§5.4) と、Trailer を付けるフックのインストール (§6.1) を行う
 
 ## 10. 段階実装
 

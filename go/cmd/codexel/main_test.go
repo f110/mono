@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
@@ -90,4 +91,113 @@ func TestRegisterMCPFailsToAdd(t *testing.T) {
 	t.Setenv("PATH", dir)
 
 	assertion.MustError(t, registerMCP(t.Context(), "http://localhost:7480/mcp"))
+}
+
+func TestInstallTrailerHook(t *testing.T) {
+	home := t.TempDir()
+	assertion.MustNoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0755))
+	settings := `{
+  "env": {"A": "a && b <c>"},
+  "hooks": {
+    "SessionStart": [{"matcher": "*", "hooks": [{"type": "command", "command": "bash herdr.sh session"}]}],
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "zsh \"$HOME/.claude/hooks/codexel-agent-trailer.zsh\" old"}]},
+      {"matcher": "Edit", "hooks": [{"type": "command", "command": "other.sh"}]}
+    ]
+  },
+  "model": "opus"
+}
+`
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(home, ".claude", "settings.json"), []byte(settings), 0644))
+
+	assertion.MustNoError(t, installTrailerHook(home))
+	assertion.MustNoError(t, installTrailerHook(home))
+
+	script, err := os.ReadFile(filepath.Join(home, ".claude", "hooks", "codexel-agent-trailer.zsh"))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, script, trailerHook)
+	buf, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, string(buf), `{
+  "env": {
+    "A": "a && b <c>"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash herdr.sh session"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "other.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "zsh \"$HOME/.claude/hooks/codexel-agent-trailer.zsh\" pre"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "zsh \"$HOME/.claude/hooks/codexel-agent-trailer.zsh\" post"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "zsh \"$HOME/.claude/hooks/codexel-agent-trailer.zsh\" post"
+          }
+        ]
+      }
+    ]
+  },
+  "model": "opus"
+}
+`)
+}
+
+func TestInstallTrailerHookWithoutSettings(t *testing.T) {
+	home := t.TempDir()
+
+	assertion.MustNoError(t, installTrailerHook(home))
+
+	buf, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	assertion.MustNoError(t, err)
+	var settings struct {
+		Hooks map[string][]struct {
+			Matcher string `json:"matcher"`
+			Hooks   []struct {
+				Command string `json:"command"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	assertion.MustNoError(t, json.Unmarshal(buf, &settings))
+	assertion.Len(t, settings.Hooks, 3)
+	assertion.Equal(t, settings.Hooks["PostToolUseFailure"][0].Hooks[0].Command, `zsh "$HOME/.claude/hooks/codexel-agent-trailer.zsh" post`)
 }

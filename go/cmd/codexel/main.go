@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,7 +12,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"go.f110.dev/xerrors"
@@ -26,7 +32,21 @@ import (
 	"go.f110.dev/mono/go/logger"
 )
 
-const mcpServerName = "codexel"
+const (
+	mcpServerName     = "codexel"
+	trailerHookScript = "codexel-agent-trailer.zsh"
+)
+
+//go:embed codexel-agent-trailer.zsh
+var trailerHook []byte
+
+// trailerHookActions are the events of the hooks of Claude Code and the arguments of the script. PostToolUseFailure is
+// needed because PostToolUse is not called when the command exits with non-zero status even if it committed.
+var trailerHookActions = []struct{ Event, Action string }{
+	{Event: "PreToolUse", Action: "pre"},
+	{Event: "PostToolUse", Action: "post"},
+	{Event: "PostToolUseFailure", Action: "post"},
+}
 
 type command struct {
 	Addr        string
@@ -91,13 +111,99 @@ func (c *command) Run(ctx context.Context) error {
 	return serve(ctx, l, server.New(herdr.NewClient(socket), config.NewFile(confPath), review.NewStore(reviewDir), pullrequest.NewFile(pullRequestsPath), static.FS(), claudeProjectsDir, missing, c.IssueURL))
 }
 
-// Setup registers the MCP of the server listening on --addr to Claude Code.
+// Setup registers the MCP of the server listening on --addr to Claude Code and installs the hook which adds the
+// Agent and Agent-Session trailers.
 func (c *command) Setup(ctx context.Context) error {
 	u, err := mcpURL(c.Addr)
 	if err != nil {
 		return err
 	}
-	return registerMCP(ctx, u)
+	if err := registerMCP(ctx, u); err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+	return installTrailerHook(home)
+}
+
+// orderedObject is the JSON object which keeps the order of the keys so that rewriting the settings of the user
+// doesn't reorder them.
+type orderedObject []struct {
+	Key   string
+	Value json.RawMessage
+}
+
+func (o *orderedObject) UnmarshalJSON(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if t, err := dec.Token(); err != nil {
+		return xerrors.WithStack(err)
+	} else if t != json.Delim('{') {
+		return xerrors.New("not a JSON object")
+	}
+	*o = (*o)[:0]
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return xerrors.WithStack(err)
+		}
+		o.Set(t.(string), v)
+	}
+	return nil
+}
+
+func (o orderedObject) MarshalJSON() ([]byte, error) {
+	buf := []byte{'{'}
+	for i, v := range o {
+		if i > 0 {
+			buf = append(buf, ',')
+		}
+		k, err := marshalJSON(v.Key)
+		if err != nil {
+			return nil, err
+		}
+		buf = append(append(append(buf, k...), ':'), v.Value...)
+	}
+	return append(buf, '}'), nil
+}
+
+func (o orderedObject) Get(key string) json.RawMessage {
+	for _, v := range o {
+		if v.Key == key {
+			return v.Value
+		}
+	}
+	return nil
+}
+
+// Set replaces the value of key in place, or appends it if key doesn't exist.
+func (o *orderedObject) Set(key string, value json.RawMessage) {
+	for i, v := range *o {
+		if v.Key == key {
+			(*o)[i].Value = value
+			return
+		}
+	}
+	*o = append(*o, struct {
+		Key   string
+		Value json.RawMessage
+	}{Key: key, Value: value})
+}
+
+// hookGroup is the entry of the event in hooks of the settings of Claude Code.
+type hookGroup struct {
+	Matcher string        `json:"matcher"`
+	Hooks   []hookCommand `json:"hooks"`
+}
+
+type hookCommand struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
 }
 
 // serve serves h on l until ctx is canceled. The requests are canceled with ctx because Shutdown waits for the
@@ -164,6 +270,96 @@ func registerMCP(ctx context.Context, u string) error {
 	return nil
 }
 
+// installTrailerHook writes the hook script to ~/.claude/hooks and registers it to the Bash tool in
+// ~/.claude/settings.json. The existing registrations of the script are replaced so that running it again gives the
+// same result. Claude Code has no command to register the hooks, so settings.json is edited directly keeping the other
+// settings and the order of the keys.
+func installTrailerHook(home string) error {
+	dir := filepath.Join(home, ".claude")
+	if err := os.MkdirAll(filepath.Join(dir, "hooks"), 0755); err != nil {
+		return xerrors.WithStack(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "hooks", trailerHookScript), trailerHook, 0755); err != nil {
+		return xerrors.WithStack(err)
+	}
+
+	path := filepath.Join(dir, "settings.json")
+	var settings, hooks orderedObject
+	buf, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return xerrors.WithStack(err)
+	default:
+		if err := json.Unmarshal(buf, &settings); err != nil {
+			return xerrors.WithStack(err)
+		}
+	}
+	if v := settings.Get("hooks"); v != nil {
+		if err := json.Unmarshal(v, &hooks); err != nil {
+			return xerrors.WithStack(err)
+		}
+	}
+	for _, a := range trailerHookActions {
+		var groups []json.RawMessage
+		if v := hooks.Get(a.Event); v != nil {
+			if err := json.Unmarshal(v, &groups); err != nil {
+				return xerrors.WithStack(err)
+			}
+		}
+		var kept []json.RawMessage
+		for _, g := range groups {
+			var group hookGroup
+			if err := json.Unmarshal(g, &group); err != nil {
+				return xerrors.WithStack(err)
+			}
+			if !slices.ContainsFunc(group.Hooks, func(h hookCommand) bool { return strings.Contains(h.Command, "/.claude/hooks/"+trailerHookScript) }) {
+				kept = append(kept, g)
+			}
+		}
+		g, err := marshalJSON(hookGroup{
+			Matcher: "Bash",
+			Hooks:   []hookCommand{{Type: "command", Command: fmt.Sprintf("zsh \"$HOME/.claude/hooks/%s\" %s", trailerHookScript, a.Action)}},
+		})
+		if err != nil {
+			return err
+		}
+		v, err := marshalJSON(append(kept, g))
+		if err != nil {
+			return err
+		}
+		hooks.Set(a.Event, v)
+	}
+	v, err := marshalJSON(hooks)
+	if err != nil {
+		return err
+	}
+	settings.Set("hooks", v)
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(settings); err != nil {
+		return xerrors.WithStack(err)
+	}
+	if err := os.WriteFile(path, out.Bytes(), 0644); err != nil {
+		return xerrors.WithStack(err)
+	}
+	return nil
+}
+
+// marshalJSON is json.Marshal without escaping HTML characters so that the settings of the user (e.g. "Bash(a && b)")
+// are written as they were.
+func marshalJSON(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
 func openBrowser(ctx context.Context, u string) error {
 	name := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -187,7 +383,7 @@ func main() {
 	c.Flags(cmd.Flags())
 	cmd.AddCommand(&cli.Command{
 		Use:   "setup",
-		Short: "Register the MCP of Codexel to Claude Code",
+		Short: "Register the MCP of Codexel and install the hook adding the Agent and Agent-Session trailers to Claude Code",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
 			return c.Setup(ctx)
 		},
