@@ -188,6 +188,164 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
+  name: databases.mysql.f110.dev
+spec:
+  group: mysql.f110.dev
+  names:
+    kind: Database
+    listKind: DatabaseList
+    plural: databases
+    singular: database
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: phase
+      format: byte
+      jsonPath: .status.phase
+      name: phase
+      type: string
+    - description: age
+      format: date
+      jsonPath: .metadata.creationTimestamp
+      name: age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            description: APIVersion defines the versioned schema of this representation
+              of an object. Servers should convert recognized schemas to the latest
+              internal value, and may reject unrecognized values.
+            type: string
+          kind:
+            description: Kind is a string value representing the REST resource this
+              object represents. Servers may infer this from the endpoint the client
+              submits requests to. Cannot be updated.
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              database:
+                properties:
+                  grants:
+                    items:
+                      properties:
+                        privileges:
+                          description: privileges is the list of the privileges on
+                            the database. e.g. ALL PRIVILEGES, SELECT
+                          items:
+                            type: string
+                          type: array
+                        user:
+                          description: user is the name of the existing user. The
+                            host is '%'.
+                          type: string
+                      required:
+                      - user
+                      type: object
+                    type: array
+                  name:
+                    description: name is the name of the database. It can't be changed.
+                    type: string
+                required:
+                - name
+                type: object
+              finalize_policy:
+                description: finalize_policy is the policy when the object is deleted.
+                  If it is empty, the database is kept.
+                enum:
+                - keep
+                - delete
+                type: string
+              server:
+                properties:
+                  admin_password:
+                    properties:
+                      key:
+                        description: The key of the secret to select from.  Must be
+                          a valid secret key.
+                        type: string
+                      name:
+                        description: |-
+                          Name of the referent.
+                           This field is effectively required, but due to backwards compatibility is
+                           allowed to be empty. Instances of this type with an empty value here are
+                           almost certainly wrong.
+                           More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                        type: string
+                      optional:
+                        description: Specify whether the Secret or its key must be
+                          defined
+                        type: boolean
+                    required:
+                    - key
+                    type: object
+                    x-kubernetes-map-type: atomic
+                  port:
+                    description: port is the port of the Service. If it is zero, the
+                      port is 3306.
+                    type: integer
+                  service:
+                    description: service is the name of the Service of MariaDB in
+                      the same namespace as the object.
+                    type: string
+                required:
+                - service
+                - admin_password
+                type: object
+            required:
+            - server
+            - database
+            type: object
+          status:
+            properties:
+              grants:
+                description: grants is the list of the grants which the controller
+                  applied.
+                items:
+                  properties:
+                    privileges:
+                      description: privileges is the list of the privileges on the
+                        database. e.g. ALL PRIVILEGES, SELECT
+                      items:
+                        type: string
+                      type: array
+                    user:
+                      description: user is the name of the existing user. The host
+                        is '%'.
+                      type: string
+                  required:
+                  - user
+                  type: object
+                type: array
+              message:
+                description: message is the error returned by MariaDB when the phase
+                  is Failed.
+                type: string
+              observed_generation:
+                description: observed_generation is the generation of the object when
+                  the phase is decided.
+                format: int64
+                type: integer
+              phase:
+                description: phase is Ready when the spec is applied to MariaDB, and
+                  Failed when MariaDB returns the error.
+                enum:
+                - Ready
+                - Failed
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
   name: grafanas.grafana.f110.dev
 spec:
   group: grafana.f110.dev

@@ -638,6 +638,90 @@ types:
     - name: instance
       type:
         scalar: string
+- name: mono.api.mysqlv1alpha1.Database
+  map:
+    fields:
+    - name: kind
+      type:
+        scalar: string
+    - name: apiVersion
+      type:
+        scalar: string
+    - name: metadata
+      type:
+        namedType: k8s.io.apimachinery.pkg.apis.meta.v1.ObjectMeta
+    - name: spec
+      type:
+        namedType: mono.api.mysqlv1alpha1.DatabaseSpec
+    - name: status
+      type:
+        namedType: mono.api.mysqlv1alpha1.DatabaseStatus
+- name: mono.api.mysqlv1alpha1.DatabaseSpec
+  map:
+    fields:
+    - name: server
+      type:
+        namedType: mono.api.mysqlv1alpha1.Server
+    - name: database
+      type:
+        namedType: mono.api.mysqlv1alpha1.DatabaseConfig
+    - name: finalize_policy
+      type:
+        scalar: string
+- name: mono.api.mysqlv1alpha1.Server
+  map:
+    fields:
+    - name: service
+      type:
+        scalar: string
+    - name: port
+      type:
+        scalar: numeric
+    - name: admin_password
+      type:
+        namedType: k8s.io.api.core.v1.SecretKeySelector
+- name: mono.api.mysqlv1alpha1.DatabaseConfig
+  map:
+    fields:
+    - name: name
+      type:
+        scalar: string
+    - name: grants
+      type:
+        list:
+          elementType:
+            namedType: mono.api.mysqlv1alpha1.Grant
+          elementRelationship: atomic
+- name: mono.api.mysqlv1alpha1.Grant
+  map:
+    fields:
+    - name: user
+      type:
+        scalar: string
+    - name: privileges
+      type:
+        list:
+          elementType:
+            scalar: string
+          elementRelationship: atomic
+- name: mono.api.mysqlv1alpha1.DatabaseStatus
+  map:
+    fields:
+    - name: phase
+      type:
+        scalar: string
+    - name: observed_generation
+      type:
+        scalar: numeric
+    - name: message
+      type:
+        scalar: string
+    - name: grants
+      type:
+        list:
+          elementType:
+            namedType: mono.api.mysqlv1alpha1.Grant
+          elementRelationship: atomic
 - name: mono.api.natsv1alpha1.JetStream
   map:
     fields:

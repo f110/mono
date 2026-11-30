@@ -11,6 +11,7 @@ import (
 	"go.f110.dev/mono/go/api/grafanav1alpha1"
 	"go.f110.dev/mono/go/api/harborv1alpha1"
 	"go.f110.dev/mono/go/api/miniov1alpha1"
+	"go.f110.dev/mono/go/api/mysqlv1alpha1"
 	"go.f110.dev/mono/go/api/natsv1alpha1"
 	"go.f110.dev/mono/go/k8s/client"
 )
@@ -451,4 +452,21 @@ func JetStreamFactory(base *natsv1alpha1.JetStream, traits ...Trait) *natsv1alph
 	}
 
 	return s
+}
+
+func DatabaseFactory(base *mysqlv1alpha1.Database, traits ...Trait) *mysqlv1alpha1.Database {
+	var d *mysqlv1alpha1.Database
+	if base == nil {
+		d = &mysqlv1alpha1.Database{}
+	} else {
+		d = base.DeepCopy()
+	}
+
+	setGVK(d, client.Scheme)
+
+	for _, v := range traits {
+		v(d)
+	}
+
+	return d
 }

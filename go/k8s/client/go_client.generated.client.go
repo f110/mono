@@ -26,6 +26,7 @@ import (
 	"go.f110.dev/mono/go/api/grafanav1alpha1"
 	"go.f110.dev/mono/go/api/harborv1alpha1"
 	"go.f110.dev/mono/go/api/miniov1alpha1"
+	"go.f110.dev/mono/go/api/mysqlv1alpha1"
 	"go.f110.dev/mono/go/api/natsv1alpha1"
 )
 
@@ -41,6 +42,7 @@ var localSchemeBuilder = runtime.SchemeBuilder{
 	grafanav1alpha1.AddToScheme,
 	harborv1alpha1.AddToScheme,
 	miniov1alpha1.AddToScheme,
+	mysqlv1alpha1.AddToScheme,
 	natsv1alpha1.AddToScheme,
 }
 
@@ -50,6 +52,7 @@ func init() {
 		grafanav1alpha1.AddToScheme,
 		harborv1alpha1.AddToScheme,
 		miniov1alpha1.AddToScheme,
+		mysqlv1alpha1.AddToScheme,
 		natsv1alpha1.AddToScheme,
 	} {
 		if err := v(Scheme); err != nil {
@@ -88,6 +91,7 @@ type Set struct {
 	GrafanaV1alpha1 *GrafanaV1alpha1
 	HarborV1alpha1  *HarborV1alpha1
 	MinioV1alpha1   *MinioV1alpha1
+	MysqlV1alpha1   *MysqlV1alpha1
 	NatsV1alpha1    *NatsV1alpha1
 }
 
@@ -136,6 +140,17 @@ func NewSet(cfg *rest.Config) (*Set, error) {
 			return nil, err
 		}
 		s.MinioV1alpha1 = NewMinioV1alpha1Client(&restBackend{client: c}, &conf)
+	}
+	{
+		conf := *cfg
+		conf.GroupVersion = &mysqlv1alpha1.SchemaGroupVersion
+		conf.APIPath = "/apis"
+		conf.NegotiatedSerializer = Codecs.WithoutConversion()
+		c, err := rest.RESTClientFor(&conf)
+		if err != nil {
+			return nil, err
+		}
+		s.MysqlV1alpha1 = NewMysqlV1alpha1Client(&restBackend{client: c}, &conf)
 	}
 	{
 		conf := *cfg
@@ -1095,6 +1110,87 @@ func (c *MinioV1alpha1) WatchMinIOUser(ctx context.Context, namespace string, op
 	return c.backend.Watch(ctx, schema.GroupVersionResource{Group: "minio.f110.dev", Version: "v1alpha1", Resource: "miniousers"}, namespace, opts)
 }
 
+type MysqlV1alpha1 struct {
+	backend Backend
+	config  *rest.Config
+}
+
+func NewMysqlV1alpha1Client(b Backend, config *rest.Config) *MysqlV1alpha1 {
+	return &MysqlV1alpha1{backend: b, config: config}
+}
+
+func (c *MysqlV1alpha1) GetDatabase(ctx context.Context, namespace, name string, opts metav1.GetOptions) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.Get(ctx, "databases", namespace, name, opts, &mysqlv1alpha1.Database{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) CreateDatabase(ctx context.Context, v *mysqlv1alpha1.Database, opts metav1.CreateOptions) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.Create(ctx, "databases", v, opts, &mysqlv1alpha1.Database{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) UpdateDatabase(ctx context.Context, v *mysqlv1alpha1.Database, opts metav1.UpdateOptions) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.Update(ctx, "databases", v, opts, &mysqlv1alpha1.Database{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) UpdateStatusDatabase(ctx context.Context, v *mysqlv1alpha1.Database, opts metav1.UpdateOptions) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.UpdateStatus(ctx, "databases", v, opts, &mysqlv1alpha1.Database{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) ApplyDatabase(ctx context.Context, v *mysqlv1alpha1.Database, opts metav1.ApplyOptions) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.Apply(ctx, "databases", v, opts, &mysqlv1alpha1.Database{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) ApplyStatusDatabase(ctx context.Context, v *mysqlv1alpha1.Database, opts metav1.ApplyOptions) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.ApplyStatus(ctx, "databases", v, opts, &mysqlv1alpha1.Database{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) PatchDatabase(ctx context.Context, namespace, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (*mysqlv1alpha1.Database, error) {
+	result, err := c.backend.Patch(ctx, "databases", namespace, name, pt, data, opts, &mysqlv1alpha1.Database{}, subresources...)
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.Database), nil
+}
+
+func (c *MysqlV1alpha1) DeleteDatabase(ctx context.Context, namespace, name string, opts metav1.DeleteOptions) error {
+	return c.backend.Delete(ctx, schema.GroupVersionResource{Group: "mysql.f110.dev", Version: "v1alpha1", Resource: "databases"}, namespace, name, opts)
+}
+
+func (c *MysqlV1alpha1) ListDatabase(ctx context.Context, namespace string, opts metav1.ListOptions) (*mysqlv1alpha1.DatabaseList, error) {
+	result, err := c.backend.List(ctx, "databases", namespace, opts, &mysqlv1alpha1.DatabaseList{})
+	if err != nil {
+		return nil, err
+	}
+	return result.(*mysqlv1alpha1.DatabaseList), nil
+}
+
+func (c *MysqlV1alpha1) WatchDatabase(ctx context.Context, namespace string, opts metav1.ListOptions) (watch.Interface, error) {
+	return c.backend.Watch(ctx, schema.GroupVersionResource{Group: "mysql.f110.dev", Version: "v1alpha1", Resource: "databases"}, namespace, opts)
+}
+
 type NatsV1alpha1 struct {
 	backend Backend
 	config  *rest.Config
@@ -1245,6 +1341,8 @@ func (f *InformerFactory) InformerFor(obj runtime.Object) cache.SharedIndexInfor
 		return NewMinioV1alpha1Informer(f.cache, f.set.MinioV1alpha1, f.namespace, f.resyncPeriod).MinIOClusterInformer()
 	case *miniov1alpha1.MinIOUser:
 		return NewMinioV1alpha1Informer(f.cache, f.set.MinioV1alpha1, f.namespace, f.resyncPeriod).MinIOUserInformer()
+	case *mysqlv1alpha1.Database:
+		return NewMysqlV1alpha1Informer(f.cache, f.set.MysqlV1alpha1, f.namespace, f.resyncPeriod).DatabaseInformer()
 	case *natsv1alpha1.JetStream:
 		return NewNatsV1alpha1Informer(f.cache, f.set.NatsV1alpha1, f.namespace, f.resyncPeriod).JetStreamInformer()
 	default:
@@ -1270,6 +1368,8 @@ func (f *InformerFactory) InformerForResource(gvr schema.GroupVersionResource) c
 		return NewMinioV1alpha1Informer(f.cache, f.set.MinioV1alpha1, f.namespace, f.resyncPeriod).MinIOClusterInformer()
 	case miniov1alpha1.SchemaGroupVersion.WithResource("miniousers"):
 		return NewMinioV1alpha1Informer(f.cache, f.set.MinioV1alpha1, f.namespace, f.resyncPeriod).MinIOUserInformer()
+	case mysqlv1alpha1.SchemaGroupVersion.WithResource("databases"):
+		return NewMysqlV1alpha1Informer(f.cache, f.set.MysqlV1alpha1, f.namespace, f.resyncPeriod).DatabaseInformer()
 	case natsv1alpha1.SchemaGroupVersion.WithResource("jetstreams"):
 		return NewNatsV1alpha1Informer(f.cache, f.set.NatsV1alpha1, f.namespace, f.resyncPeriod).JetStreamInformer()
 	default:
@@ -1531,6 +1631,46 @@ func (f *MinioV1alpha1Informer) MinIOUserLister() *MinioV1alpha1MinIOUserLister 
 	return NewMinioV1alpha1MinIOUserLister(f.MinIOUserInformer().GetIndexer())
 }
 
+type MysqlV1alpha1Informer struct {
+	cache        *InformerCache
+	client       *MysqlV1alpha1
+	namespace    string
+	resyncPeriod time.Duration
+	indexers     cache.Indexers
+}
+
+func NewMysqlV1alpha1Informer(c *InformerCache, client *MysqlV1alpha1, namespace string, resyncPeriod time.Duration) *MysqlV1alpha1Informer {
+	return &MysqlV1alpha1Informer{
+		cache:        c,
+		client:       client,
+		namespace:    namespace,
+		resyncPeriod: resyncPeriod,
+		indexers:     cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc},
+	}
+}
+
+func (f *MysqlV1alpha1Informer) DatabaseInformer() cache.SharedIndexInformer {
+	return f.cache.Write(&mysqlv1alpha1.Database{}, func() cache.SharedIndexInformer {
+		return cache.NewSharedIndexInformer(
+			&cache.ListWatch{
+				ListFunc: func(options k8smetav1.ListOptions) (runtime.Object, error) {
+					return f.client.ListDatabase(context.TODO(), f.namespace, metav1.ListOptionsFromUpstream(options))
+				},
+				WatchFunc: func(options k8smetav1.ListOptions) (watch.Interface, error) {
+					return f.client.WatchDatabase(context.TODO(), f.namespace, metav1.ListOptionsFromUpstream(options))
+				},
+			},
+			&mysqlv1alpha1.Database{},
+			f.resyncPeriod,
+			f.indexers,
+		)
+	})
+}
+
+func (f *MysqlV1alpha1Informer) DatabaseLister() *MysqlV1alpha1DatabaseLister {
+	return NewMysqlV1alpha1DatabaseLister(f.DatabaseInformer().GetIndexer())
+}
+
 type NatsV1alpha1Informer struct {
 	cache        *InformerCache
 	client       *NatsV1alpha1
@@ -1785,6 +1925,33 @@ func (x *MinioV1alpha1MinIOUserLister) Get(namespace, name string) (*miniov1alph
 		return nil, k8serrors.NewNotFound(miniov1alpha1.SchemaGroupVersion.WithResource("miniouser").GroupResource(), name)
 	}
 	return obj.(*miniov1alpha1.MinIOUser).DeepCopy(), nil
+}
+
+type MysqlV1alpha1DatabaseLister struct {
+	indexer cache.Indexer
+}
+
+func NewMysqlV1alpha1DatabaseLister(indexer cache.Indexer) *MysqlV1alpha1DatabaseLister {
+	return &MysqlV1alpha1DatabaseLister{indexer: indexer}
+}
+
+func (x *MysqlV1alpha1DatabaseLister) List(namespace string, selector labels.Selector) ([]*mysqlv1alpha1.Database, error) {
+	var ret []*mysqlv1alpha1.Database
+	err := cache.ListAllByNamespace(x.indexer, namespace, selector, func(m interface{}) {
+		ret = append(ret, m.(*mysqlv1alpha1.Database).DeepCopy())
+	})
+	return ret, err
+}
+
+func (x *MysqlV1alpha1DatabaseLister) Get(namespace, name string) (*mysqlv1alpha1.Database, error) {
+	obj, exists, err := x.indexer.GetByKey(namespace + "/" + name)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, k8serrors.NewNotFound(mysqlv1alpha1.SchemaGroupVersion.WithResource("database").GroupResource(), name)
+	}
+	return obj.(*mysqlv1alpha1.Database).DeepCopy(), nil
 }
 
 type NatsV1alpha1JetStreamLister struct {

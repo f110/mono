@@ -1,0 +1,73 @@
+syntax = "proto3";
+package mono.api.mysqlv1alpha1;
+option  go_package              = "go.f110.dev/mono/go/api/mysqlv1alpha1";
+option (dev.f110.kubeproto.k8s) = {
+  domain: "f110.dev",
+  sub_group: "mysql",
+  version: "v1alpha1",
+};
+
+import "kube.proto";
+import "k8s.io/api/core/v1/generated.proto";
+
+enum FinalizePolicy {
+  FINALIZE_POLICY_KEEP   = 0 [(dev.f110.kubeproto.value) = { value: "keep" }];
+  FINALIZE_POLICY_DELETE = 1 [(dev.f110.kubeproto.value) = { value: "delete" }];
+}
+
+enum DatabasePhase {
+  DATABASE_PHASE_READY  = 0 [(dev.f110.kubeproto.value) = { value: "Ready" }];
+  DATABASE_PHASE_FAILED = 1 [(dev.f110.kubeproto.value) = { value: "Failed" }];
+}
+
+// Database is the database of MariaDB.
+message Database {
+  DatabaseSpec   spec   = 1;
+  DatabaseStatus status = 2 [(dev.f110.kubeproto.field) = { sub_resource: true }];
+
+  option (dev.f110.kubeproto.kind) = {
+    additional_printer_columns: { name: "phase", type: "string", json_path: ".status.phase", description: "phase", format: "byte", priority: 0 }
+    additional_printer_columns: { name: "age", type: "date", json_path: ".metadata.creationTimestamp", description: "age", format: "date", priority: 0 }
+  };
+}
+
+message DatabaseSpec {
+  // server is the MariaDB server which has the database.
+  Server server = 1;
+  DatabaseConfig database = 2;
+  // finalize_policy is the policy when the object is deleted. If it is empty, the database is kept.
+  optional FinalizePolicy finalize_policy = 3 [(dev.f110.kubeproto.field) = { api_field_name: "finalize_policy" }];
+}
+
+message DatabaseConfig {
+  // name is the name of the database. It can't be changed.
+  string name = 1;
+  repeated Grant grants = 2;
+}
+
+message Grant {
+  // user is the name of the existing user. The host is '%'.
+  string user = 1;
+  // privileges is the list of the privileges on the database. e.g. ALL PRIVILEGES, SELECT
+  repeated string privileges = 2;
+}
+
+message Server {
+  // service is the name of the Service of MariaDB in the same namespace as the object.
+  string service = 1;
+  // port is the port of the Service. If it is zero, the port is 3306.
+  optional int32 port = 2;
+  // admin_password is the password of root.
+  k8s.io.api.core.v1.SecretKeySelector admin_password = 3 [(dev.f110.kubeproto.field) = { api_field_name: "admin_password" }];
+}
+
+message DatabaseStatus {
+  // phase is Ready when the spec is applied to MariaDB, and Failed when MariaDB returns the error.
+  optional DatabasePhase phase = 1;
+  // observed_generation is the generation of the object when the phase is decided.
+  optional int64 observed_generation = 2 [(dev.f110.kubeproto.field) = { api_field_name: "observed_generation" }];
+  // message is the error returned by MariaDB when the phase is Failed.
+  optional string message = 3;
+  // grants is the list of the grants which the controller applied.
+  repeated Grant grants = 4;
+}
