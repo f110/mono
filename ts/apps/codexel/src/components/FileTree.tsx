@@ -203,8 +203,9 @@ const useFileTree = (repoPath: string, commitId: string | undefined, initialExpa
   return { nodes, filter, setFilter, toggle, expand }
 }
 
-// ActiveFile is the file shown in the file browser. seq changes every time the file is shown to restore scrollTop.
-type ActiveFile = { file: string; scrollTop: number; seq: number }
+// ActiveFile is the file shown in the file browser and the commit ID of the revision it is opened at. seq changes every
+// time the file is shown to restore scrollTop.
+type ActiveFile = { file: string; commitId: string; scrollTop: number; seq: number }
 
 // OpenRequest asks the file browser to open the file. seq changes every time the file is requested.
 export type OpenRequest = { file: string; seq: number }
@@ -245,7 +246,7 @@ export const useFileBrowser = ({
   const initial = useMemo(() => fileLocation(history.location.state, repoPath), [history, repoPath])
   const [tabs, setTabs] = useState<string[]>(() => (initial ? [initial.file] : []))
   const [active, setActive] = useState<ActiveFile | undefined>(() =>
-    initial ? { file: initial.file, scrollTop: initial.scrollTop, seq: 0 } : undefined,
+    initial ? { file: initial.file, commitId: initial.revision.commitId, scrollTop: initial.scrollTop, seq: 0 } : undefined,
   )
   const [selectedPath, setSelectedPath] = useState<string | undefined>(initial?.file)
   const [preview, setPreview] = useState(true)
@@ -263,32 +264,32 @@ export const useFileBrowser = ({
 
   // show shows the file in the tab and the tree, and scrolls to scrollTop.
   const show = useCallback(
-    (file: string, scrollTop: number) => {
+    (file: string, commitId: string, scrollTop: number) => {
       setTabs((t) => (t.includes(file) ? t : [...t, file]))
       expand(parentDirs(file))
       setSelectedPath(file)
-      setActive({ file, scrollTop, seq: seq.current++ })
+      setActive({ file, commitId, scrollTop, seq: seq.current++ })
     },
     [expand],
   )
 
   // open shows the file and pushes the position to the history. The position of the file shown before is kept in the
-  // current entry of the history.
+  // current entry of the history. Opening the file shown at another revision replaces the revision of the current entry.
   const open = useCallback(
     (file: string) => {
-      if (!revision || active?.file === file) {
+      if (!revision || (active?.file === file && active.commitId === revision.commitId)) {
         return
       }
       const scrollTop = scrolls.current.get(file) ?? 0
       const { href, state } = history.location
-      if (active) {
+      if (active && active.file !== file) {
         history.replace(href, withFileLocation(state, { repoPath, revision, file: active.file, scrollTop: scrolls.current.get(active.file) ?? 0 }))
         history.flush()
         history.push(href, withFileLocation({}, { repoPath, revision, file, scrollTop }))
       } else {
         history.replace(href, withFileLocation(state, { repoPath, revision, file, scrollTop }))
       }
-      show(file, scrollTop)
+      show(file, revision.commitId, scrollTop)
     },
     [active, history, repoPath, revision, show],
   )
@@ -326,7 +327,7 @@ export const useFileBrowser = ({
         const l = fileLocation(location.state, repoPath)
         if (l) {
           onRestore(l.revision)
-          show(l.file, l.scrollTop)
+          show(l.file, l.revision.commitId, l.scrollTop)
         }
       }),
     [history, repoPath, onRestore, show],
