@@ -3,6 +3,7 @@ package controllers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"go.f110.dev/kubeproto/go/apis/metav1"
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
+	admissionv1 "k8s.io/api/admission/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
 
@@ -102,6 +104,33 @@ func newMySQLDatabaseController(
 
 func (c *MySQLDatabaseController) newReconciler() controllerutil.GenericReconciler[*mysqlv1alpha1.Database] {
 	return &mysqlDatabaseReconciler{client: c.client, secretLister: c.secretLister, connect: c.connect}
+}
+
+// ValidateDatabase denies the change of the name of the database and the privileges which can't be granted on the database.
+func ValidateDatabase(req *admissionv1.AdmissionRequest) error {
+	if req.SubResource != "" {
+		return nil
+	}
+
+	obj := &mysqlv1alpha1.Database{}
+	if err := json.Unmarshal(req.Object.Raw, obj); err != nil {
+		return xerrors.WithStack(err)
+	}
+	if err := validateGrants(obj.Spec.Database.Grants); err != nil {
+		return err
+	}
+	if req.Operation != admissionv1.Update {
+		return nil
+	}
+
+	old := &mysqlv1alpha1.Database{}
+	if err := json.Unmarshal(req.OldObject.Raw, old); err != nil {
+		return xerrors.WithStack(err)
+	}
+	if obj.Spec.Database.Name != old.Spec.Database.Name {
+		return xerrors.Define("the name of the database can't be changed").WithStack()
+	}
+	return nil
 }
 
 type mysqlDatabaseReconciler struct {

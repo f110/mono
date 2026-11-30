@@ -22,6 +22,7 @@ go_library(
     importpath = "go.f110.dev/mono/go/cmd/controller-manager",
     visibility = ["//visibility:private"],
     deps = [
+        "//go/api/mysqlv1alpha1",
         "//go/api/natsv1alpha1",
         "//go/cli",
         "//go/cli/flag",

@@ -3,6 +3,7 @@ package controllers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -10,6 +11,8 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"go.f110.dev/kubeproto/go/apis/corev1"
 	"go.f110.dev/kubeproto/go/apis/metav1"
+	admissionv1 "k8s.io/api/admission/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"go.f110.dev/mono/go/api/mysqlv1alpha1"
 	"go.f110.dev/mono/go/k8s/controllers/controllertest"
@@ -235,6 +238,58 @@ func TestMySQLDatabaseController(t *testing.T) {
 		assertion.MustNoError(t, err)
 		assertion.Len(t, updated.Finalizers, 0)
 	})
+}
+
+func TestValidateDatabase(t *testing.T) {
+	old := mysqlv1alpha1.DatabaseSpec{
+		Database: mysqlv1alpha1.DatabaseConfig{
+			Name:   "git_data",
+			Grants: []mysqlv1alpha1.Grant{{User: "build", Privileges: []string{"SELECT"}}},
+		},
+	}
+
+	cases := []struct {
+		Name      string
+		Operation admissionv1.Operation
+		Spec      func(*mysqlv1alpha1.DatabaseSpec)
+		Denied    bool
+	}{
+		{Name: "NoChange", Operation: admissionv1.Update, Spec: func(*mysqlv1alpha1.DatabaseSpec) {}},
+		{Name: "Grants", Operation: admissionv1.Update, Spec: func(s *mysqlv1alpha1.DatabaseSpec) {
+			s.Database.Grants = []mysqlv1alpha1.Grant{{User: "build", Privileges: []string{"ALL PRIVILEGES"}}}
+		}},
+		{Name: "Name", Operation: admissionv1.Update, Spec: func(s *mysqlv1alpha1.DatabaseSpec) { s.Database.Name = "build" }, Denied: true},
+		{Name: "InvalidPrivilege", Operation: admissionv1.Update, Spec: func(s *mysqlv1alpha1.DatabaseSpec) {
+			s.Database.Grants = []mysqlv1alpha1.Grant{{User: "build", Privileges: []string{"SUPER"}}}
+		}, Denied: true},
+		{Name: "Create", Operation: admissionv1.Create, Spec: func(s *mysqlv1alpha1.DatabaseSpec) { s.Database.Name = "build" }},
+		{Name: "CreateWithInvalidPrivilege", Operation: admissionv1.Create, Spec: func(s *mysqlv1alpha1.DatabaseSpec) {
+			s.Database.Grants = []mysqlv1alpha1.Grant{{User: "build", Privileges: []string{"select"}}}
+		}, Denied: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			oldObj := k8sfactory.DatabaseFactory(nil, k8sfactory.Name("test"))
+			oldObj.Spec = old
+			newObj := oldObj.DeepCopy()
+			tc.Spec(&newObj.Spec)
+			oldRaw, err := json.Marshal(oldObj)
+			assertion.MustNoError(t, err)
+			newRaw, err := json.Marshal(newObj)
+			assertion.MustNoError(t, err)
+
+			err = ValidateDatabase(&admissionv1.AdmissionRequest{
+				Operation: tc.Operation,
+				Object:    runtime.RawExtension{Raw: newRaw},
+				OldObject: runtime.RawExtension{Raw: oldRaw},
+			})
+			if tc.Denied {
+				assertion.Error(t, err)
+			} else {
+				assertion.NoError(t, err)
+			}
+		})
+	}
 }
 
 type fakeQuery struct {

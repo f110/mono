@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/tools/leaderelection/resourcelock"
 	"k8s.io/component-base/metrics/legacyregistry"
 
+	"go.f110.dev/mono/go/api/mysqlv1alpha1"
 	"go.f110.dev/mono/go/api/natsv1alpha1"
 	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/ctxutil"
@@ -424,6 +425,7 @@ func (p *Controllers) startWebhookServer(_ context.Context) (fsm.State, error) {
 
 	s := webhook.NewServer(":8443", p.webhookCert, p.webhookKey)
 	s.Register(schema.GroupKind{Group: natsv1alpha1.GroupName, Kind: "JetStream"}, controllers.ValidateJetStream)
+	s.Register(schema.GroupKind{Group: mysqlv1alpha1.GroupName, Kind: "Database"}, controllers.ValidateDatabase)
 	if err := s.Start(); err != nil {
 		return fsm.Error(err)
 	}

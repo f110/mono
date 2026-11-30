@@ -55,3 +55,23 @@ webhooks:
     sideEffects: None
     admissionReviewVersions:
       - v1
+  - name: databases.mysql.f110.dev
+    clientConfig:
+      service:
+        name: mono-controller-manager-webhook
+        namespace: default
+        path: /validate
+    rules:
+      - apiGroups:
+          - mysql.f110.dev
+        apiVersions:
+          - v1alpha1
+        resources:
+          - databases
+        operations:
+          - CREATE
+          - UPDATE
+    failurePolicy: Fail
+    sideEffects: None
+    admissionReviewVersions:
+      - v1
