@@ -934,8 +934,8 @@ go.f110.dev/kubeproto v0.1.1-0.20261125035311-9f62221b3072 h1:ClCXVo2R8pcmI4Y8mR
 go.f110.dev/kubeproto v0.1.1-0.20261125035311-9f62221b3072/go.mod h1:p+DCdNSqaWDyuRamtNTRnfTzXRpepiB44uOpd8wF8EU=
 go.f110.dev/notion-api/v3 v3.0.0-20241002160255-a0b86c0350f0 h1:gSnmo+s12m4IdHywPJoJNMXkwQ9OkxJ1w7GigjVtEHg=
 go.f110.dev/notion-api/v3 v3.0.0-20241002160255-a0b86c0350f0/go.mod h1:sQJf2G+CTpEwIOqSogbqYtVSJCVxB2zYraxUK4HNGL0=
-go.f110.dev/protoc-ddl v0.0.0-20261125140311-fc460adcdbe1 h1:PoZAzlQBtkVJtPNbiKtBpsjDUDRZBfKz1H+Nq2dQBqI=
-go.f110.dev/protoc-ddl v0.0.0-20261125140311-fc460adcdbe1/go.mod h1:ROJY0CMk98COr3pNvD79TCHZnlkBLJNxPqfU0eas7YA=
+go.f110.dev/protoc-ddl v0.0.0-20261202102812-3196fd44b073 h1:MvnMT/GPHyH4qiFvaWjmw7t6fXWGGGjhwKR2Ozo0Pdg=
+go.f110.dev/protoc-ddl v0.0.0-20261202102812-3196fd44b073/go.mod h1:ROJY0CMk98COr3pNvD79TCHZnlkBLJNxPqfU0eas7YA=
 go.f110.dev/xerrors v0.0.0-20260430154500-93b3f86ffe89 h1:vmDGfMJANqslvJr74UdBL8rre7wmZsUSmNvfSDiA6mM=
 go.f110.dev/xerrors v0.0.0-20260430154500-93b3f86ffe89/go.mod h1:3yUl7O5IuWwb+EnyHpK/zlyMK8z8s0boTM8skb6UyWg=
 go.opencensus.io v0.21.0/go.mod h1:mSImk1erAIZhrmZN+AvHh14ztQfjbGwt4TtuofqLduU=

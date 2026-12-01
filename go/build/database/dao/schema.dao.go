@@ -774,7 +774,7 @@ func (d *Task) ListRunning(ctx context.Context, repositoryId int32, jobName stri
 
 func (d *Task) ListUniqJobName(ctx context.Context, repositoryId int32, opt ...ListOption) ([]*database.Task, error) {
 	listOpts := newListOpt(opt...)
-	query := "SELECT DISTINCT `job_name` FROM `task` WHERE `job_name` != \"\" AND `repository_id` = ?"
+	query := "SELECT DISTINCT `job_name` FROM `task` WHERE `job_name` != ? AND `repository_id` = ?"
 	orderCol := "`" + listOpts.sort + "`"
 	if listOpts.sort == "" {
 		orderCol = "`id`"
@@ -790,6 +790,7 @@ func (d *Task) ListUniqJobName(ctx context.Context, repositoryId int32, opt ...L
 	rows, err := d.conn.QueryContext(
 		ctx,
 		query,
+		"",
 		repositoryId,
 	)
 	if err != nil {

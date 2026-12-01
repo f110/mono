@@ -155,7 +155,7 @@ go_deps.module_override(
 
 git_override(
     module_name = "protoc_ddl",
-    commit = "fc460adcdbe17d85a34adf2926dd1fda792a157c",
+    commit = "3196fd44b073c070d4730a2349d6e7ec96f47b3e",
     patch_strip = 1,
     patches = ["//patch:protoc-ddl.patch"],
     remote = "https://github.com/f110/protoc-ddl",
