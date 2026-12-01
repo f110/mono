@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-data-mysql
+  labels:
+    app.kubernetes.io/name: git-data
+    app.kubernetes.io/component: mysql
+spec:
+  selector:
+    app.kubernetes.io/name: git-data
+    app.kubernetes.io/component: mysql
+  ports:
+    - name: mysql
+      port: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: git-data-mysql
+  labels:
+    app.kubernetes.io/name: git-data
+    app.kubernetes.io/component: mysql
+spec:
+  serviceName: git-data-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: git-data
+      app.kubernetes.io/component: mysql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git-data
+        app.kubernetes.io/component: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mariadb:11.7.2
+          env:
+            - name: MARIADB_ROOT_PASSWORD
+              value: root
+            - name: MARIADB_DATABASE
+              value: git_data
+            - name: MARIADB_USER
+              value: git_data
+            - name: MARIADB_PASSWORD
+              value: git_data
+          ports:
+            - name: mysql
+              containerPort: 3306
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi

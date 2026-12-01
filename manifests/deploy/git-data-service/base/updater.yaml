@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: git-data-updater
+  labels:
+    app.kubernetes.io/name: git-data
+    app.kubernetes.io/component: git-data-updater
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: git-data
+      app.kubernetes.io/component: git-data-updater
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git-data
+        app.kubernetes.io/component: git-data-updater
+    spec:
+      containers:
+        - name: git-data-updater
+          image: repo.center.x.f110.dev/repo-doc/git-data-service
+          args:
+            - updater
+            - --dsn=git_data:git_data@tcp(git-data-mysql:3306)/git_data

@@ -1,0 +1,25 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: git-data-migrate
+  labels:
+    app.kubernetes.io/name: git-data
+    app.kubernetes.io/component: migrate
+spec:
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git-data
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: repo.center.x.f110.dev/repo-doc/git-data-service
+          command:
+            - /usr/local/bin/migrate
+            - --schema=/schema/schema.sql
+            - --driver=mysql
+            - --dsn=git_data:git_data@tcp(git-data-mysql:3306)/git_data
+            - --execute
