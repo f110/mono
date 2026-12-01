@@ -28,7 +28,7 @@ Refs: #121, #122
   ┌──────────────────────── codexel (1 binary) ────────────────────────┐
   │  agent      ── herdr socket API (~/.config/herdr/herdr.sock)       │
   │  repo       ── jj CLI (command builder + parser)                   │
-  │  review     ── レビューファイル (~/.config/codexel/reviews/)       │
+  │  review     ── SQLite (~/.config/codexel/codexel.db)               │
   │  pr         ── jj-pr のロジック (go/jujutsu に切り出す) ── GitHub API │
   └────────────────────────────────────────────────────────────────────┘
 ```
@@ -48,6 +48,7 @@ Refs: #121, #122
 | `go/codexel/static` | embed したフロントエンド (`//go:embed`) |
 | `go/codexel/review` | レビューの保存と、リビジョン書き換え時のコメントの追従 |
 | `go/codexel/pullrequest` | Codexel から作成した PR の保存 |
+| `go/codexel/database` | SQLite のスキーマ (protoc-ddl) と DAO、DB を開く時のマイグレーション |
 | `go/herdr` | herdr ソケット API のクライアント。Codexel 以外からも使える汎用クライアントにする |
 | `go/claudecode` | Claude Code のトランスクリプトのリーダー。形式に依存するコードはここだけに置く |
 | `go/jujutsu` | jj のコマンドビルダーと出力パーサー (log / diff / bookmark / op log ...) と、`go/cmd/jj-pr` から切り出した PR 作成ロジック (§7.1)。純粋関数と Runner に分ける |
@@ -74,6 +75,16 @@ Refs: #121, #122
 - 修飾キー以外は単キーと同じ条件で無視する (`docs/ui-conventions.md`)。入力欄にフォーカスがある時も無視し、編集中の内容を失わないようにする
 - 移動先の画面を表示している時は何もしない。表示中のリポジトリやレビューを切り替えないようにするため
 - レビューの詳細からは `Alt+3` でレビューの一覧に移動する
+
+### 2.3 データの保存
+
+レビュー (§5.1) と PR (§7.3) は SQLite の `~/.config/codexel/codexel.db` に保存する。件数が増えても一覧で全件のファイルを読まないようにするため。
+設定ファイル (§4.1) はユーザーが編集するものなので JSON のまま残す。
+
+- スキーマはリポジトリのほかのデータベースと同じく protoc-ddl で `go/codexel/database/schema.proto` に定義する
+- 起動時に protoc-ddl の `migrate.Run` でスキーマを適用してから DB を開く。Codexel は 1 つのバイナリで動くので、マイグレーションのコマンドを別に実行しない
+- 以前のバージョンが JSON に保存したレビュー (`reviews/<review-id>.json`) と PR (`pullrequests.json`) は、起動時に DB に移す。
+  DB から読み直した内容が JSON と一致することを確かめてからファイルを消し、一致しなければ起動を止めてファイルを残す
 
 ## 3. エージェント管理 (#123)
 
@@ -289,7 +300,8 @@ crit はブランチと作業ツリーを単位にするが、Codexel は jj の
 
 差分は change ごとに親との差分を表示する。コメントの対象の change ID が表示の単位から決まるようにするため。
 
-保存先は `~/.config/codexel/reviews/<review-id>.json` で、1 レビュー 1 ファイルにする。
+保存先は SQLite (§2.3) にする。レビュー、change、ラウンド、ラウンドの commit、コメント、返信、既読をそれぞれテーブルにし、
+change・コメント・返信・既読の並び順は位置の列で保つ。更新はレビュー単位で、トランザクション内でレビューの行をすべて置き換える。
 
 ### 5.2 コメントの対象
 
@@ -516,8 +528,7 @@ trunk から連続したスタック (`ancestors(latest(<default>@origin) & remo
 UI から作成した PR の URL を保存し、リビジョングラフの PR バッジから PR を開けるようにする。jj-pr の CLI で作成した PR は保存しない
 (今は Codexel だけが使う情報のため)。
 
-- 保存先は `~/.config/codexel/pullrequests.json` の 1 ファイルにする。PR は ID を持たずリポジトリと change ID で引くだけなので、
-  レビュー (1 レビュー 1 ファイル) ではなく設定ファイルと同じ扱いにする。書き込みはプロセス内で直列化し、一時ファイルに書いて rename する
+- 保存先は SQLite (§2.3) の `pull_request` テーブルにする。リポジトリと change ID に一意のインデックスを付け、保存した順は連番の ID で保つ
 - 1 件はリポジトリ (`jj workspace root`。レビューと同じ)、change ID、URL。同じリポジトリと change ID の PR は上書きする
 - `Submit` の結果の PR を作成・更新・既存に関わらずすべて保存する。複数選択 (`--single-pr`) は結果に最上位の change だけが入るので、
   最上位の change に紐付く

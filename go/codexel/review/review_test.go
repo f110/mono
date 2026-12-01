@@ -2,12 +2,17 @@ package review
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"go.f110.dev/mono/go/codexel/database"
 	"go.f110.dev/mono/go/jujutsu"
 	"go.f110.dev/mono/go/testing/assertion"
 )
@@ -313,38 +318,115 @@ func TestMessageDiff(t *testing.T) {
 }
 
 func TestStore(t *testing.T) {
-	s := NewStore(t.TempDir())
+	ctx := t.Context()
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "codexel.db"))
+	assertion.MustNoError(t, err)
+	s := NewStore(db)
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
 
-	_, err := s.Get("0123")
+	_, err = s.Get(ctx, "0123")
 	assertion.MustError(t, err)
-	_, err = s.Get("../config")
-	assertion.MustError(t, err)
-	reviews, err := s.List("")
+	reviews, err := s.List(ctx, "")
 	assertion.MustNoError(t, err)
 	assertion.Len(t, reviews, 0)
 
-	assertion.MustNoError(t, s.Create(&Review{ID: "01", Repository: "/a", State: StateOpen, Comments: []*Comment{{ID: "a", Body: "open"}}, CreatedAt: now}))
-	assertion.MustNoError(t, s.Create(&Review{ID: "02", Repository: "/b", State: StateOpen, CreatedAt: now.Add(time.Hour)}))
+	full := &Review{
+		ID:         "01",
+		Repository: "/a",
+		Changes:    []string{"llll", "kkkk"},
+		State:      StateOpen,
+		Rounds: []*Round{
+			{Commits: map[string]string{"kkkk": "c1", "llll": "d1"}, CreatedAt: now},
+			{Commits: map[string]string{"kkkk": "c2"}, CreatedAt: now.Add(time.Minute)},
+		},
+		Comments: []*Comment{
+			{ID: "b", Body: "open", Author: AuthorUser, Round: 1, CreatedAt: now, UpdatedAt: now},
+			{
+				ID: "a", ChangeID: "kkkk", Path: "a.go", Side: SideOld, StartLine: 2, EndLine: 3, Anchor: "x\ny", Drifted: true, Round: 2,
+				Body: "line", Author: AuthorAgent, Resolved: true, CreatedAt: now, UpdatedAt: now.Add(time.Second),
+				Replies: []*Reply{
+					{ID: "r2", Body: "first", Author: AuthorAgent, CreatedAt: now},
+					{ID: "r1", Body: "second", Author: AuthorUser, CreatedAt: now},
+				},
+			},
+		},
+		Viewed:    []*ViewedFile{{ChangeID: "kkkk", Path: "b.go", Viewed: false}, {ChangeID: "kkkk", Path: "a.go", Viewed: true}},
+		CreatedAt: now,
+		UpdatedAt: now.Add(time.Minute),
+	}
+	assertion.MustNoError(t, s.Create(ctx, full))
+	assertion.MustNoError(t, s.Create(ctx, &Review{ID: "02", Repository: "/b", Changes: []string{"mmmm"}, State: StateOpen, CreatedAt: now.Add(time.Hour)}))
 
-	updated, err := s.Update("01", func(r *Review) error { return r.Finish(now) })
+	got, err := s.Get(ctx, "01")
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, got, full)
+
+	updated, err := s.Update(ctx, "01", func(r *Review) error { return r.Finish(now) })
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, updated.State, StateFinished)
-	_, err = s.Update("01", func(r *Review) error { return r.Finish(now) })
+	_, err = s.Update(ctx, "01", func(r *Review) error { return r.Finish(now) })
 	assertion.MustError(t, err)
+	_, err = s.Update(ctx, "01", func(r *Review) error { return r.DeleteComment("a", now) })
+	assertion.MustNoError(t, err)
 
-	got, err := s.Get("01")
+	got, err = s.Get(ctx, "01")
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, got.State, StateFinished)
+	assertion.MustLen(t, got.Comments, 1)
+	assertion.Equal(t, got.Comments[0].ID, "b")
 
-	reviews, err = s.List("")
+	reviews, err = s.List(ctx, "")
 	assertion.MustNoError(t, err)
 	assertion.Len(t, reviews, 2)
 	assertion.Equal(t, reviews[0].ID, "02")
-	reviews, err = s.List("/a")
+	reviews, err = s.List(ctx, "/a")
 	assertion.MustNoError(t, err)
 	assertion.Len(t, reviews, 1)
 	assertion.Equal(t, reviews[0].ID, "01")
+}
+
+func TestStoreImportFiles(t *testing.T) {
+	ctx := t.Context()
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "codexel.db"))
+	assertion.MustNoError(t, err)
+	s := NewStore(db)
+	dir := filepath.Join(t.TempDir(), "reviews")
+	assertion.MustNoError(t, os.MkdirAll(dir, 0755))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, "0a.json"), []byte(`{
+  "id": "0a",
+  "repository": "/a",
+  "changes": ["kkkk"],
+  "state": "open",
+  "rounds": [{"commits": {"kkkk": "c1"}, "created_at": "2026-11-19T09:00:00.123456789+09:00"}],
+  "comments": [],
+  "created_at": "2026-11-19T09:00:00.123456789+09:00",
+  "updated_at": "2026-11-19T09:00:01+09:00"
+}
+`), 0644))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, "0b.json"), []byte(`{
+  "id": "0b",
+  "repository": "/b",
+  "changes": ["llll"],
+  "state": "approved",
+  "rounds": [{"commits": {}, "created_at": "2026-11-19T00:00:00Z"}],
+  "comments": [{"id": "c", "round": 1, "body": "ok", "author": "user", "replies": [{"id": "r", "body": "done", "author": "agent", "created_at": "2026-11-19T00:00:00Z"}], "created_at": "2026-11-19T00:00:00Z", "updated_at": "2026-11-19T00:00:00Z"}],
+  "viewed": [{"change_id": "llll", "path": "a.go", "viewed": true}],
+  "created_at": "2026-11-19T00:00:00Z",
+  "updated_at": "2026-11-19T00:00:00Z"
+}
+`), 0644))
+
+	assertion.MustNoError(t, s.ImportFiles(ctx, dir))
+	_, err = os.Stat(dir)
+	assertion.True(t, errors.Is(err, fs.ErrNotExist))
+	reviews, err := s.List(ctx, "")
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, reviews, 2)
+	assertion.Equal(t, reviews[0].ID, "0a")
+	assertion.Equal(t, reviews[0].CreatedAt.Format(time.RFC3339Nano), "2026-11-19T09:00:00.123456789+09:00")
+	assertion.Equal(t, reviews[1].Comments[0].Replies[0].Body, "done")
+
+	assertion.MustNoError(t, s.ImportFiles(ctx, dir))
 }
 
 func TestViewed(t *testing.T) {

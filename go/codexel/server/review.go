@@ -59,8 +59,8 @@ func authorFrom(ctx context.Context) string {
 	return review.AuthorUser
 }
 
-func (h *ReviewHandler) List(_ context.Context, req *connect.Request[api.RequestListReviews]) (*connect.Response[api.ResponseListReviews], error) {
-	reviews, err := h.store.List(req.Msg.GetPath())
+func (h *ReviewHandler) List(ctx context.Context, req *connect.Request[api.RequestListReviews]) (*connect.Response[api.ResponseListReviews], error) {
+	reviews, err := h.store.List(ctx, req.Msg.GetPath())
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -76,7 +76,7 @@ func (h *ReviewHandler) ListApprovedCommits(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, err
 	}
-	reviews, err := h.store.List(repo.Root())
+	reviews, err := h.store.List(ctx, repo.Root())
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -116,7 +116,7 @@ func (h *ReviewHandler) ListUnreviewedCommits(ctx context.Context, req *connect.
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
-	reviews, err := h.store.List(repo.Root())
+	reviews, err := h.store.List(ctx, repo.Root())
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -132,8 +132,8 @@ func (h *ReviewHandler) ListUnreviewedCommits(ctx context.Context, req *connect.
 	return connect.NewResponse(res.Build()), nil
 }
 
-func (h *ReviewHandler) Get(_ context.Context, req *connect.Request[api.RequestGetReview]) (*connect.Response[api.ResponseGetReview], error) {
-	r, err := h.store.Get(req.Msg.GetId())
+func (h *ReviewHandler) Get(ctx context.Context, req *connect.Request[api.RequestGetReview]) (*connect.Response[api.ResponseGetReview], error) {
+	r, err := h.store.Get(ctx, req.Msg.GetId())
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -153,7 +153,7 @@ func (h *ReviewHandler) Start(ctx context.Context, req *connect.Request[api.Requ
 	if err != nil {
 		return nil, toReviewError(err)
 	}
-	if err := h.store.Create(r); err != nil {
+	if err := h.store.Create(ctx, r); err != nil {
 		return nil, toReviewError(err)
 	}
 	return connect.NewResponse(api.ResponseStartReview_builder{Review: toReview(r)}.Build()), nil
@@ -161,7 +161,7 @@ func (h *ReviewHandler) Start(ctx context.Context, req *connect.Request[api.Requ
 
 func (h *ReviewHandler) AddComment(ctx context.Context, req *connect.Request[api.RequestAddComment]) (*connect.Response[api.ResponseAddComment], error) {
 	var c *review.Comment
-	_, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		var repo review.Repository
 		if req.Msg.GetStartLine() != 0 {
 			v, err := openedRepository(h.config, r.Repository)
@@ -181,9 +181,9 @@ func (h *ReviewHandler) AddComment(ctx context.Context, req *connect.Request[api
 	return connect.NewResponse(api.ResponseAddComment_builder{Comment: toReviewComment(c)}.Build()), nil
 }
 
-func (h *ReviewHandler) EditComment(_ context.Context, req *connect.Request[api.RequestEditComment]) (*connect.Response[api.ResponseEditComment], error) {
+func (h *ReviewHandler) EditComment(ctx context.Context, req *connect.Request[api.RequestEditComment]) (*connect.Response[api.ResponseEditComment], error) {
 	var c *review.Comment
-	_, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		var err error
 		c, err = r.EditComment(req.Msg.GetCommentId(), req.Msg.GetBody(), h.now())
 		return err
@@ -194,8 +194,8 @@ func (h *ReviewHandler) EditComment(_ context.Context, req *connect.Request[api.
 	return connect.NewResponse(api.ResponseEditComment_builder{Comment: toReviewComment(c)}.Build()), nil
 }
 
-func (h *ReviewHandler) DeleteComment(_ context.Context, req *connect.Request[api.RequestDeleteComment]) (*connect.Response[api.ResponseDeleteComment], error) {
-	_, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+func (h *ReviewHandler) DeleteComment(ctx context.Context, req *connect.Request[api.RequestDeleteComment]) (*connect.Response[api.ResponseDeleteComment], error) {
+	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		return r.DeleteComment(req.Msg.GetCommentId(), h.now())
 	})
 	if err != nil {
@@ -206,7 +206,7 @@ func (h *ReviewHandler) DeleteComment(_ context.Context, req *connect.Request[ap
 
 func (h *ReviewHandler) Reply(ctx context.Context, req *connect.Request[api.RequestReply]) (*connect.Response[api.ResponseReply], error) {
 	var c *review.Comment
-	_, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		var err error
 		c, err = r.Reply(req.Msg.GetCommentId(), req.Msg.GetBody(), authorFrom(ctx), h.now())
 		return err
@@ -217,9 +217,9 @@ func (h *ReviewHandler) Reply(ctx context.Context, req *connect.Request[api.Requ
 	return connect.NewResponse(api.ResponseReply_builder{Comment: toReviewComment(c)}.Build()), nil
 }
 
-func (h *ReviewHandler) ResolveComment(_ context.Context, req *connect.Request[api.RequestResolveComment]) (*connect.Response[api.ResponseResolveComment], error) {
+func (h *ReviewHandler) ResolveComment(ctx context.Context, req *connect.Request[api.RequestResolveComment]) (*connect.Response[api.ResponseResolveComment], error) {
 	var c *review.Comment
-	_, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		var err error
 		c, err = r.Resolve(req.Msg.GetCommentId(), req.Msg.GetResolved(), h.now())
 		return err
@@ -233,7 +233,7 @@ func (h *ReviewHandler) ResolveComment(_ context.Context, req *connect.Request[a
 // Finish tells the agents before finishing the review so that the user can retry if herdr fails. The agents are not told
 // if the review is approved because all comments are resolved.
 func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.RequestFinish]) (*connect.Response[api.ResponseFinish], error) {
-	r, err := h.store.Get(req.Msg.GetReviewId())
+	r, err := h.store.Get(ctx, req.Msg.GetReviewId())
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -251,7 +251,7 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 			return nil, err
 		}
 	}
-	r, err = h.store.Update(r.ID, func(r *review.Review) error { return r.Finish(h.now()) })
+	r, err = h.store.Update(ctx, r.ID, func(r *review.Review) error { return r.Finish(h.now()) })
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -346,8 +346,8 @@ func finishedPrompt(id string) string {
 		"Address each comment, and reply to it or resolve it. Then call the start_next_round tool."
 }
 
-func (h *ReviewHandler) Discard(_ context.Context, req *connect.Request[api.RequestDiscard]) (*connect.Response[api.ResponseDiscard], error) {
-	r, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error { return r.Discard(h.now()) })
+func (h *ReviewHandler) Discard(ctx context.Context, req *connect.Request[api.RequestDiscard]) (*connect.Response[api.ResponseDiscard], error) {
+	r, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error { return r.Discard(h.now()) })
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -359,7 +359,7 @@ func (h *ReviewHandler) StartNextRound(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	r, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+	r, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		repo, err := openedRepository(h.config, r.Repository)
 		if err != nil {
 			return err
@@ -375,7 +375,7 @@ func (h *ReviewHandler) StartNextRound(ctx context.Context, req *connect.Request
 // reviewAgent returns the working directory and the prompt of the agent which reviews the open review and comments on
 // it by MCP. The prompt is read from trunk() so that the changes under review don't change it.
 func reviewAgent(ctx context.Context, conf *config.File, store *review.Store, reviewID string) (string, string, error) {
-	r, err := store.Get(reviewID)
+	r, err := store.Get(ctx, reviewID)
 	if err != nil {
 		return "", "", toReviewError(err)
 	}
@@ -413,8 +413,8 @@ func reviewerPrompt(r *review.Review, instructions string) string {
 	return b.String()
 }
 
-func (h *ReviewHandler) SetViewed(_ context.Context, req *connect.Request[api.RequestSetViewed]) (*connect.Response[api.ResponseSetViewed], error) {
-	r, err := h.store.Update(req.Msg.GetReviewId(), func(r *review.Review) error {
+func (h *ReviewHandler) SetViewed(ctx context.Context, req *connect.Request[api.RequestSetViewed]) (*connect.Response[api.ResponseSetViewed], error) {
+	r, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
 		return r.SetViewed(req.Msg.GetChangeId(), req.Msg.GetPath(), req.Msg.GetViewed(), h.now())
 	})
 	if err != nil {
@@ -424,7 +424,7 @@ func (h *ReviewHandler) SetViewed(_ context.Context, req *connect.Request[api.Re
 }
 
 func (h *ReviewHandler) RoundDiff(ctx context.Context, req *connect.Request[api.RequestRoundDiff]) (*connect.Response[api.ResponseRoundDiff], error) {
-	r, err := h.store.Get(req.Msg.GetReviewId())
+	r, err := h.store.Get(ctx, req.Msg.GetReviewId())
 	if err != nil {
 		return nil, toReviewError(err)
 	}

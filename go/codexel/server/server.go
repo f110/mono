@@ -28,7 +28,7 @@ import (
 // New returns the handler of the API and the frontend. claudeProjectsDir is the directory of the transcripts of Claude
 // Code. MCP for the coding agents is served at /mcp. missingBinaries are the binaries not found at startup. issueURL is
 // the URL of the Web UI of the Issue tracker to link the tickets.
-func New(herdrClient *herdr.Client, conf *config.File, reviews *review.Store, pullRequests *pullrequest.File, frontend fs.FS, claudeProjectsDir string, missingBinaries []string, issueURL string) http.Handler {
+func New(herdrClient *herdr.Client, conf *config.File, reviews *review.Store, pullRequests *pullrequest.Store, frontend fs.FS, claudeProjectsDir string, missingBinaries []string, issueURL string) http.Handler {
 	mux := http.NewServeMux()
 	reviewHandler := NewReviewHandler(conf, reviews, herdrClient)
 	mux.Handle(api.NewReviewServiceHandler(reviewHandler))

@@ -3,40 +3,47 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
 )
 
-func TestServeStopsWithStreamingRequest(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	assertion.MustNoError(t, err)
+func TestShuttingDownStopsStreamingRequest(t *testing.T) {
+	assertion.MustNoError(t, logger.Init())
+	c := newCommand()
+	c.Addr = "127.0.0.1:0"
+	c.NoBrowser = true
 	// The handler keeps the response open until the request is canceled like WatchAgents.
-	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	c.handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 		<-req.Context().Done()
 	})
 
 	ctx, cancel := context.WithCancel(t.Context())
-	errCh := make(chan error, 1)
-	go func() { errCh <- serve(ctx, l, h) }()
+	_, err := c.startServer(ctx)
+	assertion.MustNoError(t, err)
 
-	res, err := http.Get("http://" + l.Addr().String())
+	res, err := http.Get("http://" + c.listener.Addr().String())
 	assertion.MustNoError(t, err)
 	defer res.Body.Close()
 
 	cancel()
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := c.shuttingDown(t.Context())
+		errCh <- err
+	}()
 	select {
 	case err := <-errCh:
 		assertion.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("serve did not return after the context was canceled")
+		t.Fatal("shuttingDown did not return after the context was canceled")
 	}
 }
 

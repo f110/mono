@@ -12,10 +12,12 @@ go_library(
         "//go/cli",
         "//go/cli/flag",
         "//go/codexel/config",
+        "//go/codexel/database",
         "//go/codexel/pullrequest",
         "//go/codexel/review",
         "//go/codexel/server",
         "//go/codexel/static",
+        "//go/fsm",
         "//go/herdr",
         "//go/logger",
         "@dev_f110_go_xerrors//:xerrors",
@@ -44,5 +46,8 @@ go_test(
     name = "codexel_test",
     srcs = ["main_test.go"],
     embed = [":codexel_lib"],
-    deps = ["//go/testing/assertion"],
+    deps = [
+        "//go/logger",
+        "//go/testing/assertion",
+    ],
 )

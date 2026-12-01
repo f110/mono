@@ -24,22 +24,22 @@ import (
 
 type PullRequestHandler struct {
 	config          *config.File
-	pullRequests    *pullrequest.File
+	pullRequests    *pullrequest.Store
 	newGitHubClient func(context.Context) (*github.Client, error)
 }
 
 var _ api.PullRequestServiceHandler = (*PullRequestHandler)(nil)
 
-func NewPullRequestHandler(conf *config.File, pullRequests *pullrequest.File) *PullRequestHandler {
+func NewPullRequestHandler(conf *config.File, pullRequests *pullrequest.Store) *PullRequestHandler {
 	return &PullRequestHandler{config: conf, pullRequests: pullRequests, newGitHubClient: newGitHubClient}
 }
 
-func (h *PullRequestHandler) List(_ context.Context, req *connect.Request[api.RequestListPullRequests]) (*connect.Response[api.ResponseListPullRequests], error) {
+func (h *PullRequestHandler) List(ctx context.Context, req *connect.Request[api.RequestListPullRequests]) (*connect.Response[api.ResponseListPullRequests], error) {
 	repo, err := openedRepository(h.config, req.Msg.GetPath())
 	if err != nil {
 		return nil, err
 	}
-	prs, err := h.pullRequests.List(repo.Root())
+	prs, err := h.pullRequests.List(ctx, repo.Root())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -124,7 +124,7 @@ func (h *PullRequestHandler) Submit(ctx context.Context, req *connect.Request[ap
 		saved = append(saved, &pullrequest.PullRequest{Repository: repo.Root(), ChangeID: v.ChangeID, URL: v.URL})
 		prs = append(prs, api.SubmittedPullRequest_builder{ChangeId: new(v.ChangeID), Url: new(v.URL), Action: new(pullRequestActions[v.Action])}.Build())
 	}
-	if err := h.pullRequests.Save(saved); err != nil {
+	if err := h.pullRequests.Save(ctx, saved); err != nil {
 		logger.Log.Info("Failed to save the pull requests", slog.String("path", repo.Root()), logger.E(err))
 	}
 	return connect.NewResponse(api.ResponseSubmitPullRequest_builder{Pushed: res.Pushed, PullRequests: prs}.Build()), nil

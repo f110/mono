@@ -53,6 +53,7 @@ go_test(
     deps = [
         "//go/codexel/api",
         "//go/codexel/config",
+        "//go/codexel/database",
         "//go/codexel/pullrequest",
         "//go/codexel/review",
         "//go/herdr",

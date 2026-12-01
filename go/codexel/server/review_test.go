@@ -22,8 +22,8 @@ func newReviewStore(t *testing.T) *review.Store {
 	t.Helper()
 
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
-	s := review.NewStore(t.TempDir())
-	err := s.Create(&review.Review{
+	s := review.NewStore(newDatabase(t))
+	err := s.Create(t.Context(), &review.Review{
 		ID:         "01",
 		Repository: "/repo",
 		Changes:    []string{"kkkk"},
@@ -202,7 +202,7 @@ func TestStartReviewAgent(t *testing.T) {
 		"workspace.list":   {workspaces},
 	})
 	conf := newConfig(t, repo)
-	store := review.NewStore(t.TempDir())
+	store := review.NewStore(newDatabase(t))
 	h := NewReviewHandler(conf, store, c)
 	agents := NewAgentHandler(c, conf, store, "")
 	started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: []string{change}}.Build()))
@@ -264,7 +264,7 @@ func TestFinishResumesAgent(t *testing.T) {
 		"workspace.close":  {`"result":{"type":"ok"}`},
 		"workspace.list":   {`"result":{"type":"workspace_list","workspaces":[{"workspace_id":"w1","label":"other"},{"workspace_id":"w2","label":"repo"}]}`},
 	})
-	h := NewReviewHandler(newConfig(t, repo), review.NewStore(t.TempDir()), c)
+	h := NewReviewHandler(newConfig(t, repo), review.NewStore(newDatabase(t)), c)
 	finish := func(changeIDs ...string) (*api.Review, *connect.Response[api.ResponseFinish], error) {
 		started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: changeIDs}.Build()))
 		assertion.MustNoError(t, err)
@@ -312,7 +312,7 @@ func TestListUnreviewedCommits(t *testing.T) {
 	runCommand(t, repo, "jj", "bookmark", "create", "feature", "--revision=@-")
 	approved := runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@---", "--template=change_id.short()")
 	conf := newConfig(t, repo)
-	h := NewReviewHandler(conf, review.NewStore(t.TempDir()), nil)
+	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), nil)
 	started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: []string{approved}}.Build()))
 	assertion.MustNoError(t, err)
 	_, err = h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new(started.Msg.GetReview().GetId())}.Build()))

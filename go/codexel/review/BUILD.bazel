@@ -6,6 +6,8 @@ go_library(
     importpath = "go.f110.dev/mono/go/codexel/review",
     visibility = ["//visibility:public"],
     deps = [
+        "//go/codexel/database",
+        "//go/codexel/database/dao",
         "//go/jujutsu",
         "@com_github_sergi_go_diff//diffmatchpatch",
         "@dev_f110_go_xerrors//:xerrors",
@@ -17,6 +19,7 @@ go_test(
     srcs = ["review_test.go"],
     embed = [":review"],
     deps = [
+        "//go/codexel/database",
         "//go/jujutsu",
         "//go/testing/assertion",
     ],

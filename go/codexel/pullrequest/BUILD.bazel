@@ -5,12 +5,19 @@ go_library(
     srcs = ["pullrequest.go"],
     importpath = "go.f110.dev/mono/go/codexel/pullrequest",
     visibility = ["//visibility:public"],
-    deps = ["@dev_f110_go_xerrors//:xerrors"],
+    deps = [
+        "//go/codexel/database",
+        "//go/codexel/database/dao",
+        "@dev_f110_go_xerrors//:xerrors",
+    ],
 )
 
 go_test(
     name = "pullrequest_test",
     srcs = ["pullrequest_test.go"],
     embed = [":pullrequest"],
-    deps = ["//go/testing/assertion"],
+    deps = [
+        "//go/codexel/database",
+        "//go/testing/assertion",
+    ],
 )

@@ -1,0 +1,54 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protoc_ddl//rules:def.bzl", "schema_entity", "sql_schema", "vendor_ddl")
+load("@rules_go//go:def.bzl", "go_library")
+
+proto_library(
+    name = "database_proto",
+    srcs = ["schema.proto"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@protobuf//:timestamp_proto",
+        "@protoc_ddl//:ddl_proto",
+    ],
+)
+
+sql_schema(
+    name = "schema",
+    dialect = "sqlite",
+    importpath = "go.f110.dev/mono/go/codexel/database",
+    lang = "go",
+    proto = ":database_proto",
+)
+
+schema_entity(
+    name = "entity",
+    lang = "go",
+    proto = ":database_proto",
+)
+
+vendor_ddl(
+    name = "vendor_schema",
+    src = ":schema",
+)
+
+vendor_ddl(
+    name = "vendor_entity",
+    src = ":entity",
+)
+
+go_library(
+    name = "database",
+    srcs = [
+        "schema.entity.go",
+        "schema.go",
+    ],
+    embedsrcs = ["schema.sql"],
+    importpath = "go.f110.dev/mono/go/codexel/database",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_modernc_sqlite//:sqlite",
+        "@protoc_ddl//:protoc-ddl",
+        "@protoc_ddl//migrate",
+    ],
+)

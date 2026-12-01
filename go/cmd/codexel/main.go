@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -24,10 +25,12 @@ import (
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/codexel/config"
+	"go.f110.dev/mono/go/codexel/database"
 	"go.f110.dev/mono/go/codexel/pullrequest"
 	"go.f110.dev/mono/go/codexel/review"
 	"go.f110.dev/mono/go/codexel/server"
 	"go.f110.dev/mono/go/codexel/static"
+	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/herdr"
 	"go.f110.dev/mono/go/logger"
 )
@@ -48,12 +51,49 @@ var trailerHookActions = []struct{ Event, Action string }{
 	{Event: "PostToolUseFailure", Action: "post"},
 }
 
+const (
+	stateInit fsm.State = iota
+	stateImportLegacyFiles
+	stateStartServer
+	stateShuttingDown
+)
+
 type command struct {
+	*fsm.FSM
+
 	Addr        string
 	NoBrowser   bool
 	HerdrSocket string
 	Config      string
 	IssueURL    string
+
+	db               *sql.DB
+	reviews          *review.Store
+	pullRequests     *pullrequest.Store
+	reviewDir        string
+	pullRequestsPath string
+	handler          http.Handler
+	listener         net.Listener
+	server           *http.Server
+}
+
+func newCommand() *command {
+	c := &command{}
+	c.FSM = fsm.NewFSM(
+		map[fsm.State]fsm.StateFunc{
+			stateInit:              c.init,
+			stateImportLegacyFiles: c.importLegacyFiles,
+			stateStartServer:       c.startServer,
+			stateShuttingDown:      c.shuttingDown,
+		},
+		stateInit,
+		stateShuttingDown,
+	)
+	c.FSM.CloseContext = func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 5*time.Second)
+	}
+	c.FSM.DisableErrorOutput = true
+	return c
 }
 
 func (c *command) Flags(fs *flag.FlagSet) {
@@ -64,51 +104,103 @@ func (c *command) Flags(fs *flag.FlagSet) {
 	fs.String("issue-url", "URL of the Web UI of the Issue tracker to link #N in the trailers to the ticket N (e.g. https://issue.example.com). If not specified, they are not linked").Var(&c.IssueURL)
 }
 
-func (c *command) Run(ctx context.Context) error {
+// init opens the database and builds the handler of the server.
+func (c *command) init(ctx context.Context) (fsm.State, error) {
 	var err error
 	socket := c.HerdrSocket
 	if socket == "" {
 		socket, err = herdr.DefaultSocketPath()
 		if err != nil {
-			return err
+			return fsm.Error(err)
 		}
 	}
 	confPath := c.Config
 	if confPath == "" {
 		confPath, err = config.DefaultPath()
 		if err != nil {
-			return err
+			return fsm.Error(err)
 		}
 	}
-	reviewDir, err := review.DefaultDir()
+	dbPath, err := database.DefaultPath()
 	if err != nil {
-		return err
+		return fsm.Error(err)
 	}
-	pullRequestsPath, err := pullrequest.DefaultPath()
+	c.reviewDir, err = review.LegacyDir()
 	if err != nil {
-		return err
+		return fsm.Error(err)
+	}
+	c.pullRequestsPath, err = pullrequest.LegacyPath()
+	if err != nil {
+		return fsm.Error(err)
 	}
 	claudeProjectsDir, err := claudecode.DefaultProjectsDir()
 	if err != nil {
-		return err
+		return fsm.Error(err)
 	}
+
+	c.db, err = database.Open(ctx, dbPath)
+	if err != nil {
+		return fsm.Error(err)
+	}
+	c.reviews = review.NewStore(c.db)
+	c.pullRequests = pullrequest.NewStore(c.db)
 
 	missing := missingBinaries("herdr", "jj")
 	for _, v := range missing {
 		logger.Log.Warn("Binary is not found in PATH", slog.String("name", v))
 	}
+	c.handler = server.New(herdr.NewClient(socket), config.NewFile(confPath), c.reviews, c.pullRequests, static.FS(), claudeProjectsDir, missing, c.IssueURL)
+	return fsm.Next(stateImportLegacyFiles)
+}
 
+// importLegacyFiles moves the reviews and the pull requests saved as the files by the older versions to the database.
+func (c *command) importLegacyFiles(ctx context.Context) (fsm.State, error) {
+	if err := c.reviews.ImportFiles(ctx, c.reviewDir); err != nil {
+		return fsm.Error(err)
+	}
+	if err := c.pullRequests.ImportFile(ctx, c.pullRequestsPath); err != nil {
+		return fsm.Error(err)
+	}
+	return fsm.Next(stateStartServer)
+}
+
+// startServer serves the handler on --addr. The requests are canceled with ctx because Shutdown waits for the
+// streaming requests (e.g. WatchAgents) which never finish by themselves.
+func (c *command) startServer(ctx context.Context) (fsm.State, error) {
 	l, err := net.Listen("tcp", c.Addr)
 	if err != nil {
-		return xerrors.WithStack(err)
+		return fsm.Error(xerrors.WithStack(err))
 	}
+	c.listener = l
+	c.server = &http.Server{Handler: c.handler, BaseContext: func(net.Listener) context.Context { return ctx }}
+	go func() {
+		if err := c.server.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Log.Error("Failed to serve", logger.E(err))
+			c.Shutdown()
+		}
+	}()
 	logger.Log.Info("Start server", slog.String("addr", l.Addr().String()))
+
 	if !c.NoBrowser {
 		if err := openBrowser(ctx, "http://"+l.Addr().String()); err != nil {
 			logger.Log.Info("Failed to open the browser", logger.E(err))
 		}
 	}
-	return serve(ctx, l, server.New(herdr.NewClient(socket), config.NewFile(confPath), review.NewStore(reviewDir), pullrequest.NewFile(pullRequestsPath), static.FS(), claudeProjectsDir, missing, c.IssueURL))
+	return fsm.Wait()
+}
+
+func (c *command) shuttingDown(ctx context.Context) (fsm.State, error) {
+	if c.server != nil {
+		if err := c.server.Shutdown(ctx); err != nil {
+			return fsm.Error(xerrors.WithStack(err))
+		}
+	}
+	if c.db != nil {
+		if err := c.db.Close(); err != nil {
+			return fsm.Error(xerrors.WithStack(err))
+		}
+	}
+	return fsm.Finish()
 }
 
 // Setup registers the MCP of the server listening on --addr to Claude Code and installs the hook which adds the
@@ -204,31 +296,6 @@ type hookGroup struct {
 type hookCommand struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
-}
-
-// serve serves h on l until ctx is canceled. The requests are canceled with ctx because Shutdown waits for the
-// streaming requests (e.g. WatchAgents) which never finish by themselves.
-func serve(ctx context.Context, l net.Listener, h http.Handler) error {
-	s := &http.Server{Handler: h, BaseContext: func(net.Listener) context.Context { return ctx }}
-	errCh := make(chan error, 1)
-	go func() {
-		if err := s.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- xerrors.WithStack(err)
-		}
-		close(errCh)
-	}()
-
-	select {
-	case err := <-errCh:
-		return err
-	case <-ctx.Done():
-	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := s.Shutdown(shutdownCtx); err != nil {
-		return xerrors.WithStack(err)
-	}
-	return nil
 }
 
 // missingBinaries returns the binaries which are not found in PATH.
@@ -372,12 +439,12 @@ func openBrowser(ctx context.Context, u string) error {
 }
 
 func main() {
-	c := &command{}
+	c := newCommand()
 	cmd := &cli.Command{
 		Use:   "codexel",
 		Short: "Manage the coding agents and the repositories on the local host",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			return c.Run(ctx)
+			return c.LoopContext(ctx)
 		},
 	}
 	c.Flags(cmd.Flags())

@@ -1,0 +1,206 @@
+syntax = "proto3";
+
+package codexel.schema;
+
+import "ddl.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "go.f110.dev/mono/go/codexel/database;database";
+
+// Review is the review of the changes. The rows of the other review tables belong to the review by review_id.
+message Review {
+  string                    id         = 1;
+  string                    repository = 2;
+  string                    state      = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "id"
+    indexes: {
+      name: "idx_review_repository"
+      columns: "repository"
+    }
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "All"
+      query: "SELECT * FROM `:table_name:`"
+    }
+    queries: {
+      name: "ByRepository"
+      query: "SELECT * FROM `:table_name:` WHERE `repository` = ?"
+    }
+  };
+}
+
+// ReviewChange is the change under review. position is the order in the review.
+message ReviewChange {
+  string review_id = 1;
+  int32  position  = 2;
+  string change_id = 3;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "review_id"
+    primary_key: "position"
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByReviews"
+      query: "SELECT * FROM `:table_name:` WHERE `review_id` IN (?)"
+    }
+  };
+}
+
+// ReviewRound is the round of the review. number starts from 1.
+message ReviewRound {
+  string                    review_id  = 1;
+  int32                     number     = 2;
+  google.protobuf.Timestamp created_at = 3;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "review_id"
+    primary_key: "number"
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByReviews"
+      query: "SELECT * FROM `:table_name:` WHERE `review_id` IN (?)"
+    }
+  };
+}
+
+// ReviewRoundCommit is the commit of the change at the start of the round.
+message ReviewRoundCommit {
+  string review_id = 1;
+  int32  round     = 2;
+  string change_id = 3;
+  string commit_id = 4;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "review_id"
+    primary_key: "round"
+    primary_key: "change_id"
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByReviews"
+      query: "SELECT * FROM `:table_name:` WHERE `review_id` IN (?)"
+    }
+  };
+}
+
+// ReviewComment is the comment on the review. position is the order in the review.
+message ReviewComment {
+  string                    id         = 1;
+  string                    review_id  = 2;
+  int32                     position   = 3;
+  string                    change_id  = 4;
+  string                    path       = 5;
+  string                    side       = 6;
+  int32                     start_line = 7;
+  int32                     end_line   = 8;
+  string                    anchor     = 9;
+  bool                      drifted    = 10;
+  int32                     round      = 11;
+  string                    body       = 12;
+  string                    author     = 13;
+  bool                      resolved   = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "id"
+    indexes: {
+      name: "idx_review_comment_review"
+      columns: "review_id"
+    }
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByReviews"
+      query: "SELECT * FROM `:table_name:` WHERE `review_id` IN (?)"
+    }
+  };
+}
+
+// ReviewReply is the reply to the comment. position is the order in the comment.
+message ReviewReply {
+  string                    id         = 1;
+  string                    review_id  = 2;
+  string                    comment_id = 3;
+  int32                     position   = 4;
+  string                    body       = 5;
+  string                    author     = 6;
+  google.protobuf.Timestamp created_at = 7;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "id"
+    indexes: {
+      name: "idx_review_reply_review"
+      columns: "review_id"
+    }
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByReviews"
+      query: "SELECT * FROM `:table_name:` WHERE `review_id` IN (?)"
+    }
+  };
+}
+
+// ReviewViewedFile is the viewed mark of the file of the change. position is the order in the review.
+message ReviewViewedFile {
+  string review_id = 1;
+  int32  position  = 2;
+  string change_id = 3;
+  string path      = 4;
+  bool   viewed    = 5;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "review_id"
+    primary_key: "position"
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByReviews"
+      query: "SELECT * FROM `:table_name:` WHERE `review_id` IN (?)"
+    }
+  };
+}
+
+// PullRequest is the pull request submitted by Codexel. id is the order of saving.
+message PullRequest {
+  int64  id         = 1 [(dev.f110.ddl.column) = { sequence: true }];
+  string repository = 2;
+  string change_id  = 3;
+  string url        = 4;
+
+  option (dev.f110.ddl.table) = {
+    primary_key: "id"
+    indexes: {
+      name: "idx_pull_request_repository_change"
+      columns: "repository"
+      columns: "change_id"
+      unique: true
+    }
+  };
+
+  option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "ByRepository"
+      query: "SELECT * FROM `:table_name:` WHERE `repository` = ?"
+    }
+    queries: {
+      name: "ByRepositoryAndChange"
+      query: "SELECT * FROM `:table_name:` WHERE `repository` = ? AND `change_id` = ?"
+    }
+  };
+}

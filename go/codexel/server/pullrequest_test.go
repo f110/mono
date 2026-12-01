@@ -42,7 +42,7 @@ func TestListPullRequestTemplates(t *testing.T) {
 	assertion.MustNoError(t, os.MkdirAll(filepath.Join(root, ".github/PULL_REQUEST_TEMPLATE"), 0755))
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(root, ".github/PULL_REQUEST_TEMPLATE/bug.md"), nil, 0644))
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(root, ".github/PULL_REQUEST_TEMPLATE/feature.md"), nil, 0644))
-	h := NewPullRequestHandler(newConfig(t, root), pullrequest.NewFile(filepath.Join(t.TempDir(), "pullrequests.json")))
+	h := NewPullRequestHandler(newConfig(t, root), pullrequest.NewStore(newDatabase(t)))
 
 	res, err := h.ListTemplates(t.Context(), connect.NewRequest(api.RequestListPullRequestTemplates_builder{Path: new(root)}.Build()))
 	assertion.MustNoError(t, err)
@@ -64,7 +64,7 @@ func TestSubmitPullRequest(t *testing.T) {
 		_, _ = w.Write([]byte("[]"))
 	})
 	client := github.NewClient(&http.Client{Transport: handlerTransport{mux}})
-	h := NewPullRequestHandler(newConfig(t, repo), pullrequest.NewFile(filepath.Join(t.TempDir(), "pullrequests.json")))
+	h := NewPullRequestHandler(newConfig(t, repo), pullrequest.NewStore(newDatabase(t)))
 	h.newGitHubClient = func(context.Context) (*github.Client, error) { return client, nil }
 
 	validate := func(revisions ...string) *api.ResponseValidatePullRequest {
@@ -120,7 +120,7 @@ func TestSubmitPullRequestWithOnlyNoSend(t *testing.T) {
 		_, _ = w.Write([]byte("[]"))
 	})
 	client := github.NewClient(&http.Client{Transport: handlerTransport{mux}})
-	h := NewPullRequestHandler(newConfig(t, repo), pullrequest.NewFile(filepath.Join(t.TempDir(), "pullrequests.json")))
+	h := NewPullRequestHandler(newConfig(t, repo), pullrequest.NewStore(newDatabase(t)))
 	h.newGitHubClient = func(context.Context) (*github.Client, error) { return client, nil }
 
 	const reason = `There are no commits to submit between master@origin and the revision. The commits whose description starts with "no-send:" or "WIP:" are excluded`

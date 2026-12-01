@@ -142,6 +142,7 @@ use_repo(
     "org_golang_x_sync",
     "org_golang_x_term",
     "org_golang_x_tools_go_vcs",
+    "org_modernc_sqlite",
     "tech_einride_go_aip",
 )
 go_deps.module_override(

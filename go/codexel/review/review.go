@@ -1,10 +1,12 @@
-// Package review provides the reviews of the changes of jj. The review is saved as a file per review and the comments
+// Package review provides the reviews of the changes of jj. The reviews are saved in the database and the comments
 // follow the lines when the revisions are rewritten.
 package review
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -21,6 +23,8 @@ import (
 	"github.com/sergi/go-diff/diffmatchpatch"
 	"go.f110.dev/xerrors"
 
+	"go.f110.dev/mono/go/codexel/database"
+	"go.f110.dev/mono/go/codexel/database/dao"
 	"go.f110.dev/mono/go/jujutsu"
 )
 
@@ -61,7 +65,7 @@ type Review struct {
 	Changes  []string   `json:"changes"`
 	State    State      `json:"state"`
 	Rounds   []*Round   `json:"rounds"`
-	Comments []*Comment `json:"comments"`
+	Comments []*Comment `json:"comments,omitempty"`
 	// Viewed is the viewed marks of the files. The file without the mark is not viewed.
 	Viewed    []*ViewedFile `json:"viewed,omitempty"`
 	CreatedAt time.Time     `json:"created_at"`
@@ -71,7 +75,7 @@ type Review struct {
 // Round is the commits of the changes at the start of the round. The number of the round is the index + 1.
 type Round struct {
 	// Commits maps the change ID to the commit ID. The change which disappeared (e.g. abandoned) is absent.
-	Commits   map[string]string `json:"commits"`
+	Commits   map[string]string `json:"commits,omitempty"`
 	CreatedAt time.Time         `json:"created_at"`
 }
 
@@ -635,14 +639,20 @@ func (a *Approvals) sameChange(ctx context.Context, repo Repository, from, to st
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]+$`)
 
-// Store saves the reviews in the directory. A review is a file named <id>.json. The changes are serialized.
+// Store saves the reviews in the database. The changes are serialized.
 type Store struct {
-	dir string
-	mu  sync.Mutex
+	reviews  *dao.Review
+	changes  *dao.ReviewChange
+	rounds   *dao.ReviewRound
+	commits  *dao.ReviewRoundCommit
+	comments *dao.ReviewComment
+	replies  *dao.ReviewReply
+	viewed   *dao.ReviewViewedFile
+	mu       sync.Mutex
 }
 
-// DefaultDir returns ~/.config/codexel/reviews.
-func DefaultDir() (string, error) {
+// LegacyDir returns ~/.config/codexel/reviews which the older versions saved the reviews in.
+func LegacyDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", xerrors.WithStack(err)
@@ -650,112 +660,378 @@ func DefaultDir() (string, error) {
 	return filepath.Join(home, ".config", "codexel", "reviews"), nil
 }
 
-func NewStore(dir string) *Store {
-	return &Store{dir: dir}
+func NewStore(db *sql.DB) *Store {
+	return &Store{
+		reviews:  dao.NewReview(db),
+		changes:  dao.NewReviewChange(db),
+		rounds:   dao.NewReviewRound(db),
+		commits:  dao.NewReviewRoundCommit(db),
+		comments: dao.NewReviewComment(db),
+		replies:  dao.NewReviewReply(db),
+		viewed:   dao.NewReviewViewedFile(db),
+	}
 }
 
-func (s *Store) Get(id string) (*Review, error) {
+func (s *Store) Get(ctx context.Context, id string) (*Review, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.get(id)
+	return s.get(ctx, id)
 }
 
 // List returns the reviews of the repository. All reviews are returned if repository is empty.
-func (s *Store) List(repository string) ([]*Review, error) {
+func (s *Store) List(ctx context.Context, repository string) ([]*Review, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	entries, err := os.ReadDir(s.dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	var rows []*database.Review
+	var err error
+	if repository == "" {
+		rows, err = s.reviews.ListAll(ctx)
+	} else {
+		rows, err = s.reviews.ListByRepository(ctx, repository)
 	}
 	if err != nil {
 		return nil, xerrors.WithStack(err)
 	}
-	var reviews []*Review
-	for _, v := range entries {
-		id, ok := strings.CutSuffix(v.Name(), ".json")
-		if !ok || !idPattern.MatchString(id) {
-			continue
-		}
-		r, err := s.get(id)
-		if err != nil {
-			return nil, err
-		}
-		if repository == "" || r.Repository == repository {
-			reviews = append(reviews, r)
-		}
+	reviews, err := s.load(ctx, rows)
+	if err != nil {
+		return nil, err
 	}
 	slices.SortFunc(reviews, func(a, b *Review) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	return reviews, nil
 }
 
-func (s *Store) Create(r *Review) error {
+func (s *Store) Create(ctx context.Context, r *Review) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.write(r)
+	return s.write(ctx, r)
 }
 
 // Update applies fn to the review and writes it. The review is not written if fn returns the error.
-func (s *Store) Update(id string, fn func(*Review) error) (*Review, error) {
+func (s *Store) Update(ctx context.Context, id string, fn func(*Review) error) (*Review, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	r, err := s.get(id)
+	r, err := s.get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if err := fn(r); err != nil {
 		return nil, err
 	}
-	if err := s.write(r); err != nil {
+	if err := s.write(ctx, r); err != nil {
 		return nil, err
 	}
 	return r, nil
 }
 
-func (s *Store) get(id string) (*Review, error) {
-	if !idPattern.MatchString(id) {
-		return nil, xerrors.WithMessagef(ErrNotFound, "review %s", id)
-	}
-	buf, err := os.ReadFile(filepath.Join(s.dir, id+".json"))
+// ImportFiles saves the reviews in the files of the older versions and removes each file after verifying that the
+// review read from the database is the same as the file. The directory is removed when it becomes empty. ImportFiles
+// does nothing if the directory doesn't exist.
+func (s *Store) ImportFiles(ctx context.Context, dir string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+	for _, v := range entries {
+		id, ok := strings.CutSuffix(v.Name(), ".json")
+		if !ok || !idPattern.MatchString(id) {
+			continue
+		}
+		path := filepath.Join(dir, v.Name())
+		buf, err := os.ReadFile(path)
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		r := &Review{}
+		if err := json.Unmarshal(buf, r); err != nil {
+			return xerrors.WithMessagef(err, "failed to parse %s", path)
+		}
+		if err := s.write(ctx, r); err != nil {
+			return err
+		}
+		saved, err := s.get(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		expected, err := json.Marshal(r)
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		actual, err := json.Marshal(saved)
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		if !bytes.Equal(actual, expected) {
+			return xerrors.NewfWithStack("the review of %s is not saved correctly", path)
+		}
+		if err := os.Remove(path); err != nil {
+			return xerrors.WithStack(err)
+		}
+	}
+
+	entries, err = os.ReadDir(dir)
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+	if len(entries) == 0 {
+		if err := os.Remove(dir); err != nil {
+			return xerrors.WithStack(err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) get(ctx context.Context, id string) (*Review, error) {
+	row, err := s.reviews.Select(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, xerrors.WithMessagef(ErrNotFound, "review %s", id)
 	}
 	if err != nil {
 		return nil, xerrors.WithStack(err)
 	}
-	r := &Review{}
-	if err := json.Unmarshal(buf, r); err != nil {
-		return nil, xerrors.WithMessagef(err, "failed to parse the review %s", id)
+	reviews, err := s.load(ctx, []*database.Review{row})
+	if err != nil {
+		return nil, err
 	}
-	return r, nil
+	return reviews[0], nil
 }
 
-func (s *Store) write(r *Review) error {
+// load reads the rows belonging to the reviews and builds the reviews in the same order as rows.
+func (s *Store) load(ctx context.Context, rows []*database.Review) ([]*Review, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(rows))
+	reviews := make(map[string]*Review, len(rows))
+	res := make([]*Review, len(rows))
+	for i, v := range rows {
+		ids[i] = v.Id
+		res[i] = &Review{ID: v.Id, Repository: v.Repository, State: State(v.State), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+		reviews[v.Id] = res[i]
+	}
+
+	changes, err := s.changes.ListByReviews(ctx, ids, dao.Sort("position"))
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	for _, v := range changes {
+		r := reviews[v.ReviewId]
+		r.Changes = append(r.Changes, v.ChangeId)
+	}
+	rounds, err := s.rounds.ListByReviews(ctx, ids, dao.Sort("number"))
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	for _, v := range rounds {
+		r := reviews[v.ReviewId]
+		r.Rounds = append(r.Rounds, &Round{CreatedAt: v.CreatedAt})
+	}
+	commits, err := s.commits.ListByReviews(ctx, ids)
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	for _, v := range commits {
+		round := reviews[v.ReviewId].Rounds[v.Round-1]
+		if round.Commits == nil {
+			round.Commits = make(map[string]string)
+		}
+		round.Commits[v.ChangeId] = v.CommitId
+	}
+	comments, err := s.comments.ListByReviews(ctx, ids, dao.Sort("position"))
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	commentsByID := make(map[string]*Comment, len(comments))
+	for _, v := range comments {
+		c := &Comment{
+			ID:        v.Id,
+			ChangeID:  v.ChangeId,
+			Path:      v.Path,
+			Side:      Side(v.Side),
+			StartLine: int(v.StartLine),
+			EndLine:   int(v.EndLine),
+			Anchor:    v.Anchor,
+			Drifted:   v.Drifted,
+			Round:     int(v.Round),
+			Body:      v.Body,
+			Author:    v.Author,
+			Resolved:  v.Resolved,
+			CreatedAt: v.CreatedAt,
+			UpdatedAt: v.UpdatedAt,
+		}
+		r := reviews[v.ReviewId]
+		r.Comments = append(r.Comments, c)
+		commentsByID[c.ID] = c
+	}
+	replies, err := s.replies.ListByReviews(ctx, ids, dao.Sort("position"))
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	for _, v := range replies {
+		c := commentsByID[v.CommentId]
+		c.Replies = append(c.Replies, &Reply{ID: v.Id, Body: v.Body, Author: v.Author, CreatedAt: v.CreatedAt})
+	}
+	viewed, err := s.viewed.ListByReviews(ctx, ids, dao.Sort("position"))
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	for _, v := range viewed {
+		r := reviews[v.ReviewId]
+		r.Viewed = append(r.Viewed, &ViewedFile{ChangeID: v.ChangeId, Path: v.Path, Viewed: v.Viewed})
+	}
+	return res, nil
+}
+
+// write saves the review in a transaction. The rows of the review which are already saved are replaced.
+func (s *Store) write(ctx context.Context, r *Review) error {
 	if !idPattern.MatchString(r.ID) {
 		return xerrors.WithMessagef(ErrInvalidArgument, "id %q", r.ID)
 	}
-	buf, err := json.MarshalIndent(r, "", "  ")
+	changes := make([]*database.ReviewChange, len(r.Changes))
+	for i, v := range r.Changes {
+		changes[i] = &database.ReviewChange{ReviewId: r.ID, Position: int32(i), ChangeId: v}
+	}
+	rounds := make([]*database.ReviewRound, len(r.Rounds))
+	var commits []*database.ReviewRoundCommit
+	for i, v := range r.Rounds {
+		rounds[i] = &database.ReviewRound{ReviewId: r.ID, Number: int32(i + 1), CreatedAt: v.CreatedAt}
+		for change, commit := range v.Commits {
+			commits = append(commits, &database.ReviewRoundCommit{ReviewId: r.ID, Round: int32(i + 1), ChangeId: change, CommitId: commit})
+		}
+	}
+	comments := make([]*database.ReviewComment, len(r.Comments))
+	var replies []*database.ReviewReply
+	for i, c := range r.Comments {
+		comments[i] = &database.ReviewComment{
+			Id:        c.ID,
+			ReviewId:  r.ID,
+			Position:  int32(i),
+			ChangeId:  c.ChangeID,
+			Path:      c.Path,
+			Side:      string(c.Side),
+			StartLine: int32(c.StartLine),
+			EndLine:   int32(c.EndLine),
+			Anchor:    c.Anchor,
+			Drifted:   c.Drifted,
+			Round:     int32(c.Round),
+			Body:      c.Body,
+			Author:    c.Author,
+			Resolved:  c.Resolved,
+			CreatedAt: c.CreatedAt,
+			UpdatedAt: c.UpdatedAt,
+		}
+		for j, v := range c.Replies {
+			replies = append(replies, &database.ReviewReply{
+				Id:        v.ID,
+				ReviewId:  r.ID,
+				CommentId: c.ID,
+				Position:  int32(j),
+				Body:      v.Body,
+				Author:    v.Author,
+				CreatedAt: v.CreatedAt,
+			})
+		}
+	}
+	viewed := make([]*database.ReviewViewedFile, len(r.Viewed))
+	for i, v := range r.Viewed {
+		viewed[i] = &database.ReviewViewedFile{ReviewId: r.ID, Position: int32(i), ChangeId: v.ChangeID, Path: v.Path, Viewed: v.Viewed}
+	}
+
+	ids := []string{r.ID}
+	oldReview, err := s.reviews.Select(ctx, r.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return xerrors.WithStack(err)
+	}
+	oldChanges, err := s.changes.ListByReviews(ctx, ids)
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	if err := os.MkdirAll(s.dir, 0755); err != nil {
-		return xerrors.WithStack(err)
-	}
-	tmp, err := os.CreateTemp(s.dir, ".review-*.json")
+	oldRounds, err := s.rounds.ListByReviews(ctx, ids)
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(buf, '\n')); err != nil {
-		tmp.Close()
+	oldCommits, err := s.commits.ListByReviews(ctx, ids)
+	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	if err := tmp.Close(); err != nil {
+	oldComments, err := s.comments.ListByReviews(ctx, ids)
+	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(s.dir, r.ID+".json")); err != nil {
+	oldReplies, err := s.replies.ListByReviews(ctx, ids)
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+	oldViewed, err := s.viewed.ListByReviews(ctx, ids)
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+
+	err = s.reviews.Tx(ctx, func(tx *sql.Tx) error {
+		if oldReview != nil {
+			if err := s.reviews.Delete(ctx, oldReview.Id, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		for _, v := range oldChanges {
+			if err := s.changes.Delete(ctx, v.ReviewId, v.Position, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		for _, v := range oldRounds {
+			if err := s.rounds.Delete(ctx, v.ReviewId, v.Number, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		for _, v := range oldCommits {
+			if err := s.commits.Delete(ctx, v.ReviewId, v.Round, v.ChangeId, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		for _, v := range oldComments {
+			if err := s.comments.Delete(ctx, v.Id, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		for _, v := range oldReplies {
+			if err := s.replies.Delete(ctx, v.Id, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		for _, v := range oldViewed {
+			if err := s.viewed.Delete(ctx, v.ReviewId, v.Position, dao.WithTx(tx)); err != nil {
+				return err
+			}
+		}
+		_, err := s.reviews.Create(ctx, &database.Review{Id: r.ID, Repository: r.Repository, State: string(r.State), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}, dao.WithTx(tx))
+		if err != nil {
+			return err
+		}
+		if err := s.changes.CreateMulti(ctx, changes, dao.WithTx(tx)); err != nil {
+			return err
+		}
+		if err := s.rounds.CreateMulti(ctx, rounds, dao.WithTx(tx)); err != nil {
+			return err
+		}
+		if err := s.commits.CreateMulti(ctx, commits, dao.WithTx(tx)); err != nil {
+			return err
+		}
+		if err := s.comments.CreateMulti(ctx, comments, dao.WithTx(tx)); err != nil {
+			return err
+		}
+		if err := s.replies.CreateMulti(ctx, replies, dao.WithTx(tx)); err != nil {
+			return err
+		}
+		return s.viewed.CreateMulti(ctx, viewed, dao.WithTx(tx))
+	})
+	if err != nil {
 		return xerrors.WithStack(err)
 	}
 	return nil
