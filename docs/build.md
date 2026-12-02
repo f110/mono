@@ -147,9 +147,12 @@ build システムでは 3 通りの使われ方をする。
 
 - **サーバー**: `build git-data-service` が builder とは別プロセスでサーバーを起動する。
   対象リポジトリは呼び出しのたびに DB の `source_repository`（Ready のもの）から集めるので、追加したリポジトリも再起動せずに提供する。
-- **Updater**: `build git-data-updater` が別プロセスで同じリポジトリを定期 fetch する。push の webhook では
+  `--git-data-dsn` を指定したときは clone しない。clone が終わっていないリポジトリは一覧に含めず、個別の呼び出しには UNAVAILABLE を返す。
+- **Updater**: `build git-data-updater` が別プロセスで同じリポジトリを clone・定期 fetch する。push の webhook では
   `push` reconciler が `--git-data-updater-url` の `GitDataUpdater.Sync` を呼び、fetch が終わってからビルドする。
-  `--lock-file-path` を指定すると、オブジェクトストレージのロックを持つプロセスだけが定期 fetch する。
+  api サーバーの `SaveRepository` はリポジトリを登録したあと `GitDataUpdater.Clone` で clone を依頼する（完了は待たない）。
+  `--git-data-dsn` のときは DB の named lock、`--lock-file-path` を指定したときはオブジェクトストレージのロックを持つプロセスだけが
+  gRPC を受け付けて clone・定期 fetch する。ロックを取ると、clone が終わっていないリポジトリをバックグラウンドで clone する。
   ロックを失うとプロセスは終了し、再起動したプロセスがロックを取り直す。
 - **クライアント**: api サーバー（HEAD リビジョン解決）、reconciler（リポジトリ読み取り）、bff（Git Data ページ）が
   gRPC クライアントとして利用する。

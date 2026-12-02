@@ -45,6 +45,7 @@ type apiService struct {
 	dao                    dao.Options
 	githubClient           *github.Client
 	gitDataClient          git.GitDataClient
+	gitCloner              GitCloner
 	stClient               *storage.S3
 	logStorage             LogStorage
 	bazelMirrorPrefix      string
@@ -58,8 +59,8 @@ const maxArtifactSize = 2 << 30 // 2 GiB
 
 var _ APIServer = (*apiService)(nil)
 
-func newAPIService(builder Builder, dao dao.Options, githubClient *github.Client, gitDataClient git.GitDataClient, stClient, logStorage *storage.S3, bazelMirrorPrefix string, serverConfig *ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher) *apiService {
-	return &apiService{builder: builder, dao: dao, githubClient: githubClient, gitDataClient: gitDataClient, stClient: stClient, logStorage: logStorage, bazelMirrorPrefix: bazelMirrorPrefix, serverConfig: serverConfig, artifactRegistry: artifactRegistry, artifactEventPublisher: artifactEventPublisher}
+func newAPIService(builder Builder, dao dao.Options, githubClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, serverConfig *ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher) *apiService {
+	return &apiService{builder: builder, dao: dao, githubClient: githubClient, gitDataClient: gitDataClient, gitCloner: gitCloner, stClient: stClient, logStorage: logStorage, bazelMirrorPrefix: bazelMirrorPrefix, serverConfig: serverConfig, artifactRegistry: artifactRegistry, artifactEventPublisher: artifactEventPublisher}
 }
 
 func (s *apiService) ListRepositories(ctx context.Context, req *RequestListRepositories) (*ResponseListRepositories, error) {
@@ -195,6 +196,11 @@ func (s *apiService) SaveRepository(ctx context.Context, req *RequestSaveReposit
 	if err != nil {
 		logger.Log.Error("Failed to create repository", logger.E(err))
 		return nil, status.Error(codes.Internal, "failed to save repository")
+	}
+	if s.gitCloner != nil {
+		if err := s.gitCloner.Clone(ctx, repo.CloneUrl); err != nil {
+			logger.Log.Warn("Failed to request the clone of the repository", logger.E(err), slog.String("url", repo.CloneUrl))
+		}
 	}
 	return ResponseSaveRepository_builder{Repository: s.dbRepoToAPIRepo(repo)}.Build(), nil
 }

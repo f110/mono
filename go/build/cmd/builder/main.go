@@ -423,16 +423,19 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 		logger.Log.Info("Use git-data-service for reading repository data", slog.String("addr", p.opt.GitDataServiceURL))
 	}
 
-	// Avoid handing the push reconciler a typed-nil *git.UpdaterClient: that would
-	// satisfy the GitSyncer interface as a non-nil value and panic when called.
+	// Avoid handing the push reconciler and the API a typed-nil *git.UpdaterClient: that would
+	// satisfy the GitSyncer and GitCloner interfaces as a non-nil value and panic when called.
 	var gitSyncer webhook.GitSyncer
+	var gitCloner api.GitCloner
 	if p.opt.GitDataUpdaterURL != "" {
 		conn, err := grpc.NewClient(p.opt.GitDataUpdaterURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			return fsm.Error(xerrors.WithStack(err))
 		}
 		p.gitDataUpdaterConn = conn
-		gitSyncer = git.NewUpdaterClient(conn)
+		updaterClient := git.NewUpdaterClient(conn)
+		gitSyncer = updaterClient
+		gitCloner = updaterClient
 		logger.Log.Info("Use git-data updater for syncing the pushed repository", slog.String("addr", p.opt.GitDataUpdaterURL))
 	}
 	p.eventProcessor = webhook.NewEventProcessor(p.dao, p.ghClient, p.bazelBuilder, gitSyncer, p.gitDataClient, p.opt.EventReconcileInterval, p.opt.EventMaxProcessingDuration)
@@ -467,6 +470,7 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 		p.dao,
 		p.ghClient,
 		p.gitDataClient,
+		gitCloner,
 		storage.NewS3(p.opt.BazelMirrorBucket, p.bazelMirrorStorageOpt),
 		storage.NewS3(p.opt.MinIOBucket, p.storageOpt),
 		p.opt.BazelMirrorPrefix,
@@ -641,7 +645,8 @@ func (r *gitDataRepositories) Repositories(ctx context.Context) ([]*git.Reposito
 	return out, nil
 }
 
-// gitDataUpdater updates the repositories in the database periodically and serves Sync of the updater via gRPC.
+// gitDataUpdater updates the repositories in the database periodically and serves Sync and Clone of the updater via gRPC.
+// The gRPC server is started after acquiring the lock so that only the leader accepts the requests.
 // The process exits when it loses the lock so that the lock is acquired again by the restarted process.
 type gitDataUpdater struct {
 	FSM *fsm.FSM
@@ -735,24 +740,6 @@ func (u *gitDataUpdater) init(ctx context.Context) (fsm.State, error) {
 		u.locker = l
 	}
 
-	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
-	git.RegisterGitDataUpdaterServer(grpcServer, git.NewUpdaterService(u.updater))
-	healthSvc := health.NewServer()
-	healthSvc.SetServingStatus("git-data-updater", healthpb.HealthCheckResponse_SERVING)
-	healthpb.RegisterHealthServer(grpcServer, healthSvc)
-	u.grpcServer = grpcServer
-
-	lis, err := net.Listen("tcp", u.Listen)
-	if err != nil {
-		return fsm.Error(xerrors.WithStack(err))
-	}
-	logger.Log.Info("Start git-data updater", slog.String("addr", u.Listen))
-	go func() {
-		if err := grpcServer.Serve(lis); err != nil {
-			logger.Log.Error("git-data updater returns error", logger.E(err))
-		}
-	}()
-
 	return fsm.Next(stateGitDataUpdaterRun)
 }
 
@@ -768,6 +755,23 @@ func (u *gitDataUpdater) run(ctx context.Context) (fsm.State, error) {
 		}
 		updaterCtx = lockCtx
 	}
+
+	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
+	git.RegisterGitDataUpdaterServer(grpcServer, git.NewUpdaterService(u.updater))
+	healthSvc := health.NewServer()
+	healthSvc.SetServingStatus("git-data-updater", healthpb.HealthCheckResponse_SERVING)
+	healthpb.RegisterHealthServer(grpcServer, healthSvc)
+	u.grpcServer = grpcServer
+	lis, err := net.Listen("tcp", u.Listen)
+	if err != nil {
+		return fsm.Error(xerrors.WithStack(err))
+	}
+	logger.Log.Info("Start git-data updater", slog.String("addr", u.Listen))
+	go func() {
+		if err := grpcServer.Serve(lis); err != nil {
+			logger.Log.Error("git-data updater returns error", logger.E(err))
+		}
+	}()
 	u.updater.Run(updaterCtx)
 	if ctx.Err() != nil {
 		return fsm.Wait()
@@ -837,6 +841,9 @@ func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
 	backend, _, err := newGitDataBackend(ctx, s.opt, s.packCache)
 	if err != nil {
 		return fsm.Error(err)
+	}
+	if b, ok := backend.(*git.DatabaseBackend); ok {
+		b.DisableClone = true
 	}
 
 	repositoryProvider := newGitDataRepositories(func(ctx context.Context) ([]*database.SourceRepository, error) {

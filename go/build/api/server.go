@@ -38,6 +38,11 @@ type Builder interface {
 	CompleteTask(ctx context.Context, taskId int32, success bool) error
 }
 
+// GitCloner requests git-data-updater to clone the added repository. *git.UpdaterClient implements it.
+type GitCloner interface {
+	Clone(ctx context.Context, url string) error
+}
+
 type Api struct {
 	*http.Server
 
@@ -50,7 +55,7 @@ type Api struct {
 
 // NewApi wires the HTTP/gRPC mux. The webhook endpoint is served by webhookHandler. When newMCPHandler is not nil, MCP is
 // served at /mcp by the handler which newMCPHandler returns for the API service.
-func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Client, gitDataClient git.GitDataClient, stClient, logStorage *storage.S3, bazelMirrorPrefix string, webhookHandler http.Handler, serverConfig *ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher, newMCPHandler func(APIServer) http.Handler) (*Api, error) {
+func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, webhookHandler http.Handler, serverConfig *ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher, newMCPHandler func(APIServer) http.Handler) (*Api, error) {
 	api := &Api{
 		dao:               dao,
 		stClient:          stClient,
@@ -63,7 +68,7 @@ func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Clie
 	mux.HandleFunc("/readiness", api.handleReadiness)
 	mux.Handle("/webhook", api.webhookHandler)
 
-	bs := newAPIService(builder, dao, ghClient, gitDataClient, stClient, logStorage, bazelMirrorPrefix, serverConfig, artifactRegistry, artifactEventPublisher)
+	bs := newAPIService(builder, dao, ghClient, gitDataClient, gitCloner, stClient, logStorage, bazelMirrorPrefix, serverConfig, artifactRegistry, artifactEventPublisher)
 	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
 	RegisterAPIServer(grpcServer, bs)
 	if newMCPHandler != nil {

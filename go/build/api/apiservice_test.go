@@ -13,6 +13,7 @@ import (
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
 	"go.f110.dev/mono/go/build/database/dao/daotest"
+	"go.f110.dev/mono/go/build/model"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/storage"
 	"go.f110.dev/mono/go/testing/assertion"
@@ -175,6 +176,39 @@ func TestListRepositories(t *testing.T) {
 		assertion.Len(t, res.GetRepositories(), 1)
 		assertion.Equal(t, int32(1), res.GetRepositories()[0].GetId())
 	})
+}
+
+func TestSaveRepository(t *testing.T) {
+	t.Run("requests clone", func(t *testing.T) {
+		t.Parallel()
+		cloner := &fakeGitCloner{}
+		s := &apiService{dao: dao.Options{Repository: daotest.NewSourceRepository()}, gitCloner: cloner}
+
+		_, err := s.SaveRepository(context.Background(), RequestSaveRepository_builder{
+			Repository: model.Repository_builder{Name: new("f110/mono"), CloneUrl: new("https://github.com/f110/mono.git")}.Build(),
+		}.Build())
+		assertion.MustNoError(t, err)
+		assertion.Equal(t, []string{"https://github.com/f110/mono.git"}, cloner.urls)
+	})
+
+	t.Run("without cloner", func(t *testing.T) {
+		t.Parallel()
+		s := &apiService{dao: dao.Options{Repository: daotest.NewSourceRepository()}}
+
+		_, err := s.SaveRepository(context.Background(), RequestSaveRepository_builder{
+			Repository: model.Repository_builder{Name: new("f110/mono"), CloneUrl: new("https://github.com/f110/mono.git")}.Build(),
+		}.Build())
+		assertion.MustNoError(t, err)
+	})
+}
+
+type fakeGitCloner struct {
+	urls []string
+}
+
+func (c *fakeGitCloner) Clone(_ context.Context, url string) error {
+	c.urls = append(c.urls, url)
+	return nil
 }
 
 func TestListTasks(t *testing.T) {
