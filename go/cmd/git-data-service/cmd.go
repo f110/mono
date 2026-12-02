@@ -76,6 +76,9 @@ func (c *gitDataServiceCommand) init(ctx context.Context) (fsm.State, error) {
 	if err != nil {
 		return fsm.Error(err)
 	}
+	if b, ok := backend.(*git.DatabaseBackend); ok {
+		b.DisableClone = true
+	}
 
 	service, err := git.NewDataService(backend, c.GitHubClient.TokenProvider, git.NewStaticRepositoryProvider(c.repositories))
 	if err != nil {
@@ -194,6 +197,7 @@ func (o *repositoryOptions) ValidateFlagValue() error {
 }
 
 // open opens the backend and the repositories. It also returns the client of the object storage.
+// The repositories are not opened if the backend is the database because they are cloned by the leader of the updater.
 func (o *repositoryOptions) open(ctx context.Context) (git.Backend, *storage.S3, error) {
 	if err := o.GitHubClient.Init(); err != nil {
 		return nil, nil, err
@@ -237,6 +241,9 @@ func (o *repositoryOptions) open(ctx context.Context) (git.Backend, *storage.S3,
 		backend = &git.ObjectStorageBackend{Client: storageClient, CachePool: cachePool, PackCache: o.packCache, DisableInflatePackFile: o.DisableInflatePackFile}
 	}
 
+	if o.DSN != "" {
+		return backend, storageClient, nil
+	}
 	for _, v := range o.repositories {
 		if err := v.Open(ctx, backend, o.GitHubClient.TokenProvider, o.RepositoryInitTimeout); err != nil {
 			return nil, nil, err
@@ -253,6 +260,7 @@ func (o *repositoryOptions) close() {
 }
 
 // updaterCommand updates the repositories periodically.
+// The webhook receiver is started after acquiring the lock so that only the leader accepts the requests.
 // The process exits when it loses the lock so that the lock is acquired again by the restarted process.
 type updaterCommand struct {
 	*fsm.FSM
@@ -331,6 +339,18 @@ func (c *updaterCommand) init(ctx context.Context) (fsm.State, error) {
 }
 
 func (c *updaterCommand) run(ctx context.Context) (fsm.State, error) {
+	updaterCtx := ctx
+	if c.locker != nil {
+		lockCtx, err := c.locker.Lock(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return fsm.Wait()
+			}
+			return fsm.Error(err)
+		}
+		updaterCtx = lockCtx
+	}
+
 	if c.ListenWebhookReceiver != "" {
 		c.webhookServer = &http.Server{
 			Addr:    c.ListenWebhookReceiver,
@@ -342,18 +362,6 @@ func (c *updaterCommand) run(ctx context.Context) (fsm.State, error) {
 				logger.Log.Info("Stop webhook receiver", logger.E(err))
 			}
 		}()
-	}
-
-	updaterCtx := ctx
-	if c.locker != nil {
-		lockCtx, err := c.locker.Lock(ctx)
-		if err != nil {
-			if ctx.Err() != nil {
-				return fsm.Wait()
-			}
-			return fsm.Error(err)
-		}
-		updaterCtx = lockCtx
 	}
 	c.updater.Run(updaterCtx)
 	if ctx.Err() != nil {
