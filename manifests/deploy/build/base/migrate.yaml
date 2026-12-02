@@ -1,0 +1,51 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: build-migrate
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: migrate
+spec:
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: build
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: repo.center.x.f110.dev/build/build
+          command:
+            - /usr/local/bin/migrate
+            - --schema=/schema/schema.sql
+            - --driver=mysql
+            - --dsn=build:build@tcp(build-mysql:3306)/build
+            - --execute
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: build-git-data-migrate
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: migrate
+spec:
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: build
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: repo.center.x.f110.dev/build/build
+          command:
+            - /usr/local/bin/migrate
+            - --schema=/schema/git-data/schema.sql
+            - --driver=mysql
+            - --dsn=build:build@tcp(build-mysql:3306)/git_data
+            - --execute

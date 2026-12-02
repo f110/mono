@@ -1,0 +1,7 @@
+resources:
+  - rbac.yaml
+  - mysql.yaml
+  - migrate.yaml
+  - git-data.yaml
+  - builder.yaml
+  - bff.yaml

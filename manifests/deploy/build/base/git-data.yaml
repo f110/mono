@@ -1,0 +1,96 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: build-git-data
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: git-data-service
+spec:
+  selector:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: git-data-service
+  ports:
+    - name: grpc
+      port: 8056
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: build-git-data-service
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: git-data-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: build
+      app.kubernetes.io/component: git-data-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: build
+        app.kubernetes.io/component: git-data-service
+    spec:
+      containers:
+        - name: git-data-service
+          image: repo.center.x.f110.dev/build/build
+          command:
+            - /usr/local/bin/build
+          args:
+            - git-data-service
+            - --listen=:8056
+            - --dsn=build:build@tcp(build-mysql:3306)/build
+            - --git-data-dsn=build:build@tcp(build-mysql:3306)/git_data
+          ports:
+            - name: grpc
+              containerPort: 8056
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: build-git-data-updater
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: git-data-updater
+spec:
+  selector:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: git-data-updater
+  ports:
+    - name: grpc
+      port: 8057
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: build-git-data-updater
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: git-data-updater
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: build
+      app.kubernetes.io/component: git-data-updater
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: build
+        app.kubernetes.io/component: git-data-updater
+    spec:
+      containers:
+        - name: git-data-updater
+          image: repo.center.x.f110.dev/build/build
+          command:
+            - /usr/local/bin/build
+          args:
+            - git-data-updater
+            - --listen=:8057
+            - --dsn=build:build@tcp(build-mysql:3306)/build
+            - --git-data-dsn=build:build@tcp(build-mysql:3306)/git_data
+            - --refresh-interval=60m
+          ports:
+            - name: grpc
+              containerPort: 8057
