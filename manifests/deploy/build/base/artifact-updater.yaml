@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: build-artifact-updater
+  labels:
+    app.kubernetes.io/name: build
+    app.kubernetes.io/component: artifact-updater
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: build
+      app.kubernetes.io/component: artifact-updater
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: build
+        app.kubernetes.io/component: artifact-updater
+    spec:
+      containers:
+        - name: artifact-updater
+          image: repo.center.x.f110.dev/build/artifact-updater
+          command:
+            - /usr/local/bin/artifact-updater
+          args:
+            - --nats-url=nats://nats.nats.svc.cluster.local:4222
+            - --build-api=build-api:8081

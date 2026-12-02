@@ -5,6 +5,7 @@ kustomization(
     name = "base",
     src = "kustomization.yaml",
     resources = [
+        "artifact-updater.yaml",
         "bff.yaml",
         "builder.yaml",
         "git-data.yaml",
