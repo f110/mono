@@ -1,3 +1,5 @@
+# The database git_data is not created by this base. The user of this base (e.g. the overlay) has to create it and grant
+# the privileges of it to the user build.
 resources:
   - rbac.yaml
   - mysql.yaml
