@@ -5,6 +5,7 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
+	"time"
 
 	goGit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -335,6 +336,25 @@ func TestDataServiceWithDatabase(t *testing.T) {
 		paths = append(paths, v.Path)
 	}
 	assert.ElementsMatch(t, []string{"README.md", "docs", "docs/README.md", "docs/design", "docs/design/README.md"}, paths)
+}
+
+func TestDataServiceWithDatabaseNotCloned(t *testing.T) {
+	sourceRepo := makeSourceRepository(t)
+	repoPath := sourceRepo.Storer.(*filesystem.Storage).Filesystem().Root()
+	conn := newTestDatabase(t)
+	_, err := (&DatabaseBackend{Conn: conn}).Open(t.Context(), &RepositoryConfig{Name: "cloned", URL: repoPath}, nil, 10*time.Second)
+	require.NoError(t, err)
+	provider := NewStaticRepositoryProvider([]*RepositoryConfig{{Name: "cloned", URL: repoPath}, {Name: "not-cloned", URL: repoPath}})
+	svc, err := NewDataService(&DatabaseBackend{Conn: conn, DisableClone: true}, nil, provider)
+	require.NoError(t, err)
+
+	res, err := svc.ListRepositories(t.Context(), &RequestListRepositories{})
+	require.NoError(t, err)
+	require.Len(t, res.Repositories, 1)
+	assert.Equal(t, "cloned", res.Repositories[0].Name)
+
+	_, err = svc.GetRepository(t.Context(), &RequestGetRepository{Repo: "not-cloned"})
+	assert.Equal(t, codes.Unavailable, status.Code(err))
 }
 
 func startServer(t *testing.T, st *storage.Mock, repos map[string]*goGit.Repository) *grpc.ClientConn {

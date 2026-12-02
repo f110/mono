@@ -53,11 +53,15 @@ func (r *RepositoryConfig) Open(ctx context.Context, backend Backend, tokenProvi
 	return err
 }
 
+// ErrRepositoryNotCloned is returned by Backend.Open when the backend doesn't clone the repository by itself and the
+// repository is not cloned yet.
+var ErrRepositoryNotCloned = xerrors.Define("git: repository is not cloned yet")
+
 // Backend is the storage of the repositories.
 type Backend interface {
 	// Open opens the repository. If the backend doesn't have the repository, Open clones it from the URL of repo within
-	// initTimeout. If Open returns both the repository and an error, the repository is usable and the error happened
-	// after opening it.
+	// initTimeout. If the backend doesn't clone by itself, Open returns ErrRepositoryNotCloned instead. If Open returns
+	// both the repository and an error, the repository is usable and the error happened after opening it.
 	Open(ctx context.Context, repo *RepositoryConfig, tokenProvider *githubutil.TokenProvider, initTimeout time.Duration) (*git.Repository, error)
 }
 
@@ -98,6 +102,7 @@ type Updater struct {
 	tokenProvider *githubutil.TokenProvider
 	initTimeout   time.Duration
 	running       bool
+	cloneCh       chan *RepositoryConfig
 	// repackInterval is the interval of the repack of the repositories whose storer has Repack. Zero disables the repack.
 	repackInterval time.Duration
 }
@@ -111,6 +116,7 @@ func NewUpdater(backend Backend, tokenProvider *githubutil.TokenProvider, repos 
 		initTimeout:   5 * time.Minute,
 		parallel:      workers,
 		tokenProvider: tokenProvider,
+		cloneCh:       make(chan *RepositoryConfig),
 	}
 }
 
@@ -140,7 +146,8 @@ func (u *Updater) SetRepackInterval(d time.Duration) *Updater {
 	return u
 }
 
-// Run executes the periodic refresh loop and the periodic repack. It blocks until ctx is cancelled.
+// Run clones the repositories which are not cloned yet in the background, and executes the periodic refresh loop, the
+// periodic repack and the clone requested by Clone. It blocks until ctx is cancelled.
 func (u *Updater) Run(ctx context.Context) {
 	logger.Log.Info("Start updater", slog.Duration("refresh_interval", u.interval), slog.Duration("repack_interval", u.repackInterval),
 		slog.Int("workers", u.parallel))
@@ -153,6 +160,26 @@ func (u *Updater) Run(ctx context.Context) {
 		defer repackTimer.Stop()
 		repackCh = repackTimer.C
 	}
+	go func() {
+		repos, err := u.repos.Repositories(ctx)
+		if err != nil {
+			logger.Log.Warn("Failed to get the repositories", logger.E(err))
+			return
+		}
+		for _, v := range repos {
+			u.cloneRepo(ctx, v)
+		}
+	}()
+	go func() {
+		for {
+			select {
+			case repo := <-u.cloneCh:
+				go u.cloneRepo(ctx, repo)
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 	for {
 		select {
 		case <-timer.C:
@@ -181,6 +208,28 @@ func (u *Updater) Sync(ctx context.Context, url string) error {
 		if v.URL == url {
 			logger.Log.Info("Sync repository triggered", slog.String("repo", v.Name))
 			return u.syncRepo(ctx, v)
+		}
+	}
+	return ErrRepositoryNotTracked.WithStack()
+}
+
+// Clone requests Run to clone the repository whose URL matches the given value in the background. It returns
+// ErrRepositoryNotTracked if no matching repository is configured. It blocks until Run accepts the request.
+func (u *Updater) Clone(ctx context.Context, url string) error {
+	repos, err := u.repos.Repositories(ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range repos {
+		if v.URL != url {
+			continue
+		}
+		logger.Log.Info("Clone repository triggered", slog.String("repo", v.Name))
+		select {
+		case u.cloneCh <- v:
+			return nil
+		case <-ctx.Done():
+			return xerrors.WithStack(ctx.Err())
 		}
 	}
 	return ErrRepositoryNotTracked.WithStack()
@@ -217,6 +266,13 @@ func (u *Updater) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				_ = u.Sync(context.Background(), event.Repo.GetCloneURL())
 			}
 		}()
+	}
+}
+
+// cloneRepo opens the repository. The repository is cloned if the backend doesn't have it yet.
+func (u *Updater) cloneRepo(ctx context.Context, repo *RepositoryConfig) {
+	if err := repo.Open(ctx, u.backend, u.tokenProvider, u.initTimeout); err != nil {
+		logger.Log.Warn("Failed to clone repository", logger.E(err), slog.String("repo", repo.Name))
 	}
 }
 
@@ -316,7 +372,18 @@ func (s *UpdaterService) Sync(ctx context.Context, req *RequestSync) (*ResponseS
 	return &ResponseSync{}, nil
 }
 
-// UpdaterClient calls Sync of Updater which is served by UpdaterService in the other process.
+func (s *UpdaterService) Clone(ctx context.Context, req *RequestClone) (*ResponseClone, error) {
+	err := s.updater.Clone(ctx, req.Url)
+	switch {
+	case errors.Is(err, ErrRepositoryNotTracked):
+		return nil, status.Error(codes.NotFound, err.Error())
+	case err != nil:
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &ResponseClone{}, nil
+}
+
+// UpdaterClient calls Sync and Clone of Updater which are served by UpdaterService in the other process.
 type UpdaterClient struct {
 	client GitDataUpdaterClient
 }
@@ -328,6 +395,15 @@ func NewUpdaterClient(conn grpc.ClientConnInterface) *UpdaterClient {
 // Sync has the same semantics as Updater.Sync.
 func (c *UpdaterClient) Sync(ctx context.Context, url string) error {
 	_, err := c.client.Sync(ctx, &RequestSync{Url: url})
+	if status.Code(err) == codes.NotFound {
+		return ErrRepositoryNotTracked.WithStack()
+	}
+	return xerrors.WithStack(err)
+}
+
+// Clone has the same semantics as Updater.Clone.
+func (c *UpdaterClient) Clone(ctx context.Context, url string) error {
+	_, err := c.client.Clone(ctx, &RequestClone{Url: url})
 	if status.Code(err) == codes.NotFound {
 		return ErrRepositoryNotTracked.WithStack()
 	}

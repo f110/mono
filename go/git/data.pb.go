@@ -1678,6 +1678,86 @@ func (*ResponseSync) Descriptor() ([]byte, []int) {
 	return file_proto_git_data_proto_rawDescGZIP(), []int{30}
 }
 
+type RequestClone struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestClone) Reset() {
+	*x = RequestClone{}
+	mi := &file_proto_git_data_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestClone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestClone) ProtoMessage() {}
+
+func (x *RequestClone) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_git_data_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestClone.ProtoReflect.Descriptor instead.
+func (*RequestClone) Descriptor() ([]byte, []int) {
+	return file_proto_git_data_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *RequestClone) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+type ResponseClone struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResponseClone) Reset() {
+	*x = ResponseClone{}
+	mi := &file_proto_git_data_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResponseClone) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResponseClone) ProtoMessage() {}
+
+func (x *ResponseClone) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_git_data_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResponseClone.ProtoReflect.Descriptor instead.
+func (*ResponseClone) Descriptor() ([]byte, []int) {
+	return file_proto_git_data_proto_rawDescGZIP(), []int{32}
+}
+
 var File_proto_git_data_proto protoreflect.FileDescriptor
 
 const file_proto_git_data_proto_rawDesc = "" +
@@ -1782,7 +1862,10 @@ const file_proto_git_data_proto_rawDesc = "" +
 	"headCommit\"\x1f\n" +
 	"\vRequestSync\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\"\x0e\n" +
-	"\fResponseSync2\x90\a\n" +
+	"\fResponseSync\" \n" +
+	"\fRequestClone\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"\x0f\n" +
+	"\rResponseClone2\x90\a\n" +
 	"\aGitData\x12Y\n" +
 	"\x10ListRepositories\x12!.mono.git.RequestListRepositories\x1a\".mono.git.ResponseListRepositories\x12S\n" +
 	"\x0eListReferences\x12\x1f.mono.git.RequestListReferences\x1a .mono.git.ResponseListReferences\x12P\n" +
@@ -1796,9 +1879,10 @@ const file_proto_git_data_proto_rawDesc = "" +
 	"\aListTag\x12\x18.mono.git.RequestListTag\x1a\x19.mono.git.ResponseListTag\x12G\n" +
 	"\n" +
 	"ListBranch\x12\x1b.mono.git.RequestListBranch\x1a\x1c.mono.git.ResponseListBranch\x12n\n" +
-	"\x17GetRepositoryStatistics\x12(.mono.git.RequestGetRepositoryStatistics\x1a).mono.git.ResponseGetRepositoryStatistics2G\n" +
+	"\x17GetRepositoryStatistics\x12(.mono.git.RequestGetRepositoryStatistics\x1a).mono.git.ResponseGetRepositoryStatistics2\x81\x01\n" +
 	"\x0eGitDataUpdater\x125\n" +
-	"\x04Sync\x12\x15.mono.git.RequestSync\x1a\x16.mono.git.ResponseSyncB\x19Z\x17go.f110.dev/mono/go/gitb\x06proto3"
+	"\x04Sync\x12\x15.mono.git.RequestSync\x1a\x16.mono.git.ResponseSync\x128\n" +
+	"\x05Clone\x12\x16.mono.git.RequestClone\x1a\x17.mono.git.ResponseCloneB\x19Z\x17go.f110.dev/mono/go/gitb\x06proto3"
 
 var (
 	file_proto_git_data_proto_rawDescOnce sync.Once
@@ -1812,7 +1896,7 @@ func file_proto_git_data_proto_rawDescGZIP() []byte {
 	return file_proto_git_data_proto_rawDescData
 }
 
-var file_proto_git_data_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_proto_git_data_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_proto_git_data_proto_goTypes = []any{
 	(*Reference)(nil),                       // 0: mono.git.Reference
 	(*TreeEntry)(nil),                       // 1: mono.git.TreeEntry
@@ -1845,12 +1929,14 @@ var file_proto_git_data_proto_goTypes = []any{
 	(*ResponseGetRepositoryStatistics)(nil), // 28: mono.git.ResponseGetRepositoryStatistics
 	(*RequestSync)(nil),                     // 29: mono.git.RequestSync
 	(*ResponseSync)(nil),                    // 30: mono.git.ResponseSync
-	(*timestamppb.Timestamp)(nil),           // 31: google.protobuf.Timestamp
+	(*RequestClone)(nil),                    // 31: mono.git.RequestClone
+	(*ResponseClone)(nil),                   // 32: mono.git.ResponseClone
+	(*timestamppb.Timestamp)(nil),           // 33: google.protobuf.Timestamp
 }
 var file_proto_git_data_proto_depIdxs = []int32{
 	3,  // 0: mono.git.Commit.author:type_name -> mono.git.Signature
 	3,  // 1: mono.git.Commit.committer:type_name -> mono.git.Signature
-	31, // 2: mono.git.Signature.when:type_name -> google.protobuf.Timestamp
+	33, // 2: mono.git.Signature.when:type_name -> google.protobuf.Timestamp
 	4,  // 3: mono.git.ResponseListRepositories.repositories:type_name -> mono.git.Repository
 	0,  // 4: mono.git.ResponseListReferences.refs:type_name -> mono.git.Reference
 	0,  // 5: mono.git.ResponseGetReference.ref:type_name -> mono.git.Reference
@@ -1872,21 +1958,23 @@ var file_proto_git_data_proto_depIdxs = []int32{
 	25, // 21: mono.git.GitData.ListBranch:input_type -> mono.git.RequestListBranch
 	27, // 22: mono.git.GitData.GetRepositoryStatistics:input_type -> mono.git.RequestGetRepositoryStatistics
 	29, // 23: mono.git.GitDataUpdater.Sync:input_type -> mono.git.RequestSync
-	6,  // 24: mono.git.GitData.ListRepositories:output_type -> mono.git.ResponseListRepositories
-	8,  // 25: mono.git.GitData.ListReferences:output_type -> mono.git.ResponseListReferences
-	10, // 26: mono.git.GitData.GetRepository:output_type -> mono.git.ResponseGetRepository
-	12, // 27: mono.git.GitData.GetReference:output_type -> mono.git.ResponseGetReference
-	14, // 28: mono.git.GitData.GetCommit:output_type -> mono.git.ResponseGetCommit
-	16, // 29: mono.git.GitData.GetTree:output_type -> mono.git.ResponseGetTree
-	18, // 30: mono.git.GitData.GetBlob:output_type -> mono.git.ResponseGetBlob
-	20, // 31: mono.git.GitData.GetFile:output_type -> mono.git.ResponseGetFile
-	22, // 32: mono.git.GitData.Stat:output_type -> mono.git.ResponseStat
-	24, // 33: mono.git.GitData.ListTag:output_type -> mono.git.ResponseListTag
-	26, // 34: mono.git.GitData.ListBranch:output_type -> mono.git.ResponseListBranch
-	28, // 35: mono.git.GitData.GetRepositoryStatistics:output_type -> mono.git.ResponseGetRepositoryStatistics
-	30, // 36: mono.git.GitDataUpdater.Sync:output_type -> mono.git.ResponseSync
-	24, // [24:37] is the sub-list for method output_type
-	11, // [11:24] is the sub-list for method input_type
+	31, // 24: mono.git.GitDataUpdater.Clone:input_type -> mono.git.RequestClone
+	6,  // 25: mono.git.GitData.ListRepositories:output_type -> mono.git.ResponseListRepositories
+	8,  // 26: mono.git.GitData.ListReferences:output_type -> mono.git.ResponseListReferences
+	10, // 27: mono.git.GitData.GetRepository:output_type -> mono.git.ResponseGetRepository
+	12, // 28: mono.git.GitData.GetReference:output_type -> mono.git.ResponseGetReference
+	14, // 29: mono.git.GitData.GetCommit:output_type -> mono.git.ResponseGetCommit
+	16, // 30: mono.git.GitData.GetTree:output_type -> mono.git.ResponseGetTree
+	18, // 31: mono.git.GitData.GetBlob:output_type -> mono.git.ResponseGetBlob
+	20, // 32: mono.git.GitData.GetFile:output_type -> mono.git.ResponseGetFile
+	22, // 33: mono.git.GitData.Stat:output_type -> mono.git.ResponseStat
+	24, // 34: mono.git.GitData.ListTag:output_type -> mono.git.ResponseListTag
+	26, // 35: mono.git.GitData.ListBranch:output_type -> mono.git.ResponseListBranch
+	28, // 36: mono.git.GitData.GetRepositoryStatistics:output_type -> mono.git.ResponseGetRepositoryStatistics
+	30, // 37: mono.git.GitDataUpdater.Sync:output_type -> mono.git.ResponseSync
+	32, // 38: mono.git.GitDataUpdater.Clone:output_type -> mono.git.ResponseClone
+	25, // [25:39] is the sub-list for method output_type
+	11, // [11:25] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name
@@ -1903,7 +1991,7 @@ func file_proto_git_data_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_git_data_proto_rawDesc), len(file_proto_git_data_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
@@ -2397,6 +2485,7 @@ var _GitData_serviceDesc = grpc.ServiceDesc{
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://godoc.org/google.golang.org/grpc#ClientConn.NewStream.
 type GitDataUpdaterClient interface {
 	Sync(ctx context.Context, in *RequestSync, opts ...grpc.CallOption) (*ResponseSync, error)
+	Clone(ctx context.Context, in *RequestClone, opts ...grpc.CallOption) (*ResponseClone, error)
 }
 
 type gitDataUpdaterClient struct {
@@ -2416,9 +2505,19 @@ func (c *gitDataUpdaterClient) Sync(ctx context.Context, in *RequestSync, opts .
 	return out, nil
 }
 
+func (c *gitDataUpdaterClient) Clone(ctx context.Context, in *RequestClone, opts ...grpc.CallOption) (*ResponseClone, error) {
+	out := new(ResponseClone)
+	err := c.cc.Invoke(ctx, "/mono.git.GitDataUpdater/Clone", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GitDataUpdaterServer is the server API for GitDataUpdater service.
 type GitDataUpdaterServer interface {
 	Sync(context.Context, *RequestSync) (*ResponseSync, error)
+	Clone(context.Context, *RequestClone) (*ResponseClone, error)
 }
 
 // UnimplementedGitDataUpdaterServer can be embedded to have forward compatible implementations.
@@ -2427,6 +2526,9 @@ type UnimplementedGitDataUpdaterServer struct {
 
 func (*UnimplementedGitDataUpdaterServer) Sync(context.Context, *RequestSync) (*ResponseSync, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Sync not implemented")
+}
+func (*UnimplementedGitDataUpdaterServer) Clone(context.Context, *RequestClone) (*ResponseClone, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Clone not implemented")
 }
 
 func RegisterGitDataUpdaterServer(s *grpc.Server, srv GitDataUpdaterServer) {
@@ -2451,6 +2553,24 @@ func _GitDataUpdater_Sync_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GitDataUpdater_Clone_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RequestClone)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitDataUpdaterServer).Clone(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/mono.git.GitDataUpdater/Clone",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitDataUpdaterServer).Clone(ctx, req.(*RequestClone))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var _GitDataUpdater_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "mono.git.GitDataUpdater",
 	HandlerType: (*GitDataUpdaterServer)(nil),
@@ -2458,6 +2578,10 @@ var _GitDataUpdater_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Sync",
 			Handler:    _GitDataUpdater_Sync_Handler,
+		},
+		{
+			MethodName: "Clone",
+			Handler:    _GitDataUpdater_Clone_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

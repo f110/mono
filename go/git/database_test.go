@@ -571,6 +571,33 @@ func TestDatabaseBackendOpen(t *testing.T) {
 	assert.NotNil(t, row.ClonedAt)
 }
 
+func TestDatabaseBackendOpenDisableClone(t *testing.T) {
+	originalRepo := makeSourceRepository(t)
+	repoPath := originalRepo.Storer.(*filesystem.Storage).Filesystem().Root()
+	conn := newTestDatabase(t)
+	backend := &DatabaseBackend{Conn: conn, DisableClone: true}
+
+	_, err := backend.Open(context.Background(), &RepositoryConfig{Name: "test", URL: repoPath}, nil, 10*time.Second)
+	assert.ErrorIs(t, err, ErrRepositoryNotCloned)
+	_, err = dao.NewRepository(conn).SelectByName(context.Background(), "test")
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+
+	_, err = dao.NewRepository(conn).Create(context.Background(), &database.Repository{Name: "test", NextObjectId: 1})
+	require.NoError(t, err)
+	_, err = backend.Open(context.Background(), &RepositoryConfig{Name: "test", URL: repoPath}, nil, 10*time.Second)
+	assert.ErrorIs(t, err, ErrRepositoryNotCloned)
+
+	_, err = (&DatabaseBackend{Conn: conn}).Open(context.Background(), &RepositoryConfig{Name: "test", URL: repoPath}, nil, 10*time.Second)
+	require.NoError(t, err)
+	repo, err := backend.Open(context.Background(), &RepositoryConfig{Name: "test", URL: repoPath}, nil, 10*time.Second)
+	require.NoError(t, err)
+	head, err := repo.Head()
+	require.NoError(t, err)
+	originalHead, err := originalRepo.Head()
+	require.NoError(t, err)
+	assert.Equal(t, originalHead.Hash(), head.Hash())
+}
+
 func runWithMySQL(m *testing.M) int {
 	if !dbtestutil.CanUseTemporaryMySQL() {
 		return m.Run()

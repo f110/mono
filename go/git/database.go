@@ -848,6 +848,8 @@ func (s *DatabaseStorer) newObjectWriter(ctx context.Context) *objectWriter {
 // The repository is identified by RepositoryConfig.Name.
 type DatabaseBackend struct {
 	Conn *sql.DB
+	// DisableClone makes Open return ErrRepositoryNotCloned instead of cloning the repository which is not cloned yet.
+	DisableClone bool
 	// DisableObjectCache disables the in-memory cache of the objects of each repository.
 	DisableObjectCache bool
 }
@@ -856,10 +858,14 @@ var _ Backend = (*DatabaseBackend)(nil)
 
 // Open opens the repository. If the clone of the repository is not completed (repository.cloned_at is null), Open
 // clones it again. The objects which are stored by the previous clone are reused.
+// If DisableClone is true, Open returns ErrRepositoryNotCloned instead of cloning.
 func (b *DatabaseBackend) Open(ctx context.Context, repo *RepositoryConfig, tokenProvider *githubutil.TokenProvider, initTimeout time.Duration) (*git.Repository, error) {
 	repositories := dao.NewRepository(b.Conn)
 	row, err := repositories.SelectByName(ctx, repo.Name)
-	if errors.Is(err, sql.ErrNoRows) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows) && b.DisableClone:
+		return nil, ErrRepositoryNotCloned.WithStack()
+	case errors.Is(err, sql.ErrNoRows):
 		row, err = repositories.Create(ctx, &database.Repository{Name: repo.Name, NextObjectId: 1})
 	}
 	if err != nil {
@@ -876,6 +882,9 @@ func (b *DatabaseBackend) Open(ctx context.Context, repo *RepositoryConfig, toke
 			return nil, xerrors.WithStack(err)
 		}
 		return gitRepo, nil
+	}
+	if b.DisableClone {
+		return nil, ErrRepositoryNotCloned.WithStack()
 	}
 
 	logger.Log.Info("Init repository", slog.String("name", repo.Name), slog.String("url", repo.URL))

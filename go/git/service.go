@@ -88,6 +88,7 @@ func (g *DataService) openRepository(ctx context.Context, repo *RepositoryConfig
 }
 
 // lookup returns the opened repository. The second return value is false if the provider doesn't provide the repository.
+// lookup returns the status of Unavailable if the repository is not cloned yet.
 func (g *DataService) lookup(ctx context.Context, name string) (*goGit.Repository, bool, error) {
 	g.mu.RLock()
 	repo, ok := g.repo[name]
@@ -110,6 +111,9 @@ func (g *DataService) lookup(ctx context.Context, name string) (*goGit.Repositor
 
 	r, err := g.openRepository(ctx, repo)
 	if err != nil {
+		if errors.Is(err, ErrRepositoryNotCloned) {
+			return nil, false, status.Errorf(codes.Unavailable, "repository %s is not cloned yet", name)
+		}
 		return nil, false, err
 	}
 	return r, true, nil
@@ -123,6 +127,9 @@ func (g *DataService) ListRepositories(ctx context.Context, _ *RequestListReposi
 	var list []*Repository
 	for _, repo := range repos {
 		v, err := g.openRepository(ctx, repo)
+		if errors.Is(err, ErrRepositoryNotCloned) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -2,10 +2,12 @@ package git
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	"go.f110.dev/mono/go/git/database"
+	"go.f110.dev/mono/go/git/database/dao"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
 )
@@ -127,6 +130,75 @@ func TestUpdater_SyncNotOpenedRepository(t *testing.T) {
 	n, err := repoConfig.goGit.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
 	assert.Equal(t, masterRef.Hash(), n.Hash())
+}
+
+func TestUpdater_RunClonesNotClonedRepositories(t *testing.T) {
+	sourceRepo := makeUpdaterSourceRepository(t)
+	repoPath := sourceRepo.Storer.(*filesystem.Storage).Filesystem().Root()
+	conn := newTestDatabase(t)
+	updater := NewUpdater(&DatabaseBackend{Conn: conn}, nil, NewStaticRepositoryProvider([]*RepositoryConfig{{Name: "test", URL: repoPath}}), 1)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	go updater.Run(ctx)
+
+	assertCloned(t, conn, "test")
+}
+
+func TestUpdaterClient_Clone(t *testing.T) {
+	sourceRepo := makeUpdaterSourceRepository(t)
+	repoPath := sourceRepo.Storer.(*filesystem.Storage).Filesystem().Root()
+	conn := newTestDatabase(t)
+	repos := &mutableRepositoryProvider{}
+	updater := NewUpdater(&DatabaseBackend{Conn: conn}, nil, repos, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	go updater.Run(ctx)
+
+	lis := bufconn.Listen(1024 * 1024)
+	s := grpc.NewServer()
+	RegisterGitDataUpdaterServer(s, NewUpdaterService(updater))
+	go s.Serve(lis)
+	t.Cleanup(s.Stop)
+	clientConn, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(_ context.Context, _ string) (net.Conn, error) {
+		return lis.Dial()
+	}), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	require.NoError(t, err)
+	t.Cleanup(func() { clientConn.Close() })
+	client := NewUpdaterClient(clientConn)
+
+	err = client.Clone(t.Context(), repoPath)
+	assert.ErrorIs(t, err, ErrRepositoryNotTracked)
+
+	repos.set([]*RepositoryConfig{{Name: "test", URL: repoPath}})
+	err = client.Clone(t.Context(), repoPath)
+	require.NoError(t, err)
+	assertCloned(t, conn, "test")
+}
+
+type mutableRepositoryProvider struct {
+	mu    sync.Mutex
+	repos []*RepositoryConfig
+}
+
+func (p *mutableRepositoryProvider) Repositories(_ context.Context) ([]*RepositoryConfig, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.repos, nil
+}
+
+func (p *mutableRepositoryProvider) set(repos []*RepositoryConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.repos = repos
+}
+
+func assertCloned(t *testing.T, conn *sql.DB, name string) {
+	t.Helper()
+	assert.Eventually(t, func() bool {
+		row, err := dao.NewRepository(conn).SelectByName(context.Background(), name)
+		return err == nil && row.ClonedAt != nil
+	}, 10*time.Second, 100*time.Millisecond)
 }
 
 func makeUpdaterSourceRepository(t *testing.T) *goGit.Repository {
