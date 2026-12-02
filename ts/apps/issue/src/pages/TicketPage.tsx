@@ -349,6 +349,7 @@ const Relations = ({ number, relations }: { number: number; relations: RelatedTi
             <IconButton
               size="small"
               aria-label="削除"
+              sx={{ py: 0 }}
               onClick={() => {
                 if (window.confirm(`#${other} との関連を削除しますか？`)) {
                   remove.mutate({ relation: { from: r.from, type: r.type, to: r.to } })
