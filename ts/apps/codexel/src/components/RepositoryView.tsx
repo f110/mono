@@ -504,6 +504,13 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
     [selectedCommit, path, run],
   )
 
+  const modeKind = mode?.kind
+  useEffect(() => {
+    if (modeKind && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  }, [modeKind])
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // Cmd/Ctrl+K opens the command palette like lightjj.
