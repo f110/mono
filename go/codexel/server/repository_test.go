@@ -222,3 +222,23 @@ func TestToConflictedFiles(t *testing.T) {
 	assertion.Equal(t, files[1].GetPath(), "b.txt")
 	assertion.Equal(t, files[1].GetSides(), int32(3))
 }
+
+func TestSetLocalMerge(t *testing.T) {
+	conf := newConfig(t, "/src/mono")
+	h := NewRepositoryHandler(conf)
+
+	_, err := h.SetLocalMerge(t.Context(), connect.NewRequest(api.RequestSetLocalMerge_builder{Path: new("/src/mono"), LocalMerge: new(true)}.Build()))
+	assertion.MustNoError(t, err)
+	c, err := conf.Load()
+	assertion.MustNoError(t, err)
+	assertion.True(t, c.Repositories[0].LocalMerge)
+
+	_, err = h.SetLocalMerge(t.Context(), connect.NewRequest(api.RequestSetLocalMerge_builder{Path: new("/src/mono"), LocalMerge: new(false)}.Build()))
+	assertion.MustNoError(t, err)
+	c, err = conf.Load()
+	assertion.MustNoError(t, err)
+	assertion.False(t, c.Repositories[0].LocalMerge)
+
+	_, err = h.SetLocalMerge(t.Context(), connect.NewRequest(api.RequestSetLocalMerge_builder{Path: new("/src/ops"), LocalMerge: new(true)}.Build()))
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
+}

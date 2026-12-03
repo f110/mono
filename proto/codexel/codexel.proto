@@ -38,6 +38,8 @@ service RepositoryService {
   // Open opens the workspace which contains the path.
   rpc Open(RequestOpenRepository) returns (ResponseOpenRepository);
   rpc Close(RequestCloseRepository) returns (ResponseCloseRepository);
+  // SetLocalMerge sets whether the approved changes are merged into the default branch locally (ReviewService.Merge).
+  rpc SetLocalMerge(RequestSetLocalMerge) returns (ResponseSetLocalMerge);
   // Watch sends the ID of the operation at first and every time the operation changes. The working copy is
   // snapshotted periodically while watching.
   rpc Watch(RequestWatchRepository) returns (stream ResponseWatchRepository);
@@ -369,6 +371,13 @@ message RequestCloseRepository {
 }
 
 message ResponseCloseRepository {}
+
+message RequestSetLocalMerge {
+  string path = 1;
+  bool local_merge = 2;
+}
+
+message ResponseSetLocalMerge {}
 
 message RequestWatchRepository {
   string path = 1;

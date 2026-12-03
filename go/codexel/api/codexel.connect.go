@@ -68,6 +68,9 @@ const (
 	RepositoryServiceOpenProcedure = "/mono.codexel.RepositoryService/Open"
 	// RepositoryServiceCloseProcedure is the fully-qualified name of the RepositoryService's Close RPC.
 	RepositoryServiceCloseProcedure = "/mono.codexel.RepositoryService/Close"
+	// RepositoryServiceSetLocalMergeProcedure is the fully-qualified name of the RepositoryService's
+	// SetLocalMerge RPC.
+	RepositoryServiceSetLocalMergeProcedure = "/mono.codexel.RepositoryService/SetLocalMerge"
 	// RepositoryServiceWatchProcedure is the fully-qualified name of the RepositoryService's Watch RPC.
 	RepositoryServiceWatchProcedure = "/mono.codexel.RepositoryService/Watch"
 	// RepositoryServiceLogProcedure is the fully-qualified name of the RepositoryService's Log RPC.
@@ -537,6 +540,7 @@ type RepositoryServiceClient interface {
 	List(context.Context, *connect.Request[RequestListRepositories]) (*connect.Response[ResponseListRepositories], error)
 	Open(context.Context, *connect.Request[RequestOpenRepository]) (*connect.Response[ResponseOpenRepository], error)
 	Close(context.Context, *connect.Request[RequestCloseRepository]) (*connect.Response[ResponseCloseRepository], error)
+	SetLocalMerge(context.Context, *connect.Request[RequestSetLocalMerge]) (*connect.Response[ResponseSetLocalMerge], error)
 	Watch(context.Context, *connect.Request[RequestWatchRepository]) (*connect.ServerStreamForClient[ResponseWatchRepository], error)
 	Log(context.Context, *connect.Request[RequestLog]) (*connect.Response[ResponseLog], error)
 	GetRevision(context.Context, *connect.Request[RequestGetRevision]) (*connect.Response[ResponseGetRevision], error)
@@ -604,6 +608,12 @@ func NewRepositoryServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			httpClient,
 			baseURL+RepositoryServiceCloseProcedure,
 			connect.WithSchema(repositoryServiceMethods.ByName("Close")),
+			connect.WithClientOptions(opts...),
+		),
+		setLocalMerge: connect.NewClient[RequestSetLocalMerge, ResponseSetLocalMerge](
+			httpClient,
+			baseURL+RepositoryServiceSetLocalMergeProcedure,
+			connect.WithSchema(repositoryServiceMethods.ByName("SetLocalMerge")),
 			connect.WithClientOptions(opts...),
 		),
 		watch: connect.NewClient[RequestWatchRepository, ResponseWatchRepository](
@@ -842,6 +852,7 @@ type repositoryServiceClient struct {
 	list             *connect.Client[RequestListRepositories, ResponseListRepositories]
 	open             *connect.Client[RequestOpenRepository, ResponseOpenRepository]
 	close            *connect.Client[RequestCloseRepository, ResponseCloseRepository]
+	setLocalMerge    *connect.Client[RequestSetLocalMerge, ResponseSetLocalMerge]
 	watch            *connect.Client[RequestWatchRepository, ResponseWatchRepository]
 	log              *connect.Client[RequestLog, ResponseLog]
 	getRevision      *connect.Client[RequestGetRevision, ResponseGetRevision]
@@ -895,6 +906,11 @@ func (c *repositoryServiceClient) Open(ctx context.Context, req *connect.Request
 // Close calls mono.codexel.RepositoryService.Close.
 func (c *repositoryServiceClient) Close(ctx context.Context, req *connect.Request[RequestCloseRepository]) (*connect.Response[ResponseCloseRepository], error) {
 	return c.close.CallUnary(ctx, req)
+}
+
+// SetLocalMerge calls mono.codexel.RepositoryService.SetLocalMerge.
+func (c *repositoryServiceClient) SetLocalMerge(ctx context.Context, req *connect.Request[RequestSetLocalMerge]) (*connect.Response[ResponseSetLocalMerge], error) {
+	return c.setLocalMerge.CallUnary(ctx, req)
 }
 
 // Watch calls mono.codexel.RepositoryService.Watch.
@@ -1092,6 +1108,7 @@ type RepositoryServiceHandler interface {
 	List(context.Context, *connect.Request[RequestListRepositories]) (*connect.Response[ResponseListRepositories], error)
 	Open(context.Context, *connect.Request[RequestOpenRepository]) (*connect.Response[ResponseOpenRepository], error)
 	Close(context.Context, *connect.Request[RequestCloseRepository]) (*connect.Response[ResponseCloseRepository], error)
+	SetLocalMerge(context.Context, *connect.Request[RequestSetLocalMerge]) (*connect.Response[ResponseSetLocalMerge], error)
 	Watch(context.Context, *connect.Request[RequestWatchRepository], *connect.ServerStream[ResponseWatchRepository]) error
 	Log(context.Context, *connect.Request[RequestLog]) (*connect.Response[ResponseLog], error)
 	GetRevision(context.Context, *connect.Request[RequestGetRevision]) (*connect.Response[ResponseGetRevision], error)
@@ -1155,6 +1172,12 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 		RepositoryServiceCloseProcedure,
 		svc.Close,
 		connect.WithSchema(repositoryServiceMethods.ByName("Close")),
+		connect.WithHandlerOptions(opts...),
+	)
+	repositoryServiceSetLocalMergeHandler := connect.NewUnaryHandler(
+		RepositoryServiceSetLocalMergeProcedure,
+		svc.SetLocalMerge,
+		connect.WithSchema(repositoryServiceMethods.ByName("SetLocalMerge")),
 		connect.WithHandlerOptions(opts...),
 	)
 	repositoryServiceWatchHandler := connect.NewServerStreamHandler(
@@ -1393,6 +1416,8 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 			repositoryServiceOpenHandler.ServeHTTP(w, r)
 		case RepositoryServiceCloseProcedure:
 			repositoryServiceCloseHandler.ServeHTTP(w, r)
+		case RepositoryServiceSetLocalMergeProcedure:
+			repositoryServiceSetLocalMergeHandler.ServeHTTP(w, r)
 		case RepositoryServiceWatchProcedure:
 			repositoryServiceWatchHandler.ServeHTTP(w, r)
 		case RepositoryServiceLogProcedure:
@@ -1488,6 +1513,10 @@ func (UnimplementedRepositoryServiceHandler) Open(context.Context, *connect.Requ
 
 func (UnimplementedRepositoryServiceHandler) Close(context.Context, *connect.Request[RequestCloseRepository]) (*connect.Response[ResponseCloseRepository], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.RepositoryService.Close is not implemented"))
+}
+
+func (UnimplementedRepositoryServiceHandler) SetLocalMerge(context.Context, *connect.Request[RequestSetLocalMerge]) (*connect.Response[ResponseSetLocalMerge], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.RepositoryService.SetLocalMerge is not implemented"))
 }
 
 func (UnimplementedRepositoryServiceHandler) Watch(context.Context, *connect.Request[RequestWatchRepository], *connect.ServerStream[ResponseWatchRepository]) error {

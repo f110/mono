@@ -80,6 +80,7 @@ export const RepositoriesPage = () => {
           <RepositoryView
             key={current}
             localMerge={repositories.find((r) => r.path === current)?.localMerge ?? false}
+            onLocalMergeChange={() => refetch()}
             path={current}
             onOpenRepository={(p) => {
               refetch()

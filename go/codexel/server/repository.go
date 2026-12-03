@@ -88,6 +88,24 @@ func (h *RepositoryHandler) Close(_ context.Context, req *connect.Request[api.Re
 	return connect.NewResponse(&api.ResponseCloseRepository{}), nil
 }
 
+func (h *RepositoryHandler) SetLocalMerge(_ context.Context, req *connect.Request[api.RequestSetLocalMerge]) (*connect.Response[api.ResponseSetLocalMerge], error) {
+	err := h.config.Update(func(c *config.Config) error {
+		i := slices.IndexFunc(c.Repositories, func(r *config.Repository) bool { return r.Path == req.Msg.GetPath() })
+		if i == -1 {
+			return connect.NewError(connect.CodeNotFound, xerrors.Newf("%s is not opened", req.Msg.GetPath()))
+		}
+		c.Repositories[i].LocalMerge = req.Msg.GetLocalMerge()
+		return nil
+	})
+	if err != nil {
+		if _, ok := errors.AsType[*connect.Error](err); ok {
+			return nil, err
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(&api.ResponseSetLocalMerge{}), nil
+}
+
 func (h *RepositoryHandler) Watch(ctx context.Context, req *connect.Request[api.RequestWatchRepository], stream *connect.ServerStream[api.ResponseWatchRepository]) error {
 	repo, err := openedRepository(h.config, req.Msg.GetPath())
 	if err != nil {

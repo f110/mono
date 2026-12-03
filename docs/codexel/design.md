@@ -211,7 +211,7 @@ split のファイルの選択と同じく複数チェックして一度に push
 | 選択中のリビジョンの操作 (new / edit / describe / abandon / split / rebase / squash / slide / bookmark / workspace の追加・remove / evolog / ファイル / レビュー / PR 作成) | 詳細パネルの change ID の行の右端の「⋯」ボタンで開くメニュー。ボタンを横に並べると詳細パネルの主役である説明と差分より目立つため。チェックがある場合はチェックしたリビジョンが対象になる (キーと同じ) |
 | レビューの開始 (#202) | 「⋯」ボタンの左のアイコンボタン。頻繁に使うのでメニューを開かずに 1 回で開始できるようにする。他の操作との導線を揃えるためメニューにも残す。対象はメニューと同じ |
 | 複数選択のチェック | 左ペインのタブの右の Select ボタンで選択モードに入り、グラフの各行にチェックボックスを出す。普段はグラフを狭くしないようにチェックボックスを出さない。Cancel・操作の実行・Esc でチェックを外して選択モードを終える |
-| リポジトリ全体の操作 (commit / undo / fetch / push / `@` への移動 / 再読み込み / alias) | revset 入力の右の「⋯」ボタンで開くメニュー。ボタンを並べると種類の違う操作の区別がつかず見づらいため |
+| リポジトリ全体の操作 (commit / undo / fetch / push / `@` への移動 / 再読み込み / ローカルでマージするかの切り替え (§5.5) / alias) | revset 入力の右の「⋯」ボタンで開くメニュー。ボタンを並べると種類の違う操作の区別がつかず見づらいため |
 | rebase / squash モード | モード中の警告バーにソース・ターゲット (squash は説明の結合) の切り替えと、実行・キャンセル。移動先は行のタップで選ぶ |
 | bookmark の delete / forget / track / untrack、op log の revert / restore、workspace の open / remove / forget | 一覧の選択中の行 |
 | 開いている workspace の rename / stale の復旧 | workspace 一覧の上部 |
@@ -408,6 +408,7 @@ change・コメント・返信・既読の並び順は位置の列で保つ。�
 Approve したコミットを、コミットグラフを組み立てずにデフォルトブランチに入れる。Gerrit の Submit (rebase) と同じく change ごとに行う。
 
 - 対象はローカルでマージするリポジトリだけにする。`config.json` のリポジトリの項目の `local_merge` を `true` にしたリポジトリで使える。
+  設定はリポジトリ全体の操作の「⋯」メニュー (§4.2) の Merge locally で切り替える。設定ファイルを直接編集しなくてよいようにするため。オンの時は項目の右にチェックを付ける。左に付けるとほかの項目と文字の位置がずれるため。
   GitHub の PR でマージするリポジトリは今の PR 作成 (§7.2) を使う。既定は `false` で、設定していないリポジトリの操作は変わらない
 - デフォルトブランチは `trunk()` の remote bookmark の名前 (§4.2 の push の警告と同じ) で、同じ名前のローカルの bookmark に入れる。
   push は今の push ダイアログで行うので、push する前に続けてマージできるようにローカルの bookmark の上に積む
@@ -564,7 +565,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 | サービス | 主な RPC |
 |---|---|
 | `AgentService` | `List`, `Watch` (stream), `ReadOutput`, `SendPrompt`, `SendKeys`, `Focus`, `ListWorkspaces`, `Start`, `Stop`, `WatchTranscript` (stream) |
-| `RepositoryService` | `List`, `Open`, `Close`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
+| `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
 | `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `RoundDiff`, `SetViewed` |
 | `PullRequestService` | `List`, `ListTemplates`, `Validate`, `Submit` |
 | `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、`--issue-url`) |

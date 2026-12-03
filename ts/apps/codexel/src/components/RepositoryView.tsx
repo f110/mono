@@ -23,6 +23,7 @@ import {
   Typography,
   ToggleButtonGroup,
 } from '@mui/material'
+import CheckIcon from '@mui/icons-material/Check'
 import FolderOpenIcon from '@mui/icons-material/FolderOpen'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import {
@@ -134,10 +135,12 @@ const modeDescription = (mode: Mode): string =>
 export const RepositoryView = ({
   path,
   localMerge,
+  onLocalMergeChange,
   onOpenRepository,
 }: {
   path: string
   localMerge: boolean
+  onLocalMergeChange: () => void
   onOpenRepository: (path: string) => void
 }) => {
   const [revset, setRevset] = useState('')
@@ -1098,6 +1101,21 @@ export const RepositoryView = ({
         <Divider />
         {repositoryMenuItem('Jump to the working copy', '@', jumpToWorkingCopy)}
         {repositoryMenuItem('Refresh', 'r', () => refetch())}
+        <Divider />
+        <MenuItem
+          onClick={async () => {
+            setRepoMenuAnchor(undefined)
+            try {
+              await repositoryClient.setLocalMerge({ path, localMerge: !localMerge })
+              onLocalMergeChange()
+            } catch (e) {
+              setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
+            }
+          }}
+        >
+          Merge locally
+          {localMerge && <CheckIcon fontSize="small" sx={{ ml: 2 }} />}
+        </MenuItem>
         <Divider />
         <MenuItem
           onClick={() => {

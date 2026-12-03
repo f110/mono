@@ -754,6 +754,39 @@ export declare type ResponseCloseRepository = Message<"mono.codexel.ResponseClos
 export declare const ResponseCloseRepositorySchema: GenMessage<ResponseCloseRepository>;
 
 /**
+ * @generated from message mono.codexel.RequestSetLocalMerge
+ */
+export declare type RequestSetLocalMerge = Message<"mono.codexel.RequestSetLocalMerge"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: bool local_merge = 2;
+   */
+  localMerge: boolean;
+};
+
+/**
+ * Describes the message mono.codexel.RequestSetLocalMerge.
+ * Use `create(RequestSetLocalMergeSchema)` to create a new message.
+ */
+export declare const RequestSetLocalMergeSchema: GenMessage<RequestSetLocalMerge>;
+
+/**
+ * @generated from message mono.codexel.ResponseSetLocalMerge
+ */
+export declare type ResponseSetLocalMerge = Message<"mono.codexel.ResponseSetLocalMerge"> & {
+};
+
+/**
+ * Describes the message mono.codexel.ResponseSetLocalMerge.
+ * Use `create(ResponseSetLocalMergeSchema)` to create a new message.
+ */
+export declare const ResponseSetLocalMergeSchema: GenMessage<ResponseSetLocalMerge>;
+
+/**
  * @generated from message mono.codexel.RequestWatchRepository
  */
 export declare type RequestWatchRepository = Message<"mono.codexel.RequestWatchRepository"> & {
@@ -4419,6 +4452,16 @@ export declare const RepositoryService: GenService<{
     methodKind: "unary";
     input: typeof RequestCloseRepositorySchema;
     output: typeof ResponseCloseRepositorySchema;
+  },
+  /**
+   * SetLocalMerge sets whether the approved changes are merged into the default branch locally (ReviewService.Merge).
+   *
+   * @generated from rpc mono.codexel.RepositoryService.SetLocalMerge
+   */
+  setLocalMerge: {
+    methodKind: "unary";
+    input: typeof RequestSetLocalMergeSchema;
+    output: typeof ResponseSetLocalMergeSchema;
   },
   /**
    * Watch sends the ID of the operation at first and every time the operation changes. The working copy is
