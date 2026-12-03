@@ -403,7 +403,27 @@ change・コメント・返信・既読の並び順は位置の列で保つ。�
   人間は返信を付けて補足することもできる
 - レビューエージェントは Trailer の付いたコミットを作らないので、Finish の通知先にはならない。終了は他のエージェントと同じくエージェント画面の Stop で行う
 
-### 5.5 再実装しない機能
+### 5.5 マージ
+
+Approve したコミットを、コミットグラフを組み立てずにデフォルトブランチに入れる。Gerrit の Submit (rebase) と同じく change ごとに行う。
+
+- 対象はローカルでマージするリポジトリだけにする。`config.json` のリポジトリの項目の `local_merge` を `true` にしたリポジトリで使える。
+  GitHub の PR でマージするリポジトリは今の PR 作成 (§7.2) を使う。既定は `false` で、設定していないリポジトリの操作は変わらない
+- デフォルトブランチは `trunk()` の remote bookmark の名前 (§4.2 の push の警告と同じ) で、同じ名前のローカルの bookmark に入れる。
+  push は今の push ダイアログで行うので、push する前に続けてマージできるようにローカルの bookmark の上に積む
+- `jj rebase -r <change> -d <ローカルの bookmark>` で対象の change だけを移し、bookmark をその change に進める (`jj bookmark set`)。
+  親がデフォルトブランチに入っていなくても入れられる。子は元の親の上に残る
+- 拒否する条件
+    - Approve のマーク (§5.3) がない。マージの前のレビューを必須にするため
+    - 既にデフォルトブランチに含まれている
+    - workspace の working copy になっている。bookmark が working copy を指すと、その後の編集がデフォルトブランチに入るため
+    - rebase した change がコンフリクトする。コンフリクトしたコミットをデフォルトブランチに入れないため、rebase の操作を `jj op revert` で取り消す。
+      rebase の後のマークは interdiff (§5.3) で判定するので、コンフリクトしなければマークは外れない
+- 操作はリビジョングラフの選択中のリビジョンの「⋯」メニューの Merge で行う。1 つの change だけを対象にするので、チェックで複数のリビジョンを対象にしている時と、Approve のマークがない時は無効にする。
+  `local_merge` でないリポジトリでは出さない。コマンドパレットには使える時だけ出す
+- `ReviewService.Merge` で行う
+
+### 5.6 再実装しない機能
 
 - live mode (動いている Web アプリへのレビュー)、HTML preview
 - crit-web への share / fetch / unpublish
@@ -545,7 +565,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 |---|---|
 | `AgentService` | `List`, `Watch` (stream), `ReadOutput`, `SendPrompt`, `SendKeys`, `Focus`, `ListWorkspaces`, `Start`, `Stop`, `WatchTranscript` (stream) |
 | `RepositoryService` | `List`, `Open`, `Close`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
-| `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `RoundDiff`, `SetViewed` |
+| `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `RoundDiff`, `SetViewed` |
 | `PullRequestService` | `List`, `ListTemplates`, `Validate`, `Submit` |
 | `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、`--issue-url`) |
 

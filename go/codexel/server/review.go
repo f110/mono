@@ -76,13 +76,9 @@ func (h *ReviewHandler) ListApprovedCommits(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, err
 	}
-	reviews, err := h.store.List(ctx, repo.Root())
+	commits, err := h.approvedCommits(ctx, repo)
 	if err != nil {
-		return nil, toReviewError(err)
-	}
-	commits, err := h.approvals.Commits(ctx, repo, reviews)
-	if err != nil {
-		return nil, toReviewError(err)
+		return nil, err
 	}
 	return connect.NewResponse(api.ResponseListApprovedCommits_builder{CommitIds: commits}.Build()), nil
 }
@@ -92,30 +88,112 @@ func (h *ReviewHandler) ListUnreviewedCommits(ctx context.Context, req *connect.
 	if err != nil {
 		return nil, err
 	}
-	trunk, err := repo.Log(ctx, "trunk()", 1)
+	name, target, err := defaultBranch(ctx, repo)
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
-	if len(trunk) == 0 || len(trunk[0].Commit.RemoteBookmarks) == 0 {
+	if name == "" {
 		return connect.NewResponse(&api.ResponseListUnreviewedCommits{}), nil
 	}
-	defaultBranch := trunk[0].Commit.RemoteBookmarks[0].Name
-	res := api.ResponseListUnreviewedCommits_builder{DefaultBranch: new(defaultBranch)}
-	if !slices.Contains(req.Msg.GetBookmarks(), defaultBranch) {
+	res := api.ResponseListUnreviewedCommits_builder{DefaultBranch: new(name)}
+	if !slices.Contains(req.Msg.GetBookmarks(), name) || target == "" {
 		return connect.NewResponse(res.Build()), nil
 	}
-	bookmarks, err := repo.Bookmarks(ctx)
+	rows, err := repo.Log(ctx, "trunk().."+target, 0)
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
-	i := slices.IndexFunc(bookmarks, func(b *jujutsu.Bookmark) bool { return b.Remote == "" && b.Name == defaultBranch })
-	if i == -1 || bookmarks[i].Target == "" {
-		return connect.NewResponse(res.Build()), nil
+	approved, err := h.approvedCommits(ctx, repo)
+	if err != nil {
+		return nil, err
 	}
-	rows, err := repo.Log(ctx, "trunk().."+bookmarks[i].Target, 0)
+	for _, row := range rows {
+		if row.Commit.CreatedByAgent() && !slices.Contains(approved, row.Commit.CommitID) {
+			res.Commits = append(res.Commits, toCommit(row.Commit))
+		}
+	}
+	return connect.NewResponse(res.Build()), nil
+}
+
+func (h *ReviewHandler) Merge(ctx context.Context, req *connect.Request[api.RequestMerge]) (*connect.Response[api.ResponseMerge], error) {
+	if req.Msg.GetChangeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("change_id is required"))
+	}
+	conf, err := h.config.Load()
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	i := slices.IndexFunc(conf.Repositories, func(r *config.Repository) bool { return r.Path == req.Msg.GetPath() })
+	if i == -1 {
+		return nil, connect.NewError(connect.CodeNotFound, xerrors.Newf("%s is not opened", req.Msg.GetPath()))
+	}
+	if !conf.Repositories[i].LocalMerge {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the repository doesn't merge the changes locally"))
+	}
+	repo := jujutsu.NewRepository(req.Msg.GetPath())
+	rev := "change_id(" + req.Msg.GetChangeId() + ")"
+	commit, err := repo.Show(ctx, rev)
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
+	name, target, err := defaultBranch(ctx, repo)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	if target == "" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the local bookmark of the default branch is not found"))
+	}
+	merged, err := repo.Log(ctx, commit.CommitID+" & ::"+target, 1)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	if len(merged) > 0 {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("the change is already in %s", name))
+	}
+	// The template keyword working_copies is empty if the repository has only one workspace.
+	workingCopy, err := repo.Log(ctx, commit.CommitID+" & working_copies()", 1)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	if len(workingCopy) > 0 {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the working copy can't be merged"))
+	}
+	approved, err := h.approvedCommits(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(approved, commit.CommitID) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the change is not approved"))
+	}
+
+	out, err := repo.Rebase(ctx, []string{commit.CommitID}, jujutsu.RebaseRevisions, []string{target}, jujutsu.RebaseOnto)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	// The operation is read before running jj again because jj may snapshot the working copy as the new operation.
+	op, err := repo.OperationID(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	rebased, err := repo.Show(ctx, rev)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	if rebased.Conflict {
+		if _, err := repo.OperationRevert(ctx, op); err != nil {
+			return nil, toJujutsuError(err)
+		}
+		return nil, connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("the change conflicts with %s", name))
+	}
+	moved, err := repo.BookmarkSet(ctx, name, rebased.CommitID)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	return connect.NewResponse(api.ResponseMerge_builder{Output: new(out + "\n" + moved)}.Build()), nil
+}
+
+// approvedCommits returns the commit IDs approved in the reviews of the repository.
+func (h *ReviewHandler) approvedCommits(ctx context.Context, repo *jujutsu.Repository) ([]string, error) {
 	reviews, err := h.store.List(ctx, repo.Root())
 	if err != nil {
 		return nil, toReviewError(err)
@@ -124,12 +202,7 @@ func (h *ReviewHandler) ListUnreviewedCommits(ctx context.Context, req *connect.
 	if err != nil {
 		return nil, toReviewError(err)
 	}
-	for _, row := range rows {
-		if row.Commit.CreatedByAgent() && !slices.Contains(approved, row.Commit.CommitID) {
-			res.Commits = append(res.Commits, toCommit(row.Commit))
-		}
-	}
-	return connect.NewResponse(res.Build()), nil
+	return approved, nil
 }
 
 func (h *ReviewHandler) Get(ctx context.Context, req *connect.Request[api.RequestGetReview]) (*connect.Response[api.ResponseGetReview], error) {
@@ -528,6 +601,29 @@ func generatedFiles(ctx context.Context, repo *jujutsu.Repository, commit string
 		}
 	}
 	return generated, nil
+}
+
+// defaultBranch returns the name of the remote bookmark of trunk() and the commit ID of the local bookmark of the same
+// name. The name is empty if trunk() has no remote bookmarks, and the commit ID is empty if the local bookmark doesn't
+// exist.
+func defaultBranch(ctx context.Context, repo *jujutsu.Repository) (string, string, error) {
+	trunk, err := repo.Log(ctx, "trunk()", 1)
+	if err != nil {
+		return "", "", err
+	}
+	if len(trunk) == 0 || len(trunk[0].Commit.RemoteBookmarks) == 0 {
+		return "", "", nil
+	}
+	name := trunk[0].Commit.RemoteBookmarks[0].Name
+	bookmarks, err := repo.Bookmarks(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	i := slices.IndexFunc(bookmarks, func(b *jujutsu.Bookmark) bool { return b.Remote == "" && b.Name == name })
+	if i == -1 {
+		return name, "", nil
+	}
+	return name, bookmarks[i].Target, nil
 }
 
 // toReviewError converts the error of the review. The errors of Connect and jj are returned as they are.

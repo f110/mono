@@ -131,7 +131,15 @@ const modeDescription = (mode: Mode): string =>
 
 // RepositoryView shows the repository. onOpenRepository is called after the other repository (e.g. the workspace) is
 // opened.
-export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpenRepository: (path: string) => void }) => {
+export const RepositoryView = ({
+  path,
+  localMerge,
+  onOpenRepository,
+}: {
+  path: string
+  localMerge: boolean
+  onOpenRepository: (path: string) => void
+}) => {
   const [revset, setRevset] = useState('')
   const [revsetInput, setRevsetInput] = useState('')
   const [selectedKey, setSelectedKey] = useState<string>()
@@ -338,6 +346,7 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
     [path, navigate],
   )
 
+  const merge = useCallback((c: Commit) => run(() => reviewClient.merge({ path, changeId: c.changeId }), false), [path, run])
   const deleteBookmark = useCallback((b: Bookmark) => run(() => repositoryClient.deleteBookmark({ path, name: b.name }), false), [path, run])
   const forgetBookmark = useCallback((b: Bookmark) => run(() => repositoryClient.forgetBookmark({ path, name: b.name }), false), [path, run])
   const toggleTracking = useCallback(
@@ -856,6 +865,7 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
     <Divider key="d3" />,
     revisionMenuItem('Review', 'v', false, () => startReview(targets())),
     revisionMenuItem('Create the pull request', 'P', false, () => setSubmittingPR(targets())),
+    ...(localMerge ? [revisionMenuItem('Merge', undefined, !single || !approved.has(c.commitId), () => merge(c))] : []),
     <Divider key="d4" />,
     ...c.workingCopies.map((name) => {
       const w = workspaces.find((w) => w.name === name)
@@ -1227,6 +1237,9 @@ export const RepositoryView = ({ path, onOpenRepository }: { path: string; onOpe
                   { label: 'Browse the files', shortcut: 'F', run: () => pressKey('F') },
                   { label: 'Start the review of the revisions', shortcut: 'v', run: () => startReview(targets()) },
                   { label: 'Create the pull request (jj pr submit)', shortcut: 'P', run: () => setSubmittingPR(targets()) },
+                  ...(localMerge && single && approved.has(selectedCommit.commitId)
+                    ? [{ label: 'Merge into the default branch', run: () => merge(selectedCommit) }]
+                    : []),
                   { label: 'Copy the change ID', shortcut: 'y', run: () => copyChangeId(selectedCommit) },
                   ...(single ? workspaces : [])
                     .filter((w) => selectedCommit.workingCopies.includes(w.name) && w.root !== path)

@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"go.f110.dev/mono/go/codexel/api"
+	"go.f110.dev/mono/go/codexel/config"
 	"go.f110.dev/mono/go/codexel/review"
 	"go.f110.dev/mono/go/jujutsu"
 	"go.f110.dev/mono/go/testing/assertion"
@@ -332,4 +333,58 @@ func TestListUnreviewedCommits(t *testing.T) {
 
 	runCommand(t, repo, "jj", "git", "push", "--bookmark=master")
 	assertion.Len(t, list("master").GetCommits(), 0)
+}
+
+func TestMerge(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+
+	repo, _ := newStackRepository(t, "a", "b")
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("c"), 0644))
+	runCommand(t, repo, "jj", "commit", "--message=c: Change")
+	changeID := func(rev string) string {
+		return runCommand(t, repo, "jj", "log", "--no-graph", "--revisions="+rev, "--template=change_id.short()")
+	}
+	a, b, c := changeID("@---"), changeID("@--"), changeID("@-")
+	conf := newConfig(t, repo)
+	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), nil)
+	approve := func(changes ...string) {
+		started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: changes}.Build()))
+		assertion.MustNoError(t, err)
+		_, err = h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new(started.Msg.GetReview().GetId())}.Build()))
+		assertion.MustNoError(t, err)
+	}
+	merge := func(change string) error {
+		_, err := h.Merge(t.Context(), connect.NewRequest(api.RequestMerge_builder{Path: new(repo), ChangeId: new(change)}.Build()))
+		return err
+	}
+	approve(b, c)
+
+	// The repository which merges the changes on the pull requests is rejected.
+	assertion.Equal(t, connect.CodeOf(merge(b)), connect.CodeFailedPrecondition)
+	err := conf.Update(func(c *config.Config) error {
+		c.Repositories[0].LocalMerge = true
+		return nil
+	})
+	assertion.MustNoError(t, err)
+
+	assertion.Equal(t, connect.CodeOf(merge(a)), connect.CodeFailedPrecondition)
+	// c conflicts because it changes the file added by a which is not merged.
+	assertion.Equal(t, connect.CodeOf(merge(c)), connect.CodeFailedPrecondition)
+	assertion.Equal(t, changeID("master"), changeID("root()+"))
+	assertion.Equal(t, changeID(c+"-"), b)
+	assertion.Equal(t, runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=conflicts()", "--template=change_id"), "")
+
+	assertion.MustNoError(t, merge(b))
+	assertion.Equal(t, changeID("master"), b)
+	assertion.Equal(t, changeID(b+"-"), changeID("root()+"))
+	assertion.Equal(t, changeID(c+"-"), a)
+	// The merged change is already in the default branch.
+	assertion.Equal(t, connect.CodeOf(merge(b)), connect.CodeFailedPrecondition)
+
+	// The working copy is rejected because the following changes would be in the default branch.
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "d"), []byte("d"), 0644))
+	approve(changeID("@"))
+	assertion.Equal(t, connect.CodeOf(merge(changeID("@"))), connect.CodeFailedPrecondition)
 }

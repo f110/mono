@@ -15,6 +15,8 @@ import (
 type Repository struct {
 	// Path is the root of the workspace.
 	Path string `json:"path"`
+	// LocalMerge is true if the approved changes are merged into the default branch locally instead of the pull requests.
+	LocalMerge bool `json:"local_merge,omitempty"`
 }
 
 type Config struct {

@@ -41,6 +41,7 @@ func (h *RepositoryHandler) List(ctx context.Context, _ *connect.Request[api.Req
 	repos := make([]*api.Repository, 0, len(conf.Repositories))
 	for _, v := range conf.Repositories {
 		r := toRepository(v.Path)
+		r.SetLocalMerge(v.LocalMerge)
 		repo := jujutsu.NewRepository(v.Path)
 		trunk, err := repo.Log(ctx, "trunk()", 1)
 		if err == nil && len(trunk) == 1 && len(trunk[0].Commit.RemoteBookmarks) > 0 {

@@ -432,6 +432,14 @@ export declare type Repository = Message<"mono.codexel.Repository"> & {
    * @generated from field: bool unpushed = 3;
    */
   unpushed: boolean;
+
+  /**
+   * local_merge is true if the approved changes are merged into the default branch locally (ReviewService.Merge). Only
+   * RepositoryService.List sets it.
+   *
+   * @generated from field: bool local_merge = 4;
+   */
+  localMerge: boolean;
 };
 
 /**
@@ -3149,6 +3157,45 @@ export declare type ResponseListUnreviewedCommits = Message<"mono.codexel.Respon
 export declare const ResponseListUnreviewedCommitsSchema: GenMessage<ResponseListUnreviewedCommits>;
 
 /**
+ * @generated from message mono.codexel.RequestMerge
+ */
+export declare type RequestMerge = Message<"mono.codexel.RequestMerge"> & {
+  /**
+   * path is the repository.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string change_id = 2;
+   */
+  changeId: string;
+};
+
+/**
+ * Describes the message mono.codexel.RequestMerge.
+ * Use `create(RequestMergeSchema)` to create a new message.
+ */
+export declare const RequestMergeSchema: GenMessage<RequestMerge>;
+
+/**
+ * @generated from message mono.codexel.ResponseMerge
+ */
+export declare type ResponseMerge = Message<"mono.codexel.ResponseMerge"> & {
+  /**
+   * @generated from field: string output = 1;
+   */
+  output: string;
+};
+
+/**
+ * Describes the message mono.codexel.ResponseMerge.
+ * Use `create(ResponseMergeSchema)` to create a new message.
+ */
+export declare const ResponseMergeSchema: GenMessage<ResponseMerge>;
+
+/**
  * @generated from message mono.codexel.RequestGetReview
  */
 export declare type RequestGetReview = Message<"mono.codexel.RequestGetReview"> & {
@@ -4783,6 +4830,17 @@ export declare const ReviewService: GenService<{
     methodKind: "unary";
     input: typeof RequestListUnreviewedCommitsSchema;
     output: typeof ResponseListUnreviewedCommitsSchema;
+  },
+  /**
+   * Merge rebases the approved change onto the local bookmark of the default branch and moves the bookmark to it. The
+   * repository must be configured to merge locally. The rebase is reverted if the change conflicts.
+   *
+   * @generated from rpc mono.codexel.ReviewService.Merge
+   */
+  merge: {
+    methodKind: "unary";
+    input: typeof RequestMergeSchema;
+    output: typeof ResponseMergeSchema;
   },
   /**
    * @generated from rpc mono.codexel.ReviewService.Get

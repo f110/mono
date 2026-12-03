@@ -182,6 +182,8 @@ const (
 	// ReviewServiceListUnreviewedCommitsProcedure is the fully-qualified name of the ReviewService's
 	// ListUnreviewedCommits RPC.
 	ReviewServiceListUnreviewedCommitsProcedure = "/mono.codexel.ReviewService/ListUnreviewedCommits"
+	// ReviewServiceMergeProcedure is the fully-qualified name of the ReviewService's Merge RPC.
+	ReviewServiceMergeProcedure = "/mono.codexel.ReviewService/Merge"
 	// ReviewServiceGetProcedure is the fully-qualified name of the ReviewService's Get RPC.
 	ReviewServiceGetProcedure = "/mono.codexel.ReviewService/Get"
 	// ReviewServiceStartProcedure is the fully-qualified name of the ReviewService's Start RPC.
@@ -1645,6 +1647,7 @@ type ReviewServiceClient interface {
 	List(context.Context, *connect.Request[RequestListReviews]) (*connect.Response[ResponseListReviews], error)
 	ListApprovedCommits(context.Context, *connect.Request[RequestListApprovedCommits]) (*connect.Response[ResponseListApprovedCommits], error)
 	ListUnreviewedCommits(context.Context, *connect.Request[RequestListUnreviewedCommits]) (*connect.Response[ResponseListUnreviewedCommits], error)
+	Merge(context.Context, *connect.Request[RequestMerge]) (*connect.Response[ResponseMerge], error)
 	Get(context.Context, *connect.Request[RequestGetReview]) (*connect.Response[ResponseGetReview], error)
 	Start(context.Context, *connect.Request[RequestStartReview]) (*connect.Response[ResponseStartReview], error)
 	AddComment(context.Context, *connect.Request[RequestAddComment]) (*connect.Response[ResponseAddComment], error)
@@ -1686,6 +1689,12 @@ func NewReviewServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+ReviewServiceListUnreviewedCommitsProcedure,
 			connect.WithSchema(reviewServiceMethods.ByName("ListUnreviewedCommits")),
+			connect.WithClientOptions(opts...),
+		),
+		merge: connect.NewClient[RequestMerge, ResponseMerge](
+			httpClient,
+			baseURL+ReviewServiceMergeProcedure,
+			connect.WithSchema(reviewServiceMethods.ByName("Merge")),
 			connect.WithClientOptions(opts...),
 		),
 		get: connect.NewClient[RequestGetReview, ResponseGetReview](
@@ -1768,6 +1777,7 @@ type reviewServiceClient struct {
 	list                  *connect.Client[RequestListReviews, ResponseListReviews]
 	listApprovedCommits   *connect.Client[RequestListApprovedCommits, ResponseListApprovedCommits]
 	listUnreviewedCommits *connect.Client[RequestListUnreviewedCommits, ResponseListUnreviewedCommits]
+	merge                 *connect.Client[RequestMerge, ResponseMerge]
 	get                   *connect.Client[RequestGetReview, ResponseGetReview]
 	start                 *connect.Client[RequestStartReview, ResponseStartReview]
 	addComment            *connect.Client[RequestAddComment, ResponseAddComment]
@@ -1795,6 +1805,11 @@ func (c *reviewServiceClient) ListApprovedCommits(ctx context.Context, req *conn
 // ListUnreviewedCommits calls mono.codexel.ReviewService.ListUnreviewedCommits.
 func (c *reviewServiceClient) ListUnreviewedCommits(ctx context.Context, req *connect.Request[RequestListUnreviewedCommits]) (*connect.Response[ResponseListUnreviewedCommits], error) {
 	return c.listUnreviewedCommits.CallUnary(ctx, req)
+}
+
+// Merge calls mono.codexel.ReviewService.Merge.
+func (c *reviewServiceClient) Merge(ctx context.Context, req *connect.Request[RequestMerge]) (*connect.Response[ResponseMerge], error) {
+	return c.merge.CallUnary(ctx, req)
 }
 
 // Get calls mono.codexel.ReviewService.Get.
@@ -1862,6 +1877,7 @@ type ReviewServiceHandler interface {
 	List(context.Context, *connect.Request[RequestListReviews]) (*connect.Response[ResponseListReviews], error)
 	ListApprovedCommits(context.Context, *connect.Request[RequestListApprovedCommits]) (*connect.Response[ResponseListApprovedCommits], error)
 	ListUnreviewedCommits(context.Context, *connect.Request[RequestListUnreviewedCommits]) (*connect.Response[ResponseListUnreviewedCommits], error)
+	Merge(context.Context, *connect.Request[RequestMerge]) (*connect.Response[ResponseMerge], error)
 	Get(context.Context, *connect.Request[RequestGetReview]) (*connect.Response[ResponseGetReview], error)
 	Start(context.Context, *connect.Request[RequestStartReview]) (*connect.Response[ResponseStartReview], error)
 	AddComment(context.Context, *connect.Request[RequestAddComment]) (*connect.Response[ResponseAddComment], error)
@@ -1899,6 +1915,12 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 		ReviewServiceListUnreviewedCommitsProcedure,
 		svc.ListUnreviewedCommits,
 		connect.WithSchema(reviewServiceMethods.ByName("ListUnreviewedCommits")),
+		connect.WithHandlerOptions(opts...),
+	)
+	reviewServiceMergeHandler := connect.NewUnaryHandler(
+		ReviewServiceMergeProcedure,
+		svc.Merge,
+		connect.WithSchema(reviewServiceMethods.ByName("Merge")),
 		connect.WithHandlerOptions(opts...),
 	)
 	reviewServiceGetHandler := connect.NewUnaryHandler(
@@ -1981,6 +2003,8 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 			reviewServiceListApprovedCommitsHandler.ServeHTTP(w, r)
 		case ReviewServiceListUnreviewedCommitsProcedure:
 			reviewServiceListUnreviewedCommitsHandler.ServeHTTP(w, r)
+		case ReviewServiceMergeProcedure:
+			reviewServiceMergeHandler.ServeHTTP(w, r)
 		case ReviewServiceGetProcedure:
 			reviewServiceGetHandler.ServeHTTP(w, r)
 		case ReviewServiceStartProcedure:
@@ -2024,6 +2048,10 @@ func (UnimplementedReviewServiceHandler) ListApprovedCommits(context.Context, *c
 
 func (UnimplementedReviewServiceHandler) ListUnreviewedCommits(context.Context, *connect.Request[RequestListUnreviewedCommits]) (*connect.Response[ResponseListUnreviewedCommits], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.ReviewService.ListUnreviewedCommits is not implemented"))
+}
+
+func (UnimplementedReviewServiceHandler) Merge(context.Context, *connect.Request[RequestMerge]) (*connect.Response[ResponseMerge], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.ReviewService.Merge is not implemented"))
 }
 
 func (UnimplementedReviewServiceHandler) Get(context.Context, *connect.Request[RequestGetReview]) (*connect.Response[ResponseGetReview], error) {

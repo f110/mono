@@ -31,6 +31,11 @@ func newConfig(t *testing.T, paths ...string) *config.File {
 
 func TestListAndCloseRepositories(t *testing.T) {
 	conf := newConfig(t, "/src/mono", "/src/ops")
+	err := conf.Update(func(c *config.Config) error {
+		c.Repositories[1].LocalMerge = true
+		return nil
+	})
+	assertion.MustNoError(t, err)
 	h := NewRepositoryHandler(conf)
 
 	res, err := h.List(t.Context(), connect.NewRequest(&api.RequestListRepositories{}))
@@ -38,6 +43,8 @@ func TestListAndCloseRepositories(t *testing.T) {
 	assertion.MustLen(t, res.Msg.GetRepositories(), 2)
 	assertion.Equal(t, res.Msg.GetRepositories()[0].GetPath(), "/src/mono")
 	assertion.Equal(t, res.Msg.GetRepositories()[0].GetName(), "mono")
+	assertion.False(t, res.Msg.GetRepositories()[0].GetLocalMerge())
+	assertion.True(t, res.Msg.GetRepositories()[1].GetLocalMerge())
 
 	_, err = h.Close(t.Context(), connect.NewRequest(api.RequestCloseRepository_builder{Path: new("/src/mono")}.Build()))
 	assertion.MustNoError(t, err)
