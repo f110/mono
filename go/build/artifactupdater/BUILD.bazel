@@ -25,6 +25,9 @@ go_library(
         "@land_oras_oras_go_v2//registry/remote/auth",
         "@land_oras_oras_go_v2//registry/remote/credentials",
         "@land_oras_oras_go_v2//registry/remote/retry",
+        "@org_cuelang_go//cue/ast",
+        "@org_cuelang_go//cue/parser",
+        "@org_cuelang_go//cue/token",
         "@org_golang_google_protobuf//proto",
     ],
 )

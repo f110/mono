@@ -224,15 +224,24 @@ on_artifact_published: {
 		artifact: "repo.center.x.f110.dev/issue/server"
 		kustomize_image: path: "clusters/globemaster/issue/dev/kustomization.yaml"
 	}
+	build_sidecar_dev: {
+		artifact: "repo.center.x.f110.dev/build/sidecar"
+		cue_image: {
+			path:  "clusters/globemaster/build/dev/builder.cue"
+			field: "sidecar_image"
+		}
+	}
 }
 ```
 
 - キーはルールの名前。`artifact` が成果物の repository と完全に一致したルールを適用する
-- 操作は次のどちらか 1 つ
+- 操作は次のうち 1 つ
   - `replace.path`: ファイル全体を成果物（ファイル）の中身で置き換える。zot から digest で取得する
   - `kustomize_image.path`: kustomization の `images:` のうち `name`（`kustomize_image.name`。省略時は `artifact`）が
     一致するエントリの `digest` の値だけを書き換える。エントリや `digest` が無い場合はエラーにする
-- 成果物の type と操作が合わない場合（`replace` にコンテナイメージ、`kustomize_image` にファイル）はエラーにする
+  - `cue_image`: CUE ファイル（`cue_image.path`）の `cue_image.field`（`.` 区切りのパス）の文字列だけを `<repository>@<digest>` に
+    書き換える。フィールドが無い、複数回定義されている、値が文字列リテラルでない場合はエラーにする
+- 成果物の type と操作が合わない場合（`replace` にコンテナイメージ、`kustomize_image` と `cue_image` にファイル）はエラーにする
 - リポジトリごとに、1 つのイベントで適用したルールを 1 つのコミットにする。コミットには `Artifact-Rule: <ルール名>` と
   `Build-Task: <task_id>` の Trailer をつける。ルールを最後に適用したタスクを履歴の Trailer から探し、イベントの
   task_id がそれ以下ならそのルールは適用しない。並行して走った古いタスクのイベントや再配信で古い digest に戻さないため

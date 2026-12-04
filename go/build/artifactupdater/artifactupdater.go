@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"cuelang.org/go/cue/ast"
+	"cuelang.org/go/cue/parser"
+	"cuelang.org/go/cue/token"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/storer"
@@ -285,6 +288,19 @@ func (u *Updater) update(ctx context.Context, cloneURL string, rules []*model.Ar
 			if err != nil {
 				return xerrors.WithMessagef(err, "rule %s", rule.GetName())
 			}
+		case rule.HasCueImage():
+			if artifact.GetType() != model.ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE {
+				return xerrors.Definef("rule %s: cue_image can only be applied to the container image", rule.GetName()).WithStack()
+			}
+			path = rule.GetCueImage().GetPath()
+			buf, err := os.ReadFile(filepath.Join(dir, path))
+			if err != nil {
+				return xerrors.WithStack(err)
+			}
+			content, err = updateCUEImage(buf, rule.GetCueImage().GetField(), artifact.GetRepository()+"@"+artifact.GetHash())
+			if err != nil {
+				return xerrors.WithMessagef(err, "rule %s", rule.GetName())
+			}
 		default:
 			return xerrors.Definef("rule %s has no action", rule.GetName()).WithStack()
 		}
@@ -414,6 +430,50 @@ func updateKustomizeImage(buf []byte, name, digest string) ([]byte, error) {
 	start := digestNode.Column - 1 + i
 	lines[digestNode.Line-1] = append(append(append([]byte{}, line[:start]...), digest...), line[start+len(digestNode.Value):]...)
 	return bytes.Join(lines, nil), nil
+}
+
+// updateCUEImage replaces the string of the field at field in the CUE file buf with ref. field is the path of the field
+// separated by dots. Only the string literal is replaced so that the rest of buf is kept as it is.
+// It fails if the field is not found, is defined more than once or the value of it is not a string literal.
+func updateCUEImage(buf []byte, field, ref string) ([]byte, error) {
+	file, err := parser.ParseFile("", buf)
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	var values []ast.Expr
+	var walk func(decls []ast.Decl, path []string)
+	walk = func(decls []ast.Decl, path []string) {
+		for _, decl := range decls {
+			f, ok := decl.(*ast.Field)
+			if !ok {
+				continue
+			}
+			if name, _, err := ast.LabelName(f.Label); err != nil || name != path[0] {
+				continue
+			}
+			if len(path) == 1 {
+				values = append(values, f.Value)
+				continue
+			}
+			if s, ok := f.Value.(*ast.StructLit); ok {
+				walk(s.Elts, path[1:])
+			}
+		}
+	}
+	walk(file.Decls, strings.Split(field, "."))
+	if len(values) == 0 {
+		return nil, xerrors.Definef("the field %s is not found", field).WithStack()
+	}
+	if len(values) > 1 {
+		return nil, xerrors.Definef("the field %s is defined more than once", field).WithStack()
+	}
+	lit, ok := values[0].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING || !strings.HasPrefix(lit.Value, `"`) || strings.HasPrefix(lit.Value, `"""`) {
+		return nil, xerrors.Definef("the value of the field %s is not a string literal", field).WithStack()
+	}
+
+	start := lit.Pos().Offset()
+	return append(append(append([]byte{}, buf[:start]...), strconv.Quote(ref)...), buf[start+len(lit.Value):]...), nil
 }
 
 func mappingValue(node *yaml.Node, key string) *yaml.Node {

@@ -34,6 +34,14 @@ images:
   - name: repo.example.com/app/frontend
     digest: sha256:1111
 `
+	testConfig = `dsn: "build:build@tcp(build-mysql:3306)/build"
+
+// sidecar
+sidecar_image: "repo.example.com/app/sidecar@sha256:0000"
+bazel: {
+	image: "repo.example.com/app/bazel@sha256:0000"
+}
+`
 )
 
 func TestMain(m *testing.M) {
@@ -65,6 +73,36 @@ images:
     digest: sha256:1111
 `)
 		assertion.Equal(t, headCommit(t, remote).Message, "Update repo.example.com/app/server\n\nArtifact-Rule: server_dev\nBuild-Task: 10\n")
+	})
+
+	t.Run("CUEImage", func(t *testing.T) {
+		remote := newRemote(t)
+		artifact := imageArtifact(1, 10, "sha256:aaaa")
+		artifact.SetRepository("repo.example.com/app/sidecar")
+		u := NewUpdater("bot", "bot@example.com", nil, newFakeBuildClient(testRules(remote), artifact), &fakeRegistry{})
+
+		err := u.Update(t.Context(), event(1, 10))
+		assertion.MustNoError(t, err)
+
+		assertion.Equal(t, readRemoteFile(t, remote, "app/dev/config.cue"), `dsn: "build:build@tcp(build-mysql:3306)/build"
+
+// sidecar
+sidecar_image: "repo.example.com/app/sidecar@sha256:aaaa"
+bazel: {
+	image: "repo.example.com/app/bazel@sha256:0000"
+}
+`)
+		assertion.Equal(t, headCommit(t, remote).Message, "Update repo.example.com/app/sidecar\n\nArtifact-Rule: sidecar_dev\nBuild-Task: 10\n")
+	})
+
+	t.Run("CUEImageWithFile", func(t *testing.T) {
+		remote := newRemote(t)
+		artifact := fileArtifact(1, 10, "sha256:aaaa")
+		artifact.SetRepository("repo.example.com/app/sidecar")
+		u := NewUpdater("bot", "bot@example.com", nil, newFakeBuildClient(testRules(remote), artifact), &fakeRegistry{})
+
+		err := u.Update(t.Context(), event(1, 10))
+		assertion.MustError(t, err)
 	})
 
 	t.Run("Replace", func(t *testing.T) {
@@ -226,6 +264,75 @@ images:
 	}
 }
 
+func TestUpdateCUEImage(t *testing.T) {
+	cases := []struct {
+		Name  string
+		Field string
+		In    string
+		Out   string
+	}{
+		{
+			Name:  "TopLevel",
+			Field: "sidecar_image",
+			In:    testConfig,
+			Out: `dsn: "build:build@tcp(build-mysql:3306)/build"
+
+// sidecar
+sidecar_image: "repo.example.com/app/server@sha256:ffff"
+bazel: {
+	image: "repo.example.com/app/bazel@sha256:0000"
+}
+`,
+		},
+		{
+			Name:  "Nested",
+			Field: "bazel.image",
+			In:    testConfig,
+			Out: `dsn: "build:build@tcp(build-mysql:3306)/build"
+
+// sidecar
+sidecar_image: "repo.example.com/app/sidecar@sha256:0000"
+bazel: {
+	image: "repo.example.com/app/server@sha256:ffff"
+}
+`,
+		},
+		{
+			Name:  "Shorthand",
+			Field: "bazel.image",
+			In:    "bazel: image: \"repo.example.com/app/bazel\" // current\n",
+			Out:   "bazel: image: \"repo.example.com/app/server@sha256:ffff\" // current\n",
+		},
+		{
+			Name:  "NotFound",
+			Field: "ctl_image",
+			In:    testConfig,
+		},
+		{
+			Name:  "NotString",
+			Field: "bazel",
+			In:    testConfig,
+		},
+		{
+			Name:  "Duplicated",
+			Field: "sidecar_image",
+			In:    "sidecar_image: \"a\"\nsidecar_image: \"a\"\n",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			out, err := updateCUEImage([]byte(tc.In), tc.Field, "repo.example.com/app/server@sha256:ffff")
+			if tc.Out == "" {
+				assertion.MustError(t, err)
+				return
+			}
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, string(out), tc.Out)
+		})
+	}
+}
+
 type fakeBuildClient struct {
 	api.APIClient
 	rules     []*model.ArtifactPublishedRule
@@ -308,6 +415,7 @@ func newRemote(t *testing.T) string {
 	files := map[string]string{
 		"app/base/kustomize.base.yaml": "kind: ConfigMap\n",
 		"app/dev/kustomization.yaml":   testKustomization,
+		"app/dev/config.cue":           testConfig,
 	}
 	tree, err := repo.Worktree()
 	assertion.MustNoError(t, err)
@@ -377,6 +485,15 @@ func testRules(remote string) []*model.ArtifactPublishedRule {
 			KustomizeImage: model.ArtifactPublishedRuleKustomizeImage_builder{
 				Path: new("app/dev/kustomization.yaml"),
 				Name: new("repo.example.com/app/server"),
+			}.Build(),
+		}.Build(),
+		model.ArtifactPublishedRule_builder{
+			Repository: repo,
+			Name:       new("sidecar_dev"),
+			Artifact:   new("repo.example.com/app/sidecar"),
+			CueImage: model.ArtifactPublishedRuleCUEImage_builder{
+				Path:  new("app/dev/config.cue"),
+				Field: new("sidecar_image"),
 			}.Build(),
 		}.Build(),
 	}
