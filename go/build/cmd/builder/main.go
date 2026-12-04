@@ -36,6 +36,7 @@ import (
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
 	"go.f110.dev/mono/go/build/gc"
+	"go.f110.dev/mono/go/build/internal/apiserver"
 	"go.f110.dev/mono/go/build/mcp"
 	"go.f110.dev/mono/go/build/releasewatcher"
 	"go.f110.dev/mono/go/build/watcher"
@@ -96,7 +97,7 @@ type process struct {
 	vaultClient         *vault.Client
 
 	bazelBuilder       *coordinator.BazelBuilder
-	apiServer          *api.Api
+	apiServer          *apiserver.Api
 	eventProcessor     *ghwebhook.EventProcessor
 	gitDataConn        *grpc.ClientConn
 	gitDataClient      git.GitDataClient
@@ -320,7 +321,7 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 	// Avoid handing the push reconciler and the API a typed-nil *git.UpdaterClient: that would
 	// satisfy the GitSyncer and GitCloner interfaces as a non-nil value and panic when called.
 	var gitSyncer webhook.GitSyncer
-	var gitCloner api.GitCloner
+	var gitCloner apiserver.GitCloner
 	if p.conf.GitDataUpdaterURL != "" {
 		conn, err := grpc.NewClient(p.conf.GitDataUpdaterURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
@@ -334,13 +335,13 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 	}
 	p.eventProcessor = webhook.NewEventProcessor(p.dao, p.ghClient, p.bazelBuilder, gitSyncer, p.gitDataClient, p.conf.EventReconcileInterval.Duration, p.conf.EventMaxProcessingDuration.Duration)
 
-	var artifactRegistry api.ArtifactRegistry
+	var artifactRegistry apiserver.ArtifactRegistry
 	if p.conf.ArtifactUpload {
-		artifactRegistry = api.NewCraneArtifactRegistry(p.conf.ArtifactRegistryInsecure)
+		artifactRegistry = apiserver.NewCraneArtifactRegistry(p.conf.ArtifactRegistryInsecure)
 	}
-	var artifactEventPublisher api.ArtifactEventPublisher
+	var artifactEventPublisher apiserver.ArtifactEventPublisher
 	if p.conf.ArtifactUpload && p.conf.NATS != nil {
-		pub, err := api.NewNATSArtifactEventPublisher(p.conf.NATS.URL, p.conf.NATS.StreamName, p.conf.NATS.Subject)
+		pub, err := apiserver.NewNATSArtifactEventPublisher(p.conf.NATS.URL, p.conf.NATS.StreamName, p.conf.NATS.Subject)
 		if err != nil {
 			return fsm.Error(err)
 		}
@@ -362,7 +363,7 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 	if p.conf.BazelMirror != nil {
 		bazelMirrorPrefix = p.conf.BazelMirror.Prefix
 	}
-	apiServer, err := api.NewApi(
+	apiServer, err := apiserver.NewApi(
 		p.conf.Addr,
 		p.bazelBuilder,
 		p.dao,

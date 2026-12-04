@@ -1,4 +1,4 @@
-package api
+package apiserver
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/config"
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
@@ -118,7 +119,7 @@ func TestInvokeJob(t *testing.T) {
 				gitDataClient: &fakeGitDataClient{},
 			}
 
-			_, err := s.InvokeJob(context.Background(), RequestInvokeJob_builder{RepositoryId: new(int32(1)), JobName: new("release"), Params: tc.Params}.Build())
+			_, err := s.InvokeJob(context.Background(), api.RequestInvokeJob_builder{RepositoryId: new(int32(1)), JobName: new("release"), Params: tc.Params}.Build())
 			if tc.Err {
 				assertion.MustError(t, err)
 				return
@@ -140,7 +141,7 @@ func TestListJobs(t *testing.T) {
 	}
 	s := &apiService{dao: dao.Options{Job: newJobDAO(t, job)}}
 
-	res, err := s.ListJobs(context.Background(), RequestListJobs_builder{RepositoryId: new(int32(1))}.Build())
+	res, err := s.ListJobs(context.Background(), api.RequestListJobs_builder{RepositoryId: new(int32(1))}.Build())
 	assertion.MustNoError(t, err)
 	assertion.Len(t, res.GetJobs(), 1)
 	params := res.GetJobs()[0].GetParams()
@@ -159,7 +160,7 @@ func TestListRepositories(t *testing.T) {
 		repoDAO.RegisterListAll([]*database.SourceRepository{{Id: 1, Name: "repo1"}, {Id: 2, Name: "repo2"}}, nil)
 		s := &apiService{dao: dao.Options{Repository: repoDAO}}
 
-		res, err := s.ListRepositories(context.Background(), &RequestListRepositories{})
+		res, err := s.ListRepositories(context.Background(), &api.RequestListRepositories{})
 		assertion.MustNoError(t, err)
 		assertion.Len(t, res.GetRepositories(), 2)
 	})
@@ -171,7 +172,7 @@ func TestListRepositories(t *testing.T) {
 		repoDAO.RegisterSelectMulti([]int32{1}, []*database.SourceRepository{{Id: 1, Name: "repo1"}})
 		s := &apiService{dao: dao.Options{Repository: repoDAO}}
 
-		res, err := s.ListRepositories(context.Background(), RequestListRepositories_builder{Ids: []int32{1}}.Build())
+		res, err := s.ListRepositories(context.Background(), api.RequestListRepositories_builder{Ids: []int32{1}}.Build())
 		assertion.MustNoError(t, err)
 		assertion.Len(t, res.GetRepositories(), 1)
 		assertion.Equal(t, int32(1), res.GetRepositories()[0].GetId())
@@ -184,7 +185,7 @@ func TestSaveRepository(t *testing.T) {
 		cloner := &fakeGitCloner{}
 		s := &apiService{dao: dao.Options{Repository: daotest.NewSourceRepository()}, gitCloner: cloner}
 
-		_, err := s.SaveRepository(context.Background(), RequestSaveRepository_builder{
+		_, err := s.SaveRepository(context.Background(), api.RequestSaveRepository_builder{
 			Repository: model.Repository_builder{Name: new("f110/mono"), CloneUrl: new("https://github.com/f110/mono.git")}.Build(),
 		}.Build())
 		assertion.MustNoError(t, err)
@@ -195,7 +196,7 @@ func TestSaveRepository(t *testing.T) {
 		t.Parallel()
 		s := &apiService{dao: dao.Options{Repository: daotest.NewSourceRepository()}}
 
-		_, err := s.SaveRepository(context.Background(), RequestSaveRepository_builder{
+		_, err := s.SaveRepository(context.Background(), api.RequestSaveRepository_builder{
 			Repository: model.Repository_builder{Name: new("f110/mono"), CloneUrl: new("https://github.com/f110/mono.git")}.Build(),
 		}.Build())
 		assertion.MustNoError(t, err)
@@ -227,7 +228,7 @@ func TestListTasks(t *testing.T) {
 		}
 		s := &apiService{dao: dao.Options{Task: taskDAO, TestReport: testReportDAO, BuildMetrics: buildMetricsDAO}}
 
-		req := &RequestListTasks{}
+		req := &api.RequestListTasks{}
 		req.SetRepositoryIds([]int32{1, 2})
 		req.SetRevisions([]string{"rev1", "rev2"})
 		res, err := s.ListTasks(context.Background(), req)
@@ -242,7 +243,7 @@ func TestListTasks(t *testing.T) {
 	t.Run("revisions without repository is rejected", func(t *testing.T) {
 		t.Parallel()
 		s := &apiService{}
-		req := &RequestListTasks{}
+		req := &api.RequestListTasks{}
 		req.SetRevisions([]string{"rev1"})
 		_, err := s.ListTasks(context.Background(), req)
 		assertion.Error(t, err)
@@ -271,7 +272,7 @@ func TestGetLogs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			res, err := s.GetLogs(context.Background(), RequestGetLogs_builder{TaskId: new(tc.TaskID), Filter: new(tc.Filter)}.Build())
+			res, err := s.GetLogs(context.Background(), api.RequestGetLogs_builder{TaskId: new(tc.TaskID), Filter: new(tc.Filter)}.Build())
 			if tc.Code != codes.OK {
 				assertion.Equal(t, tc.Code, status.Code(err))
 				return
@@ -338,7 +339,7 @@ func TestListArtifactPublishedRules(t *testing.T) {
 		repoDAO.RegisterSelect(2, &database.SourceRepository{Id: 2, Name: "app", CloneUrl: "https://github.com/f110/app.git"})
 		s := &apiService{dao: dao.Options{Repository: repoDAO, ArtifactPublishedRule: ruleDAO}}
 
-		res, err := s.ListArtifactPublishedRules(context.Background(), RequestListArtifactPublishedRules_builder{Artifact: new("repo.example.com/app/server")}.Build())
+		res, err := s.ListArtifactPublishedRules(context.Background(), api.RequestListArtifactPublishedRules_builder{Artifact: new("repo.example.com/app/server")}.Build())
 		assertion.MustNoError(t, err)
 		rules := res.GetRules()
 		assertion.MustLen(t, rules, 3)
@@ -358,7 +359,7 @@ func TestListArtifactPublishedRules(t *testing.T) {
 	t.Run("without artifact is rejected", func(t *testing.T) {
 		t.Parallel()
 		s := &apiService{}
-		_, err := s.ListArtifactPublishedRules(context.Background(), &RequestListArtifactPublishedRules{})
+		_, err := s.ListArtifactPublishedRules(context.Background(), &api.RequestListArtifactPublishedRules{})
 		assertion.Error(t, err)
 	})
 }

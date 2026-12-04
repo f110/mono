@@ -1,4 +1,4 @@
-package api
+package apiserver
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"go.f110.dev/protoc-ddl/probe"
 	"google.golang.org/grpc"
 
+	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/config"
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
@@ -55,8 +56,8 @@ type Api struct {
 
 // NewApi wires the HTTP/gRPC mux. The webhook endpoint is served by webhookHandler. When newMCPHandler is not nil, MCP is
 // served at /mcp by the handler which newMCPHandler returns for the API service.
-func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, webhookHandler http.Handler, serverConfig *ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher, newMCPHandler func(APIServer) http.Handler) (*Api, error) {
-	api := &Api{
+func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, webhookHandler http.Handler, serverConfig *api.ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher, newMCPHandler func(api.APIServer) http.Handler) (*Api, error) {
+	a := &Api{
 		dao:               dao,
 		stClient:          stClient,
 		bazelMirrorPrefix: bazelMirrorPrefix,
@@ -64,13 +65,13 @@ func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Clie
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/favicon.ico", http.NotFoundHandler())
-	mux.HandleFunc("/liveness", api.handleLiveness)
-	mux.HandleFunc("/readiness", api.handleReadiness)
-	mux.Handle("/webhook", api.webhookHandler)
+	mux.HandleFunc("/liveness", a.handleLiveness)
+	mux.HandleFunc("/readiness", a.handleReadiness)
+	mux.Handle("/webhook", a.webhookHandler)
 
 	bs := newAPIService(builder, dao, ghClient, gitDataClient, gitCloner, stClient, logStorage, bazelMirrorPrefix, serverConfig, artifactRegistry, artifactEventPublisher)
 	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
-	RegisterAPIServer(grpcServer, bs)
+	api.RegisterAPIServer(grpcServer, bs)
 	if newMCPHandler != nil {
 		mux.Handle("/mcp", newMCPHandler(bs))
 	}
@@ -89,9 +90,9 @@ func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Clie
 	s.Protocols.SetHTTP1(true)
 	s.Protocols.SetHTTP2(true)
 	s.Protocols.SetUnencryptedHTTP2(true)
-	api.Server = s
+	a.Server = s
 
-	return api, nil
+	return a, nil
 }
 
 type ReadinessResponse struct {

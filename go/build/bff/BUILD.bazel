@@ -47,6 +47,7 @@ go_library(
         "//go/build/api",
         "//go/build/config",
         "//go/build/database",
+        "//go/build/internal/apiserver",
         "//go/build/model",
         "//go/enumerable",
         "//go/git",

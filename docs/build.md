@@ -32,7 +32,8 @@
 | `cmd/bff`                  | bff バイナリのエントリポイント。                                                     |
 | `cmd/buildctl`             | CLI クライアント（tasks / jobs / repositories / test サブコマンド）。                 |
 | `cmd/sidecar`              | Job 内で動く補助コマンド（clone, credential, report）。                             |
-| `api`                      | builder が公開する gRPC API サーバー (`API` サービス) と Webhook の HTTP エンドポイント。タスクのログを読む `ReadLog` は BFF と共有する。 |
+| `api`                      | builder が公開する gRPC `API` サービスの生成コード（クライアント・メッセージ）。 |
+| `apiserver`                | builder が公開する gRPC API サーバー (`API` サービス) と Webhook の HTTP エンドポイント。タスクのログを読む `ReadLog` は BFF と共有する。 |
 | `bff`                      | ブラウザ向け Connect サービス (`BFF`)。API と git-data-service を集約する。              |
 | `mcp`                      | エージェント向けの MCP。`API` の参照系 RPC と `InvokeJob` を tool として `/mcp` に公開する（heimdallr の JWT を検証）。 |
 | `coordinator`              | `BazelBuilder`。Task を Kubernetes Job に変換し、ライフサイクルを reconcile する中核。     |
@@ -57,7 +58,7 @@
    マイグレーション自体は builder ではなく、別途実行される `migrate` Job（`build` イメージの `migrate`
    サブコマンド、`--schema=/schema/schema.sql --driver=mysql --execute`）が行う。builder はそれの完了を待つだけ。
 3. `setup`: MinIO（ログ用 / Bazel ミラー用）と Kubernetes のオプションを構築し、`coordinator.BazelBuilder` を生成。
-4. `startApiServer`: `Notifier`・`Reconcilers` を組み立て、`api.NewApi` で HTTP/gRPC サーバーを起動。
+4. `startApiServer`: `Notifier`・`Reconcilers` を組み立て、`apiserver.NewApi` で HTTP/gRPC サーバーを起動。
 5. `leaderElection`: `leader_election` を設定したときに Lease ロックを取得。リーダーになるまでブロックする。
 6. `startWorker`: リーダーのみ：JobWatcher、（任意で）GC、releasewatcher の Manager、Task を起動する
    `BazelBuilder.Run`、webhook Scheduler を goroutine で起動。
@@ -67,9 +68,9 @@
 （Scheduler / JobWatcher など）はリーダーのみ**で動くこと。非リーダーの Webhook Handler は行を INSERT して
 リーダーのポーリングに任せる。
 
-### API サーバー (`api` パッケージ)
+### API サーバー (`apiserver` パッケージ)
 
-`api.Api` は 1 つの `http.Server` で以下を多重化する。
+`apiserver.Api` は 1 つの `http.Server` で以下を多重化する。
 
 - `Content-Type: application/grpc` の HTTP/2 リクエスト → gRPC `API` サービス (`apiService`)。
 - それ以外 → `/webhook`（`webhook.Handler`）、`/liveness`、`/readiness` 等の HTTP ハンドラ。
@@ -87,7 +88,7 @@ proto の `API` サービス（`ListTasks`, `ListRepositories`, `SaveRepository`
 
 ### コーディネーター (`coordinator.BazelBuilder`)
 
-ビルドの中核。`Builder` インターフェース (`Build`, `ForceStop`) を実装し、`api` と `webhook` の両方から使われる。
+ビルドの中核。`Builder` インターフェース (`Build`, `ForceStop`) を実装し、`apiserver` と `webhook` の両方から使われる。
 
 - **`Build`**: リビジョン × プラットフォームごとに `task` 行を作成するだけで、Job は起動しない。
   同一リビジョンで同一ジョブが実行中なら Task を作らない。どのレプリカでも呼ばれる。

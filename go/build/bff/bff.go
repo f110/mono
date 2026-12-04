@@ -22,6 +22,7 @@ import (
 	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/config"
 	"go.f110.dev/mono/go/build/database"
+	"go.f110.dev/mono/go/build/internal/apiserver"
 	"go.f110.dev/mono/go/build/model"
 	"go.f110.dev/mono/go/enumerable"
 	"go.f110.dev/mono/go/git"
@@ -208,7 +209,7 @@ func (b *BFF) GetLogs(ctx context.Context, req *connect.Request[RequestGetLogs])
 	if len(tasks.GetTasks()) != 1 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.New("invalid task id"))
 	}
-	body, err := api.ReadLog(ctx, b.s3, tasks.GetTasks()[0].GetLogFile(), nil)
+	body, err := apiserver.ReadLog(ctx, b.s3, tasks.GetTasks()[0].GetLogFile(), nil)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

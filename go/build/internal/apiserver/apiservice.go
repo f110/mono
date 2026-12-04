@@ -1,4 +1,4 @@
-package api
+package apiserver
 
 import (
 	"bufio"
@@ -28,6 +28,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/config"
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
@@ -49,7 +50,7 @@ type apiService struct {
 	stClient               *storage.S3
 	logStorage             LogStorage
 	bazelMirrorPrefix      string
-	serverConfig           *ServerConfig
+	serverConfig           *api.ServerConfig
 	artifactRegistry       ArtifactRegistry
 	artifactEventPublisher ArtifactEventPublisher
 }
@@ -57,13 +58,13 @@ type apiService struct {
 // maxArtifactSize caps the total bytes accepted for a single artifact upload.
 const maxArtifactSize = 2 << 30 // 2 GiB
 
-var _ APIServer = (*apiService)(nil)
+var _ api.APIServer = (*apiService)(nil)
 
-func newAPIService(builder Builder, dao dao.Options, githubClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, serverConfig *ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher) *apiService {
+func newAPIService(builder Builder, dao dao.Options, githubClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, serverConfig *api.ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher) *apiService {
 	return &apiService{builder: builder, dao: dao, githubClient: githubClient, gitDataClient: gitDataClient, gitCloner: gitCloner, stClient: stClient, logStorage: logStorage, bazelMirrorPrefix: bazelMirrorPrefix, serverConfig: serverConfig, artifactRegistry: artifactRegistry, artifactEventPublisher: artifactEventPublisher}
 }
 
-func (s *apiService) ListRepositories(ctx context.Context, req *RequestListRepositories) (*ResponseListRepositories, error) {
+func (s *apiService) ListRepositories(ctx context.Context, req *api.RequestListRepositories) (*api.ResponseListRepositories, error) {
 	var allRepo []*database.SourceRepository
 	var err error
 	if len(req.GetIds()) > 0 {
@@ -92,10 +93,10 @@ func (s *apiService) ListRepositories(ctx context.Context, req *RequestListRepos
 			repositories[i].SetHeadRevision(resp.GetRef().GetHash())
 		}
 	}
-	return ResponseListRepositories_builder{Repositories: repositories}.Build(), nil
+	return api.ResponseListRepositories_builder{Repositories: repositories}.Build(), nil
 }
 
-func (s *apiService) ListTasks(ctx context.Context, req *RequestListTasks) (*ResponseListTasks, error) {
+func (s *apiService) ListTasks(ctx context.Context, req *api.RequestListTasks) (*api.ResponseListTasks, error) {
 	// TODO: Implement pagination
 	if len(req.GetIds()) > 0 {
 		if len(req.GetIds()) > 100 {
@@ -107,7 +108,7 @@ func (s *apiService) ListTasks(ctx context.Context, req *RequestListTasks) (*Res
 		}
 		var tasks []*model.Task
 		tasks = enumerable.Map(t, s.dbTaskToAPITaskWithTestReport(ctx))
-		return ResponseListTasks_builder{Tasks: tasks}.Build(), nil
+		return api.ResponseListTasks_builder{Tasks: tasks}.Build(), nil
 	} else if len(req.GetRevisions()) > 0 {
 		if len(req.GetRepositoryIds()) == 0 {
 			return nil, status.Error(codes.InvalidArgument, "repository_ids must be specified with revisions")
@@ -126,7 +127,7 @@ func (s *apiService) ListTasks(ctx context.Context, req *RequestListTasks) (*Res
 				allTasks = append(allTasks, enumerable.Map(t, s.dbTaskToAPITaskWithTestReport(ctx))...)
 			}
 		}
-		return ResponseListTasks_builder{Tasks: allTasks}.Build(), nil
+		return api.ResponseListTasks_builder{Tasks: allTasks}.Build(), nil
 	} else if len(req.GetRepositoryIds()) > 0 {
 		var allTasks []*model.Task
 		for _, v := range req.GetRepositoryIds() {
@@ -137,7 +138,7 @@ func (s *apiService) ListTasks(ctx context.Context, req *RequestListTasks) (*Res
 			tasks := enumerable.Map(t, s.dbTaskToAPITaskWithTestReport(ctx))
 			allTasks = append(allTasks, tasks...)
 		}
-		return ResponseListTasks_builder{Tasks: allTasks}.Build(), nil
+		return api.ResponseListTasks_builder{Tasks: allTasks}.Build(), nil
 	}
 
 	// We don't return test reports when requested all tasks.
@@ -173,13 +174,13 @@ func (s *apiService) ListTasks(ctx context.Context, req *RequestListTasks) (*Res
 		nextPageToken = new(fmt.Sprintf("%d", receivedTasks[pageSize].Id))
 		receivedTasks = receivedTasks[:pageSize]
 	}
-	return ResponseListTasks_builder{
+	return api.ResponseListTasks_builder{
 		Tasks:         enumerable.Map(receivedTasks, s.dbTaskToAPITask),
 		NextPageToken: nextPageToken,
 	}.Build(), nil
 }
 
-func (s *apiService) SaveRepository(ctx context.Context, req *RequestSaveRepository) (*ResponseSaveRepository, error) {
+func (s *apiService) SaveRepository(ctx context.Context, req *api.RequestSaveRepository) (*api.ResponseSaveRepository, error) {
 	if !req.HasRepository() {
 		return nil, status.Error(codes.InvalidArgument, "no repository specified")
 	}
@@ -202,26 +203,26 @@ func (s *apiService) SaveRepository(ctx context.Context, req *RequestSaveReposit
 			logger.Log.Warn("Failed to request the clone of the repository", logger.E(err), slog.String("url", repo.CloneUrl))
 		}
 	}
-	return ResponseSaveRepository_builder{Repository: s.dbRepoToAPIRepo(repo)}.Build(), nil
+	return api.ResponseSaveRepository_builder{Repository: s.dbRepoToAPIRepo(repo)}.Build(), nil
 }
 
-func (s *apiService) DeleteRepository(ctx context.Context, req *RequestDeleteRepository) (*ResponseDeleteRepository, error) {
+func (s *apiService) DeleteRepository(ctx context.Context, req *api.RequestDeleteRepository) (*api.ResponseDeleteRepository, error) {
 	if err := s.dao.Repository.Delete(ctx, req.GetRepositoryId()); err != nil {
 		return nil, status.Error(codes.Internal, "failed to delete repository")
 	}
-	return ResponseDeleteRepository_builder{}.Build(), nil
+	return api.ResponseDeleteRepository_builder{}.Build(), nil
 }
 
-func (s *apiService) ListJobs(ctx context.Context, req *RequestListJobs) (*ResponseListJobs, error) {
+func (s *apiService) ListJobs(ctx context.Context, req *api.RequestListJobs) (*api.ResponseListJobs, error) {
 	j, err := s.dao.Job.ListByRepositoryId(ctx, req.GetRepositoryId())
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to list jobs")
 	}
 	jobs := enumerable.Map(j, dbJobToAPIJob)
-	return ResponseListJobs_builder{Jobs: jobs}.Build(), nil
+	return api.ResponseListJobs_builder{Jobs: jobs}.Build(), nil
 }
 
-func (s *apiService) InvokeJob(ctx context.Context, req *RequestInvokeJob) (*ResponseInvokeJob, error) {
+func (s *apiService) InvokeJob(ctx context.Context, req *api.RequestInvokeJob) (*api.ResponseInvokeJob, error) {
 	if req.HasTaskId() {
 		task, err := s.dao.Task.Select(ctx, req.GetTaskId())
 		if err != nil {
@@ -273,7 +274,7 @@ func (s *apiService) InvokeJob(ctx context.Context, req *RequestInvokeJob) (*Res
 		}
 
 		logger.Log.Info("Success enqueue redo-job", slog.Int("task_id", int(task.Id)), slog.Int("new_task_id", int(newTasks[len(newTasks)-1].Id)))
-		return ResponseInvokeJob_builder{TaskId: new(newTasks[len(newTasks)-1].Id)}.Build(), nil
+		return api.ResponseInvokeJob_builder{TaskId: new(newTasks[len(newTasks)-1].Id)}.Build(), nil
 	}
 
 	if !req.HasRepositoryId() || !req.HasJobName() {
@@ -331,7 +332,7 @@ func (s *apiService) InvokeJob(ctx context.Context, req *RequestInvokeJob) (*Res
 		return nil, status.Error(codes.Internal, "failed to invoke job")
 	}
 
-	return ResponseInvokeJob_builder{TaskId: new(newTasks[0].Id)}.Build(), nil
+	return api.ResponseInvokeJob_builder{TaskId: new(newTasks[0].Id)}.Build(), nil
 }
 
 // resolveDefaultBranchRevision returns the commit SHA at the tip of branch.
@@ -352,14 +353,14 @@ func (s *apiService) resolveDefaultBranchRevision(ctx context.Context, owner, re
 	return c.GetSHA(), nil
 }
 
-func (s *apiService) ForceStopTask(ctx context.Context, req *RequestForceStopTask) (*ResponseForceStopTask, error) {
+func (s *apiService) ForceStopTask(ctx context.Context, req *api.RequestForceStopTask) (*api.ResponseForceStopTask, error) {
 	if err := s.builder.ForceStop(ctx, req.GetTaskId()); err != nil {
 		return nil, status.Error(codes.Internal, "failed to force stop task")
 	}
-	return ResponseForceStopTask_builder{}.Build(), nil
+	return api.ResponseForceStopTask_builder{}.Build(), nil
 }
 
-func (s *apiService) CompleteTask(ctx context.Context, req *RequestCompleteTask) (*ResponseCompleteTask, error) {
+func (s *apiService) CompleteTask(ctx context.Context, req *api.RequestCompleteTask) (*api.ResponseCompleteTask, error) {
 	if s.serverConfig == nil || !s.serverConfig.GetEmulateJobControl() {
 		return nil, status.Error(codes.FailedPrecondition, "emulate job control is disabled")
 	}
@@ -367,10 +368,10 @@ func (s *apiService) CompleteTask(ctx context.Context, req *RequestCompleteTask)
 		logger.Log.Warn("Failed to complete task in emulation", logger.E(err))
 		return nil, status.Error(codes.Internal, "failed to complete task")
 	}
-	return ResponseCompleteTask_builder{}.Build(), nil
+	return api.ResponseCompleteTask_builder{}.Build(), nil
 }
 
-func (s *apiService) GetServerInfo(ctx context.Context, _ *RequestGetServerInfo) (*ResponseGetServerInfo, error) {
+func (s *apiService) GetServerInfo(ctx context.Context, _ *api.RequestGetServerInfo) (*api.ResponseGetServerInfo, error) {
 	objs, err := s.stClient.List(ctx, s.bazelMirrorPrefix)
 	if err != nil {
 		logger.Log.Warn("Failed to list bazel mirror objects", logger.E(err))
@@ -393,14 +394,14 @@ func (s *apiService) GetServerInfo(ctx context.Context, _ *RequestGetServerInfo)
 	sort.Sort(versions)
 	versionStrings := enumerable.Map(versions, func(t *semver.Version) string { return t.String() })
 	schemaVersion := database.SchemaHash
-	res := ResponseGetServerInfo_builder{SupportedBazelVersions: versionStrings, SchemaVersion: &schemaVersion, Config: s.serverConfig, CommitSha: new(version.CommitSha)}.Build()
+	res := api.ResponseGetServerInfo_builder{SupportedBazelVersions: versionStrings, SchemaVersion: &schemaVersion, Config: s.serverConfig, CommitSha: new(version.CommitSha)}.Build()
 	if t := version.CommitTimestamp(); !t.IsZero() {
 		res.SetCommitTime(timestamppb.New(t))
 	}
 	return res, nil
 }
 
-func (s *apiService) ListExternalReleaseTriggers(ctx context.Context, req *RequestListExternalReleaseTriggers) (*ResponseListExternalReleaseTriggers, error) {
+func (s *apiService) ListExternalReleaseTriggers(ctx context.Context, req *api.RequestListExternalReleaseTriggers) (*api.ResponseListExternalReleaseTriggers, error) {
 	var rows []*database.ExternalReleaseTrigger
 	var err error
 	if req.GetRepositoryId() > 0 {
@@ -441,17 +442,17 @@ func (s *apiService) ListExternalReleaseTriggers(ctx context.Context, req *Reque
 			IncludePrerelease: new(r.IncludePrerelease),
 		}.Build())
 	}
-	return ResponseListExternalReleaseTriggers_builder{Triggers: triggers}.Build(), nil
+	return api.ResponseListExternalReleaseTriggers_builder{Triggers: triggers}.Build(), nil
 }
 
-func (s *apiService) ListGithubEvents(ctx context.Context, req *RequestListGithubEvents) (*ResponseListGithubEvents, error) {
+func (s *apiService) ListGithubEvents(ctx context.Context, req *api.RequestListGithubEvents) (*api.ResponseListGithubEvents, error) {
 	if req.HasEventId() {
 		row, err := s.dao.GithubEvent.Select(ctx, req.GetEventId())
 		if err != nil {
 			logger.Log.Info("github_event is not found", logger.E(err))
 			return nil, status.Error(codes.NotFound, "github_event not found")
 		}
-		return ResponseListGithubEvents_builder{Events: []*model.GithubEvent{dbGithubEventToModel(row)}}.Build(), nil
+		return api.ResponseListGithubEvents_builder{Events: []*model.GithubEvent{dbGithubEventToModel(row)}}.Build(), nil
 	}
 
 	rows, err := s.dao.GithubEvent.ListAll(ctx, dao.Sort("id"), dao.Desc)
@@ -464,7 +465,7 @@ func (s *apiService) ListGithubEvents(ctx context.Context, req *RequestListGithu
 	for _, r := range rows {
 		events = append(events, dbGithubEventToModel(r))
 	}
-	return ResponseListGithubEvents_builder{Events: events}.Build(), nil
+	return api.ResponseListGithubEvents_builder{Events: events}.Build(), nil
 }
 
 // dbGithubEventToModel projects the on-disk row into the wire format the
@@ -684,14 +685,14 @@ func dbJobToAPIJob(job *database.Job) *model.Job {
 // ListArtifacts returns the artifacts recorded for a single task (task_id), or
 // aggregated over a commit's tasks (repository_id + revision). A commit can be
 // built by several tasks (platforms/jobs), so the commit form unions them.
-func (s *apiService) ListArtifacts(ctx context.Context, req *RequestListArtifacts) (*ResponseListArtifacts, error) {
+func (s *apiService) ListArtifacts(ctx context.Context, req *api.RequestListArtifacts) (*api.ResponseListArtifacts, error) {
 	if req.GetTaskId() > 0 {
 		rows, err := s.dao.Artifact.ListByTaskId(ctx, req.GetTaskId(), dao.Sort("id"))
 		if err != nil {
 			logger.Log.Warn("Failed to list artifacts by task", logger.E(err), slog.Int("task_id", int(req.GetTaskId())))
 			return nil, status.Error(codes.Internal, "failed to list artifacts")
 		}
-		return ResponseListArtifacts_builder{Artifacts: enumerable.Map(rows, dbArtifactToAPIArtifact)}.Build(), nil
+		return api.ResponseListArtifacts_builder{Artifacts: enumerable.Map(rows, dbArtifactToAPIArtifact)}.Build(), nil
 	}
 	if req.GetRepositoryId() > 0 && req.GetRevision() != "" {
 		tasks, err := s.dao.Task.ListByRevision(ctx, req.GetRepositoryId(), req.GetRevision(), dao.Sort("id"))
@@ -708,23 +709,23 @@ func (s *apiService) ListArtifacts(ctx context.Context, req *RequestListArtifact
 			}
 			artifacts = append(artifacts, enumerable.Map(rows, dbArtifactToAPIArtifact)...)
 		}
-		return ResponseListArtifacts_builder{Artifacts: artifacts}.Build(), nil
+		return api.ResponseListArtifacts_builder{Artifacts: artifacts}.Build(), nil
 	}
 	return nil, status.Error(codes.InvalidArgument, "task_id or repository_id+revision must be specified")
 }
 
-func (s *apiService) ListContainerImageRepositories(ctx context.Context, _ *RequestListContainerImageRepositories) (*ResponseListContainerImageRepositories, error) {
+func (s *apiService) ListContainerImageRepositories(ctx context.Context, _ *api.RequestListContainerImageRepositories) (*api.ResponseListContainerImageRepositories, error) {
 	rows, err := s.dao.Artifact.ListUniqContainerImageRepository(ctx, dao.Sort("repository"))
 	if err != nil {
 		logger.Log.Warn("Failed to list container image repositories", logger.E(err))
 		return nil, status.Error(codes.Internal, "failed to list container image repositories")
 	}
-	return ResponseListContainerImageRepositories_builder{
+	return api.ResponseListContainerImageRepositories_builder{
 		Repositories: enumerable.Map(rows, func(a *database.Artifact) string { return a.Repository }),
 	}.Build(), nil
 }
 
-func (s *apiService) ListArtifactPublishedRules(ctx context.Context, req *RequestListArtifactPublishedRules) (*ResponseListArtifactPublishedRules, error) {
+func (s *apiService) ListArtifactPublishedRules(ctx context.Context, req *api.RequestListArtifactPublishedRules) (*api.ResponseListArtifactPublishedRules, error) {
 	if req.GetArtifact() == "" {
 		return nil, status.Error(codes.InvalidArgument, "artifact is required")
 	}
@@ -769,10 +770,10 @@ func (s *apiService) ListArtifactPublishedRules(ctx context.Context, req *Reques
 		}
 		rules = append(rules, rule)
 	}
-	return ResponseListArtifactPublishedRules_builder{Rules: rules}.Build(), nil
+	return api.ResponseListArtifactPublishedRules_builder{Rules: rules}.Build(), nil
 }
 
-func (s *apiService) GetLogs(ctx context.Context, req *RequestGetLogs) (*ResponseGetLogs, error) {
+func (s *apiService) GetLogs(ctx context.Context, req *api.RequestGetLogs) (*api.ResponseGetLogs, error) {
 	var filter *regexp.Regexp
 	if req.GetFilter() != "" {
 		f, err := regexp.Compile(req.GetFilter())
@@ -793,7 +794,7 @@ func (s *apiService) GetLogs(ctx context.Context, req *RequestGetLogs) (*Respons
 		logger.Log.Warn("Failed to read the log", logger.E(err), slog.Int("task_id", int(task.Id)))
 		return nil, status.Error(codes.Internal, "failed to read the log")
 	}
-	return ResponseGetLogs_builder{Body: new(body)}.Build(), nil
+	return api.ResponseGetLogs_builder{Body: new(body)}.Build(), nil
 }
 
 func dbArtifactToAPIArtifact(a *database.Artifact) *model.Artifact {
@@ -820,7 +821,7 @@ func dbArtifactToAPIArtifact(a *database.Artifact) *model.Artifact {
 // artifact table. It intentionally does not check that the content still exists
 // in the registry: doing so would force the registry to keep every past
 // artifact forever.
-func (s *apiService) SyncArtifacts(ctx context.Context, req *RequestSyncArtifacts) (*ResponseSyncArtifacts, error) {
+func (s *apiService) SyncArtifacts(ctx context.Context, req *api.RequestSyncArtifacts) (*api.ResponseSyncArtifacts, error) {
 	var newHashes []string
 	seen := set.New[string]()
 	for _, a := range req.GetArtifacts() {
@@ -854,14 +855,14 @@ func (s *apiService) SyncArtifacts(ctx context.Context, req *RequestSyncArtifact
 			logger.Log.Warn("Failed to record existing artifact", logger.E(err), slog.String("hash", h))
 		}
 	}
-	return ResponseSyncArtifacts_builder{NewHashes: newHashes}.Build(), nil
+	return api.ResponseSyncArtifacts_builder{NewHashes: newHashes}.Build(), nil
 }
 
 // UploadArtifact receives a single artifact (metadata first, then content
 // chunks), verifies its declared hash, pushes the content to the OCI registry
 // and records a row in the artifact table. It is disabled when the builder has
 // no artifact registry configured.
-func (s *apiService) UploadArtifact(stream grpc.ClientStreamingServer[RequestUploadArtifact, ResponseUploadArtifact]) error {
+func (s *apiService) UploadArtifact(stream grpc.ClientStreamingServer[api.RequestUploadArtifact, api.ResponseUploadArtifact]) error {
 	if s.artifactRegistry == nil {
 		return status.Error(codes.FailedPrecondition, "artifact registry is not configured")
 	}
@@ -879,7 +880,7 @@ func (s *apiService) UploadArtifact(stream grpc.ClientStreamingServer[RequestUpl
 // storeArtifact verifies the declared hash, pushes the content to the OCI
 // registry and records a row in the artifact table. It is separated from the
 // stream handling so it can be unit-tested without a fake gRPC stream.
-func (s *apiService) storeArtifact(ctx context.Context, meta *ArtifactUploadMeta, data []byte) (*ResponseUploadArtifact, error) {
+func (s *apiService) storeArtifact(ctx context.Context, meta *api.ArtifactUploadMeta, data []byte) (*api.ResponseUploadArtifact, error) {
 	if !meta.HasArtifact() {
 		return nil, status.Error(codes.InvalidArgument, "missing artifact metadata")
 	}
@@ -892,14 +893,14 @@ func (s *apiService) storeArtifact(ctx context.Context, meta *ArtifactUploadMeta
 	var reference string
 	var err error
 	switch ref.GetType() {
-	case ArtifactType_ARTIFACT_TYPE_BINARY, ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST:
+	case api.ArtifactType_ARTIFACT_TYPE_BINARY, api.ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST:
 		sum := sha256.Sum256(data)
 		if got := hex.EncodeToString(sum[:]); got != ref.GetHash() {
 			return nil, status.Errorf(codes.InvalidArgument, "content hash mismatch: got %s, declared %s", got, ref.GetHash())
 		}
 		artifactType, mediaType := fileArtifactMediaTypes(ref.GetType())
 		reference, err = s.artifactRegistry.PushFile(ctx, ref.GetRepository(), tag, artifactType, mediaType, ref.GetName(), data)
-	case ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE:
+	case api.ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE:
 		reference, err = s.artifactRegistry.PushImage(ctx, ref.GetRepository(), tag, ref.GetHash(), bytes.NewReader(data))
 	default:
 		return nil, status.Error(codes.InvalidArgument, "unknown artifact type")
@@ -922,7 +923,7 @@ func (s *apiService) storeArtifact(ctx context.Context, meta *ArtifactUploadMeta
 		// A retry races on the unique (task, hash) index. Treat a duplicate as
 		// success: the content is stored either way.
 		if rows, e := s.dao.Artifact.ListByHash(ctx, ref.GetHash()); e == nil && len(rows) > 0 {
-			return ResponseUploadArtifact_builder{Repository: new(rows[0].Repository), Reference: new(rows[0].Reference)}.Build(), nil
+			return api.ResponseUploadArtifact_builder{Repository: new(rows[0].Repository), Reference: new(rows[0].Reference)}.Build(), nil
 		}
 		logger.Log.Warn("Failed to record artifact", logger.E(err))
 		return nil, status.Error(codes.Internal, "failed to record artifact")
@@ -933,14 +934,14 @@ func (s *apiService) storeArtifact(ctx context.Context, meta *ArtifactUploadMeta
 			logger.Log.Warn("Failed to publish the event of the artifact", logger.E(err), slog.Int("artifact_id", int(artifact.Id)))
 		}
 	}
-	return ResponseUploadArtifact_builder{Repository: new(ref.GetRepository()), Reference: new(reference)}.Build(), nil
+	return api.ResponseUploadArtifact_builder{Repository: new(ref.GetRepository()), Reference: new(reference)}.Build(), nil
 }
 
 // collectUpload assembles an UploadArtifact stream: the first message must carry
 // the metadata, the rest the content bytes. Split out from the RPC method so the
 // assembly logic is unit-testable with a fake recv.
-func collectUpload(recv func() (*RequestUploadArtifact, error)) (*ArtifactUploadMeta, []byte, error) {
-	var meta *ArtifactUploadMeta
+func collectUpload(recv func() (*api.RequestUploadArtifact, error)) (*api.ArtifactUploadMeta, []byte, error) {
+	var meta *api.ArtifactUploadMeta
 	var buf bytes.Buffer
 	for {
 		msg, err := recv()
@@ -974,9 +975,9 @@ func collectUpload(recv func() (*RequestUploadArtifact, error)) (*ArtifactUpload
 
 // fileArtifactMediaTypes returns the OCI artifactType of the manifest and the
 // media type of the layer used when storing a file artifact of type t.
-func fileArtifactMediaTypes(t ArtifactType) (artifactType, mediaType string) {
+func fileArtifactMediaTypes(t api.ArtifactType) (artifactType, mediaType string) {
 	switch t {
-	case ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST:
+	case api.ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST:
 		return "application/vnd.mono.build.k8s-manifest", "application/yaml"
 	default:
 		return "application/vnd.mono.build.binary", "application/octet-stream"

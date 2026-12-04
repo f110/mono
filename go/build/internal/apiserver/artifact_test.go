@@ -1,4 +1,4 @@
-package api
+package apiserver
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
 	"go.f110.dev/mono/go/build/database/dao/daotest"
@@ -33,7 +34,7 @@ func TestListArtifacts(t *testing.T) {
 		}, nil)
 		s := &apiService{dao: dao.Options{Artifact: m}}
 
-		req := &RequestListArtifacts{}
+		req := &api.RequestListArtifacts{}
 		req.SetTaskId(7)
 		res, err := s.ListArtifacts(context.Background(), req)
 		assertion.MustNoError(t, err)
@@ -54,7 +55,7 @@ func TestListArtifacts(t *testing.T) {
 		m.RegisterListByTaskId(11, []*database.Artifact{{Id: 2, TaskId: 11, Hash: "bin"}}, nil)
 		s := &apiService{dao: dao.Options{Task: taskDAO, Artifact: m}}
 
-		req := &RequestListArtifacts{}
+		req := &api.RequestListArtifacts{}
 		req.SetRepositoryId(3)
 		req.SetRevision("rev1")
 		res, err := s.ListArtifacts(context.Background(), req)
@@ -65,7 +66,7 @@ func TestListArtifacts(t *testing.T) {
 	t.Run("without a selector is rejected", func(t *testing.T) {
 		t.Parallel()
 		s := &apiService{}
-		_, err := s.ListArtifacts(context.Background(), &RequestListArtifacts{})
+		_, err := s.ListArtifacts(context.Background(), &api.RequestListArtifacts{})
 		assertion.Error(t, err)
 	})
 }
@@ -78,13 +79,13 @@ func TestListContainerImageRepositories(t *testing.T) {
 	}, nil)
 	s := &apiService{dao: dao.Options{Artifact: m}}
 
-	res, err := s.ListContainerImageRepositories(context.Background(), &RequestListContainerImageRepositories{})
+	res, err := s.ListContainerImageRepositories(context.Background(), &api.RequestListContainerImageRepositories{})
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, []string{"repo.center.x.f110.dev/build/build", "repo.center.x.f110.dev/issue/server"}, res.GetRepositories())
 }
 
-func artifactRef(t ArtifactType, hash string) *ArtifactRef {
-	r := &ArtifactRef{}
+func artifactRef(t api.ArtifactType, hash string) *api.ArtifactRef {
+	r := &api.ArtifactRef{}
 	r.SetType(t)
 	r.SetHash(hash)
 	return r
@@ -98,12 +99,12 @@ func TestSyncArtifacts(t *testing.T) {
 		m.RegisterListByHash("bbb", nil, nil)
 		s := &apiService{dao: dao.Options{Artifact: m}}
 
-		req := &RequestSyncArtifacts{}
+		req := &api.RequestSyncArtifacts{}
 		req.SetTaskId(7)
-		req.SetArtifacts([]*ArtifactRef{
-			artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, "aaa"),
-			artifactRef(ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST, "bbb"),
-			artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, "aaa"), // duplicate collapses
+		req.SetArtifacts([]*api.ArtifactRef{
+			artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "aaa"),
+			artifactRef(api.ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST, "bbb"),
+			artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "aaa"), // duplicate collapses
 		})
 		res, err := s.SyncArtifacts(context.Background(), req)
 		assertion.MustNoError(t, err)
@@ -118,11 +119,11 @@ func TestSyncArtifacts(t *testing.T) {
 		pub := &fakePublisher{}
 		s := &apiService{dao: dao.Options{Artifact: m}, artifactEventPublisher: pub}
 
-		ref := artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, "aaa")
+		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "aaa")
 		ref.SetName("foo")
-		req := &RequestSyncArtifacts{}
+		req := &api.RequestSyncArtifacts{}
 		req.SetTaskId(7)
-		req.SetArtifacts([]*ArtifactRef{ref})
+		req.SetArtifacts([]*api.ArtifactRef{ref})
 		res, err := s.SyncArtifacts(context.Background(), req)
 		assertion.MustNoError(t, err)
 		assertion.Len(t, res.GetNewHashes(), 0) // already stored: nothing to upload
@@ -168,8 +169,8 @@ func (f *fakeRegistry) PushFile(_ context.Context, repository, tag, artifactType
 	return f.fileRef, nil
 }
 
-func uploadMeta(taskID int32, ref *ArtifactRef) *ArtifactUploadMeta {
-	m := &ArtifactUploadMeta{}
+func uploadMeta(taskID int32, ref *api.ArtifactRef) *api.ArtifactUploadMeta {
+	m := &api.ArtifactUploadMeta{}
 	m.SetTaskId(taskID)
 	m.SetArtifact(ref)
 	return m
@@ -186,7 +187,7 @@ func TestStoreArtifact(t *testing.T) {
 
 		sum := sha256.Sum256(content)
 		hash := hex.EncodeToString(sum[:])
-		ref := artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, hash)
+		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, hash)
 		ref.SetRepository("example.com/foo")
 		ref.SetName("foo")
 		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
@@ -218,7 +219,7 @@ func TestStoreArtifact(t *testing.T) {
 		s := &apiService{dao: dao.Options{Artifact: m}, artifactRegistry: reg, artifactEventPublisher: pub}
 
 		sum := sha256.Sum256(content)
-		ref := artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, hex.EncodeToString(sum[:]))
+		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, hex.EncodeToString(sum[:]))
 		ref.SetRepository("example.com/foo")
 		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
 		assertion.MustNoError(t, err)
@@ -231,7 +232,7 @@ func TestStoreArtifact(t *testing.T) {
 		m := daotest.NewArtifact()
 		s := &apiService{dao: dao.Options{Artifact: m}, artifactRegistry: reg}
 
-		ref := artifactRef(ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE, "sha256:image")
+		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE, "sha256:image")
 		ref.SetRepository("example.com/foo")
 		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
 		assertion.MustNoError(t, err)
@@ -245,7 +246,7 @@ func TestStoreArtifact(t *testing.T) {
 		pub := &fakePublisher{}
 		s := &apiService{dao: dao.Options{Artifact: m}, artifactRegistry: reg, artifactEventPublisher: pub}
 
-		ref := artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, "deadbeef")
+		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "deadbeef")
 		ref.SetRepository("example.com/foo")
 		_, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
 		assertion.Error(t, err)
@@ -255,14 +256,14 @@ func TestStoreArtifact(t *testing.T) {
 }
 
 func TestCollectUpload(t *testing.T) {
-	ref := artifactRef(ArtifactType_ARTIFACT_TYPE_BINARY, "h")
-	msgs := []*RequestUploadArtifact{
+	ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "h")
+	msgs := []*api.RequestUploadArtifact{
 		uploadMetaMsg(uploadMeta(7, ref)),
 		uploadChunkMsg([]byte("hello ")),
 		uploadChunkMsg([]byte("world")),
 	}
 	i := 0
-	recv := func() (*RequestUploadArtifact, error) {
+	recv := func() (*api.RequestUploadArtifact, error) {
 		if i >= len(msgs) {
 			return nil, io.EOF
 		}
@@ -277,9 +278,9 @@ func TestCollectUpload(t *testing.T) {
 }
 
 func TestCollectUpload_chunkBeforeMeta(t *testing.T) {
-	msgs := []*RequestUploadArtifact{uploadChunkMsg([]byte("x"))}
+	msgs := []*api.RequestUploadArtifact{uploadChunkMsg([]byte("x"))}
 	i := 0
-	recv := func() (*RequestUploadArtifact, error) {
+	recv := func() (*api.RequestUploadArtifact, error) {
 		if i >= len(msgs) {
 			return nil, io.EOF
 		}
@@ -291,14 +292,14 @@ func TestCollectUpload_chunkBeforeMeta(t *testing.T) {
 	assertion.Error(t, err)
 }
 
-func uploadMetaMsg(m *ArtifactUploadMeta) *RequestUploadArtifact {
-	r := &RequestUploadArtifact{}
+func uploadMetaMsg(m *api.ArtifactUploadMeta) *api.RequestUploadArtifact {
+	r := &api.RequestUploadArtifact{}
 	r.SetMeta(m)
 	return r
 }
 
-func uploadChunkMsg(b []byte) *RequestUploadArtifact {
-	r := &RequestUploadArtifact{}
+func uploadChunkMsg(b []byte) *api.RequestUploadArtifact {
+	r := &api.RequestUploadArtifact{}
 	r.SetChunk(b)
 	return r
 }
