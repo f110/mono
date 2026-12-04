@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"os"
-	"strings"
 	"sync"
 
 	"go.f110.dev/xerrors"
@@ -15,40 +13,38 @@ import (
 
 	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/bff"
+	"go.f110.dev/mono/go/build/componentconfig"
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
 )
 
-func bffCmd(ctx context.Context, opts options) error {
-	if opts.SecretAccessKeyFile != "" {
-		b, err := os.ReadFile(opts.SecretAccessKeyFile)
-		if err != nil {
-			return xerrors.WithStack(err)
-		}
-		opts.SecretAccessKey = strings.TrimSpace(string(b))
+func bffCmd(ctx context.Context, conf *componentconfig.BFF) error {
+	secretAccessKey, err := conf.LogStorage.SecretAccessKey()
+	if err != nil {
+		return err
 	}
 
-	conn, err := grpc.NewClient(opts.APIHost, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(conf.API, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
 	apiClient := api.NewAPIClient(conn)
 
 	var gitDataClient git.GitDataClient
-	if opts.GitDataServiceURL != "" {
-		gitDataConn, err := grpc.NewClient(opts.GitDataServiceURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if conf.GitDataServiceURL != "" {
+		gitDataConn, err := grpc.NewClient(conf.GitDataServiceURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			return xerrors.WithStack(err)
 		}
 		gitDataClient = git.NewGitDataClient(gitDataConn)
-		logger.Log.Info("Use git-data-service", slog.String("addr", opts.GitDataServiceURL))
+		logger.Log.Info("Use git-data-service", slog.String("addr", conf.GitDataServiceURL))
 	}
 
-	s3Opt := storage.NewS3OptionToExternal(opts.StorageEndpoint, opts.StorageRegion, opts.AccessKey, opts.SecretAccessKey)
+	s3Opt := storage.NewS3OptionToExternal(conf.LogStorage.Endpoint, conf.LogStorage.Region, conf.LogStorage.AccessKey, secretAccessKey)
 	s3Opt.PathStyle = true
-	b := bff.NewBFF(opts.Addr, conn, apiClient, gitDataClient, opts.Bucket, s3Opt, opts.AssetsDir)
+	b := bff.NewBFF(conf.Addr, conn, apiClient, gitDataClient, conf.LogStorage.Bucket, s3Opt, conf.Assets)
 	go func() {
 		<-ctx.Done()
 		b.Shutdown(context.Background())
@@ -57,7 +53,7 @@ func bffCmd(ctx context.Context, opts options) error {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 
-		logger.Log.Info("Listen", slog.String("addr", opts.Addr))
+		logger.Log.Info("Listen", slog.String("addr", conf.Addr))
 		if err := b.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Log.Error("Error", logger.E(err))
 			return
@@ -68,39 +64,19 @@ func bffCmd(ctx context.Context, opts options) error {
 	return nil
 }
 
-type options struct {
-	Addr                string
-	APIHost             string
-	GitDataServiceURL   string
-	Bucket              string
-	StorageEndpoint     string
-	StorageRegion       string
-	AccessKey           string
-	SecretAccessKey     string
-	SecretAccessKeyFile string
-	AssetsDir           string
-}
-
 func AddCommand(rootCmd *cli.Command) {
-	opt := options{}
+	var confPath string
 	cmd := &cli.Command{
 		Use: "bff",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			return bffCmd(ctx, opt)
+			conf, err := componentconfig.ReadBFF(confPath)
+			if err != nil {
+				return err
+			}
+			return bffCmd(ctx, conf)
 		},
 	}
-
-	fs := cmd.Flags()
-	fs.String("addr", "Listen address").Var(&opt.Addr)
-	fs.String("api", "API Host which user's browser can access").Var(&opt.APIHost)
-	fs.String("git-data-service-url", "URL of the git-data-service gRPC endpoint. If empty, the Git Data page is disabled.").Var(&opt.GitDataServiceURL)
-	fs.String("storage-endpoint", "The endpoint of MinIO. If this value is empty, then we find the endpoint from kube-apiserver using incluster config.").Var(&opt.StorageEndpoint)
-	fs.String("storage-region", "The region name of MinIO.").Var(&opt.StorageRegion)
-	fs.String("bucket", "The bucket name that will be used a log storage").Var(&opt.Bucket).Default("logs")
-	fs.String("access-key", "The access key").Var(&opt.AccessKey)
-	fs.String("secret-access-key", "The secret access key").Var(&opt.SecretAccessKey)
-	fs.String("secret-access-key-file", "The file path that contains secret access key").Var(&opt.SecretAccessKeyFile)
-	fs.String("assets", "The directory of the assets of the frontend. If empty, the assets are not served.").Var(&opt.AssetsDir)
+	cmd.Flags().String("config", "Path of the configuration file").Var(&confPath).Required()
 
 	rootCmd.AddCommand(cmd)
 }

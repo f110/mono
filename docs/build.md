@@ -43,6 +43,7 @@
 | `artifactupdater`          | 成果物の publish イベントを受けて、ルールのあるリポジトリのファイルを更新する bot（`go/cmd/build-artifact-updater`）。 |
 | `gc`                       | 古い Job / ログのガベージコレクション。                                                |
 | `config`                   | ジョブ設定の読み込み。Starlark の `Job`(旧) と CUE の `JobV2`(現行)。`on_artifact_published` のルールも読む。 |
+| `componentconfig`          | 各コンポーネント（builder / git-data-service / git-data-updater / bff / artifact-updater）の設定ファイル（CUE）の読み込み。 |
 | `database`, `database/dao` | スキーマ定義（protoc-ddl 生成）と DAO。                                            |
 | `model`                    | API/BFF/DB 間で共有するドメインの protobuf メッセージ。                                 |
 
@@ -50,14 +51,14 @@
 
 `cmd/builder/main.go` はステートマシンとして動作する。状態遷移は次の通り。
 
-1. `init`: GitHub クライアント、kube-apiserver クライアント（`--dev` 時はスキップ）、MariaDB 接続
+1. `init`: GitHub クライアント、kube-apiserver クライアント（`dev` 時はスキップ）、MariaDB 接続
    (`querylog` ドライバ経由)、Vault クライアント、MinIO 認証情報を準備。
 2. `checkMigrate`: `protoc-ddl/probe` で DB スキーマが `database.SchemaHash` と一致するまで最大 5 分待つ。
    マイグレーション自体は builder ではなく、別途実行される `migrate` Job（`build` イメージの `migrate`
    サブコマンド、`--schema=/schema/schema.sql --driver=mysql --execute`）が行う。builder はそれの完了を待つだけ。
 3. `setup`: MinIO（ログ用 / Bazel ミラー用）と Kubernetes のオプションを構築し、`coordinator.BazelBuilder` を生成。
 4. `startApiServer`: `Notifier`・`Reconcilers` を組み立て、`api.NewApi` で HTTP/gRPC サーバーを起動。
-5. `leaderElection`: `--enable-leader-election` 時に Lease ロックを取得。リーダーになるまでブロックする。
+5. `leaderElection`: `leader_election` を設定したときに Lease ロックを取得。リーダーになるまでブロックする。
 6. `startWorker`: リーダーのみ：JobWatcher、（任意で）GC、releasewatcher の Manager、Task を起動する
    `BazelBuilder.Run`、webhook Scheduler を goroutine で起動。
 7. `shutdown`: API サーバーを graceful stop。
@@ -93,8 +94,8 @@ proto の `API` サービス（`ListTasks`, `ListRepositories`, `SaveRepository`
 - **`Run`**: リーダーのみで動く。`start_at` と `finished_at` が NULL の Task（`ListPending`）を ID 順に拾い、
   `buildJob` で Kubernetes Job（+Secret / ServiceAccount / SecretProviderClass）を生成する。
   `Exclusive` ジョブは同じリポジトリ・ジョブ名の実行中 Task（`ListRunning`）があれば起動を見送る。
-  `--task-schedule-interval`（既定 30 秒）間隔のポーリングに加え、同じプロセスで Task が作成・完了した時にも起きる。
-  `--dev`（Stub モード）では実際の Job を作らずマニフェストをログ出力する。
+  `task_schedule_interval`（既定 30 秒）間隔のポーリングに加え、同じプロセスで Task が作成・完了した時にも起きる。
+  `dev`（Stub モード）では実際の Job を作らずマニフェストをログ出力する。
 - **`syncJob`** (reconcile): JobWatcher（`watcher.Router` に `jobType="bazelBuilder"` で登録）から呼ばれる。
   Job の Conditions を見て成否を判定し、`postProcess` でログ（pre-process / main / report の 3 コンテナ分）を
   MinIO に保存、テストレポートを `test_report` に書き込み、GitHub のコミットステータスを更新、finalizer を外す。
@@ -140,6 +141,19 @@ Task には設定が JSON シリアライズされて保存され、再ビルド
 ルールを `artifact_published_rule` に保存する（jobs が無いリポジトリでも保存する）。`ListArtifactPublishedRules` で
 成果物の repository からルールと、ルールを定義しているリポジトリを引ける。
 
+### コンポーネントの設定ファイル (`componentconfig` パッケージ)
+
+builder / git-data-service / git-data-updater / bff / artifact-updater は設定を引数ではなく CUE の設定ファイルから読む。
+引数は設定ファイルのパスを指定する `--config` だけ。スキーマは `componentconfig/schema.cue` で、コンポーネントごとに
+`#Builder` などの定義がある。定義は closed なので、スキーマに無いフィールドを書くとエラーになる。既定値もスキーマに書く。
+
+- シークレットは設定ファイルに書かない。ファイルとしてマウントし、設定ファイルにはそのパスを書く（`secret_access_key_file` など）。
+  起動時にファイルを読む
+- Kubernetes では base の Deployment が ConfigMap `build-<コンポーネント>-config` の `config.cue` を `/etc/build` にマウントする。
+  ConfigMap は overlay が作る
+- ローカル開発環境の設定ファイルは `go/build/dev/config` にある。ファイルのパスはリポジトリのルートからの相対パスなので、
+  `make run-api` などはリポジトリのルートで起動する（`bazel run --run_in_cwd`）
+
 ### git-data-service 連携
 
 `go/git` の git-data-service は、リポジトリのオブジェクト（参照・コミット・統計）を gRPC で提供する。
@@ -147,11 +161,11 @@ build システムでは 3 通りの使われ方をする。
 
 - **サーバー**: `build git-data-service` が builder とは別プロセスでサーバーを起動する。
   対象リポジトリは呼び出しのたびに DB の `source_repository`（Ready のもの）から集めるので、追加したリポジトリも再起動せずに提供する。
-  `--git-data-dsn` を指定したときは clone しない。clone が終わっていないリポジトリは一覧に含めず、個別の呼び出しには UNAVAILABLE を返す。
+  `git_data.dsn` を指定したときは clone しない。clone が終わっていないリポジトリは一覧に含めず、個別の呼び出しには UNAVAILABLE を返す。
 - **Updater**: `build git-data-updater` が別プロセスで同じリポジトリを clone・定期 fetch する。push の webhook では
-  `push` reconciler が `--git-data-updater-url` の `GitDataUpdater.Sync` を呼び、fetch が終わってからビルドする。
+  `push` reconciler が `git_data_updater_url` の `GitDataUpdater.Sync` を呼び、fetch が終わってからビルドする。
   api サーバーの `SaveRepository` はリポジトリを登録したあと `GitDataUpdater.Clone` で clone を依頼する（完了は待たない）。
-  `--git-data-dsn` のときは DB の named lock、`--lock-file-path` を指定したときはオブジェクトストレージのロックを持つプロセスだけが
+  `git_data.dsn` のときは DB の named lock、`lock_file_path` を指定したときはオブジェクトストレージのロックを持つプロセスだけが
   gRPC を受け付けて clone・定期 fetch する。ロックを取ると、clone が終わっていないリポジトリをバックグラウンドで clone する。
   ロックを失うとプロセスは終了し、再起動したプロセスがロックを取り直す。
 - **クライアント**: api サーバー（HEAD リビジョン解決）、reconciler（リポジトリ読み取り）、bff（Git Data ページ）が
@@ -162,7 +176,7 @@ build システムでは 3 通りの使われ方をする。
 - **`watcher.JobWatcher`**: kube-apiserver の Job informer。`watcher.Router` 経由で `BazelBuilder.syncJob` に配送。
 - **`releasewatcher.Manager`**: `external_release_trigger` に基づきサードパーティの release/tag を
   ポーリング（既定 1 時間）し、新規リリースでビルドを起動。履歴は `external_release_history` に記録。
-- **`gc.GC`**: 古い Job とログを定期削除（`--with-gc` 有効時、1 時間間隔）。
+- **`gc.GC`**: 古い Job とログを定期削除（`with_gc` 有効時、1 時間間隔）。
 
 ### ストレージ
 
@@ -187,8 +201,8 @@ write-back bot など成果物の更新を受けたいものが subscribe する
 - payload は成果物を識別する `artifact_id` と `task_id` だけを持つ。成果物の type、hash（digest）、Bazel の label（`name`）、
   repository、reference（タグ）は `ListArtifacts`（`task_id` 指定）、元のリポジトリとコミットは `ListTasks` で引く。
   成果物の数や情報が増えても payload の大きさは変わらない。
-- publish するのは `--artifact-upload` と `--nats-url` を指定したときだけ。stream 名と subject は `--nats-stream-name`
-  （既定 `build`）と `--nats-subject`（既定 `artifact.published`）で変えられ、`<stream 名>.<subject>` に publish する。
+- publish するのは `artifact_upload` と `nats.url` を指定したときだけ。stream 名と subject は `nats.stream_name`
+  （既定 `build`）と `nats.subject`（既定 `artifact.published`）で変えられ、`<stream 名>.<subject>` に publish する。
 - 起動時に stream が無ければ builder の起動に失敗する。
 - publish に失敗してもアップロードは失敗にしない（成果物は保存済み）。ログに警告を出すだけで、再送はしない。
 
@@ -224,9 +238,9 @@ on_artifact_published: {
   task_id がそれ以下ならそのルールは適用しない。並行して走った古いタスクのイベントや再配信で古い digest に戻さないため
 - ファイルの内容が変わらなければコミットしない。同じイベントを何度処理しても結果は変わらない
 - push が non-fast-forward で拒否されたら clone からやり直す（5 回まで）
-- イベントは `--consumer-name` の durable consumer（`DeliverNew`）で受け取り、push が終わってから ack する。
+- イベントは `nats.consumer_name` の durable consumer（`DeliverNew`）で受け取り、push が終わってから ack する。
   失敗したら 1 分後に再配信させる。consumer の名前は既定で `artifact-updater`
-- push の認証は GitHub App（`--github-app-id`、`--github-installation-id`、`--private-key-file`）。
+- push の認証は GitHub App（`github`）。
   zot の認証は docker の config を使う
 
 ## Job の構造とビルド結果の収集
@@ -324,7 +338,7 @@ TypeScript の両方を生成する（BUILD.bazel の `proto_library` + `go` 生
 
 React + Vite + TanStack Router + TanStack Query + Connect (`@connectrpc/connect-query`) + MUI 構成
 （pnpm workspace / turbo）。ビルドした静的アセットは `build/build` イメージの `/assets` に同梱され、
-bff が `--assets` で指定したディレクトリから配信する。ブラウザは bff から取得したアプリから、同じオリジンの bff に
+bff が `assets` で指定したディレクトリから配信する。ブラウザは bff から取得したアプリから、同じオリジンの bff に
 Connect リクエストを送る。
 
 - **通信**: `providers/AppProvider.tsx` が `createConnectTransport`（ページと同じオリジン宛て）と `QueryClient` を
@@ -378,7 +392,7 @@ Connect リクエストを送る。
 `etcd` / `minio` と同様に、`kube-apiserver`（envtest 配布物 v1.29.4）と `kwok`（v0.6.0）のバイナリは Bazel の
 toolset extension が取得し、`//:env_build`（`development_environments.bzl`）が `--kube-apiserver` / `--kwok`
 フラグでパスを渡す。したがって `bazel run //:env_build` で一式が起動する（PATH への手動導入は不要）。builder 側は
-`--dev` を付けず、`KUBECONFIG=.kwok/kubeconfig` と `--emulate-job-control` で起動する。
+`dev` を設定せず、`kubeconfig: ".kwok/kubeconfig"` と `emulate_job_control: true` で起動する（`go/build/dev/config/builder.cue`）。
 
 ### Job の疑似完了 (`CompleteTask`)
 

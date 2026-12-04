@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//go/build/api",
         "//go/build/artifactupdater",
+        "//go/build/componentconfig",
         "//go/cli",
         "//go/github",
         "@dev_f110_go_xerrors//:xerrors",

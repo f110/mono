@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +31,7 @@ import (
 	secretstoreclient "sigs.k8s.io/secrets-store-csi-driver/pkg/client/clientset/versioned"
 
 	"go.f110.dev/mono/go/build/api"
+	"go.f110.dev/mono/go/build/componentconfig"
 	"go.f110.dev/mono/go/build/coordinator"
 	"go.f110.dev/mono/go/build/database"
 	"go.f110.dev/mono/go/build/database/dao"
@@ -42,7 +41,6 @@ import (
 	"go.f110.dev/mono/go/build/watcher"
 	"go.f110.dev/mono/go/build/webhook"
 	"go.f110.dev/mono/go/cli"
-	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/ctxutil"
 	_ "go.f110.dev/mono/go/database/querylog"
 	"go.f110.dev/mono/go/fsm"
@@ -57,96 +55,6 @@ import (
 	"go.f110.dev/mono/go/storage"
 	"go.f110.dev/mono/go/vault"
 )
-
-type Options struct {
-	Id                       string // Identity name. This name used to leader election.
-	DSN                      string // DataSourceName.
-	Namespace                string
-	EnableLeaderElection     bool
-	LeaseLockName            string
-	LeaseLockNamespace       string
-	GitHubClient             *githubutil.GitHubClientFactory
-	GithubAppSecretName      string
-	MinIOEndpoint            string
-	MinIOName                string
-	MinIONamespace           string
-	MinIOPort                int
-	MinIOBucket              string
-	MinIOAccessKey           string
-	MinIOSecretAccessKey     string
-	MinIOSecretAccessKeyFile string
-	ServiceAccountTokenFile  string
-	VaultAddr                string
-	VaultTokenFile           string
-	VaultK8sAuthPath         string
-	VaultK8sAuthRole         string
-
-	Addr                           string
-	DashboardUrl                   string // URL of dashboard that can access people via browser
-	BuilderApiUrl                  string // URL of the api of builder.
-	RemoteCache                    string // If not empty, This value will passed to Bazel through --remote_cache argument.
-	RemoteAssetApi                 bool   // Use Remote Asset API. An api is experimental and depends on remote cache with gRPC.
-	BazelImage                     string
-	UseBazelisk                    bool
-	DefaultBazelVersion            string
-	BazelMirrorURL                 string
-	BazelMirrorEndpoint            string
-	BazelMirrorName                string
-	BazelMirrorNamespace           string
-	BazelMirrorPort                int
-	BazelMirrorBucket              string
-	BazelMirrorPrefix              string
-	BazelMirrorAccessKey           string
-	BazelMirrorSecretAccessKey     string
-	BazelMirrorSecretAccessKeyFile string
-	CentralRegistryMirrorURL       string
-	ArtifactUpload                 bool   // Upload collected build artifacts to the OCI registry named in their repository.
-	ArtifactRegistryInsecure       bool   // Allow accessing the artifact registries over plain HTTP.
-	ArtifactBuilderAddr            string // gRPC address of the builder API the collect sidecar uploads to.
-	NATSURL                        string // URL of the NATS server to publish the events of the artifacts. When empty, no event is published.
-	NATSStreamName                 string
-	NATSSubject                    string
-	SidecarImage                   string
-	CLIImage                       string
-	PublicKeyURL                   string // URL of the public key of heimdallr. When empty, MCP is not served.
-	PullAlways                     bool
-	TaskCPULimit                   string
-	TaskMemoryLimit                string
-	WithGC                         bool
-	ExcludeNodes                   []string
-	ExternalReleasePollInterval    time.Duration
-	EventReconcileInterval         time.Duration
-	EventMaxProcessingDuration     time.Duration
-	TaskScheduleInterval           time.Duration
-
-	GitDataServiceURL                 string
-	GitDataUpdaterURL                 string
-	CloneFromGitDataService           bool
-	GitDataDSN                        string
-	GitDataDisableObjectCache         bool
-	GitDataStorageEndpoint            string
-	GitDataStorageRegion              string
-	GitDataStorageAccessKey           string
-	GitDataStorageSecretAccessKey     string
-	GitDataStorageSecretAccessKeyFile string
-	GitDataStorageCAFile              string
-	GitDataBucket                     string
-	GitDataMemcachedEndpoint          string
-	GitDataDisableInflatePackFile     bool
-	GitDataRepositoryInitTimeout      time.Duration
-
-	Dev   bool
-	Debug bool
-	// Kubeconfig is the path to a kubeconfig file. When empty, the in-cluster
-	// config is used. Set it to point at the local kwok cluster in development.
-	Kubeconfig string
-	// EmulateJobControl enables the dev-only CompleteTask RPC against a
-	// kwok-emulated kube-apiserver. EmulateJobFixtureDir points at the fixture
-	// logs served as pod logs; it defaults to go/build/dev/jobresult under the
-	// bazel workspace.
-	EmulateJobControl    bool
-	EmulateJobFixtureDir string
-}
 
 const (
 	stateInit fsm.State = iota
@@ -171,20 +79,21 @@ const (
 
 type process struct {
 	FSM    *fsm.FSM
-	opt    Options
+	conf   *componentconfig.Builder
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	ghClient              *github.Client
-	coreClient            *k8sclient.Set
-	k8sClient             kubernetes.Interface
-	secretStoreClient     *secretstoreclient.Clientset
-	restCfg               *rest.Config
-	coreInformerFactory   *k8sclient.InformerFactory
-	dao                   dao.Options
-	storageOpt            storage.S3Options
-	bazelMirrorStorageOpt storage.S3Options
-	vaultClient           *vault.Client
+	githubClient        *githubutil.GitHubClientFactory
+	ghClient            *github.Client
+	coreClient          *k8sclient.Set
+	k8sClient           kubernetes.Interface
+	secretStoreClient   *secretstoreclient.Clientset
+	restCfg             *rest.Config
+	coreInformerFactory *k8sclient.InformerFactory
+	dao                 dao.Options
+	storageOpt          storage.S3Options
+	bazelMirrorStorage  *storage.S3
+	vaultClient         *vault.Client
 
 	bazelBuilder       *coordinator.BazelBuilder
 	apiServer          *api.Api
@@ -194,9 +103,9 @@ type process struct {
 	gitDataUpdaterConn *grpc.ClientConn
 }
 
-func newProcess(opt Options) *process {
+func newProcess(conf *componentconfig.Builder) *process {
 	ctx, cancel := ctxutil.WithCancel(context.Background())
-	p := &process{ctx: ctx, cancel: cancel, opt: opt}
+	p := &process{ctx: ctx, cancel: cancel, conf: conf, githubClient: newGitHubClientFactory(conf.GitHub)}
 	p.FSM = fsm.NewFSM(
 		map[fsm.State]fsm.StateFunc{
 			stateInit:           p.init,
@@ -218,15 +127,15 @@ func newProcess(opt Options) *process {
 }
 
 func (p *process) init(ctx context.Context) (fsm.State, error) {
-	if err := p.opt.GitHubClient.Init(); err != nil {
+	if err := p.githubClient.Init(); err != nil {
 		return fsm.Error(err)
 	}
-	p.ghClient = p.opt.GitHubClient.REST
+	p.ghClient = p.githubClient.REST
 
-	if p.opt.Dev {
+	if p.conf.Dev {
 		logger.Log.Info("Start without kube-apiserver. All of integrations with kube-apiserver will be disabled.")
 	} else {
-		cfg, err := clientcmd.BuildConfigFromFlags("", p.opt.Kubeconfig)
+		cfg, err := clientcmd.BuildConfigFromFlags("", p.conf.Kubeconfig)
 		if err != nil {
 			return fsm.Error(xerrors.WithStack(err))
 		}
@@ -242,7 +151,7 @@ func (p *process) init(ctx context.Context) (fsm.State, error) {
 			return fsm.Error(xerrors.WithStack(err))
 		}
 		p.coreClient = coreClient
-		p.coreInformerFactory = k8sclient.NewInformerFactory(coreClient, k8sclient.NewInformerCache(), p.opt.Namespace, 30*time.Second)
+		p.coreInformerFactory = k8sclient.NewInformerFactory(coreClient, k8sclient.NewInformerCache(), p.conf.Namespace, 30*time.Second)
 
 		ssClient, err := secretstoreclient.NewForConfig(cfg)
 		if err != nil {
@@ -251,46 +160,31 @@ func (p *process) init(ctx context.Context) (fsm.State, error) {
 		p.secretStoreClient = ssClient
 	}
 
-	conn, err := openDatabase(p.opt.DSN)
+	conn, err := openDatabase(p.conf.DSN)
 	if err != nil {
 		return fsm.Error(err)
 	}
 	p.dao = dao.NewOptions(conn)
 
-	if p.opt.VaultAddr != "" {
-		if p.opt.VaultTokenFile != "" {
-			token, err := os.ReadFile(p.opt.VaultTokenFile)
+	if v := p.conf.Vault; v != nil {
+		if v.TokenFile != "" {
+			token, err := os.ReadFile(v.TokenFile)
 			if err != nil {
-				return fsm.Error(err)
+				return fsm.Error(xerrors.WithStack(err))
 			}
-			vc, err := vault.NewClient(p.opt.VaultAddr, string(token))
+			vc, err := vault.NewClient(v.Addr, string(token))
 			if err != nil {
 				return fsm.Error(err)
 			}
 			p.vaultClient = vc
-		} else if _, err := os.Stat(p.opt.ServiceAccountTokenFile); err == nil {
-			vc, err := vault.NewClientAsK8SServiceAccount(ctx, p.opt.VaultAddr, p.opt.VaultK8sAuthPath, p.opt.VaultK8sAuthRole, p.opt.ServiceAccountTokenFile)
+		} else if _, err := os.Stat(v.ServiceAccountTokenFile); err == nil {
+			vc, err := vault.NewClientAsK8SServiceAccount(ctx, v.Addr, v.K8sAuthPath, v.K8sAuthRole, v.ServiceAccountTokenFile)
 			if err != nil {
 				logger.Log.Debug("Can not log in", logger.Verbose(err))
 				return fsm.Error(err)
 			}
 			p.vaultClient = vc
 		}
-	}
-
-	if p.opt.MinIOSecretAccessKeyFile != "" {
-		b, err := os.ReadFile(p.opt.MinIOSecretAccessKeyFile)
-		if err != nil {
-			return fsm.Error(err)
-		}
-		p.opt.MinIOSecretAccessKey = strings.TrimSpace(string(b))
-	}
-	if p.opt.BazelMirrorSecretAccessKeyFile != "" {
-		b, err := os.ReadFile(p.opt.BazelMirrorSecretAccessKeyFile)
-		if err != nil {
-			return fsm.Error(err)
-		}
-		p.opt.BazelMirrorSecretAccessKey = strings.TrimSpace(string(b))
 	}
 
 	return fsm.Next(stateCheckMigrate)
@@ -316,90 +210,73 @@ Wait:
 }
 
 func (p *process) setup(_ context.Context) (fsm.State, error) {
-	var storageOpt storage.S3Options
-	if p.opt.MinIOEndpoint != "" {
-		storageOpt = storage.NewS3OptionToExternal(p.opt.MinIOEndpoint, "", p.opt.MinIOAccessKey, p.opt.MinIOSecretAccessKey)
-	} else {
-		storageOpt = storage.NewS3OptionViaService(
-			p.coreClient,
-			p.opt.MinIOName,
-			p.opt.MinIONamespace,
-			p.opt.MinIOPort,
-			p.opt.MinIOAccessKey,
-			p.opt.MinIOSecretAccessKey,
-			p.opt.Dev,
-		)
+	storageOpt, err := p.newS3Options(p.conf.LogStorage)
+	if err != nil {
+		return fsm.Error(err)
 	}
-	storageOpt.PathStyle = true
 	p.storageOpt = storageOpt
 
-	var bazelMirrorStorageOpt storage.S3Options
-	if p.opt.BazelMirrorEndpoint != "" {
-		bazelMirrorStorageOpt = storage.NewS3OptionToExternal(p.opt.BazelMirrorEndpoint, "", p.opt.BazelMirrorAccessKey, p.opt.BazelMirrorSecretAccessKey)
-	} else {
-		bazelMirrorStorageOpt = storage.NewS3OptionViaService(
-			p.coreClient,
-			p.opt.BazelMirrorName,
-			p.opt.BazelMirrorNamespace,
-			p.opt.BazelMirrorPort,
-			p.opt.BazelMirrorAccessKey,
-			p.opt.BazelMirrorSecretAccessKey,
-			p.opt.Dev,
-		)
+	var bazelMirrorURL string
+	p.bazelMirrorStorage = storage.NewS3("", storage.S3Options{PathStyle: true})
+	if m := p.conf.BazelMirror; m != nil {
+		bazelMirrorURL = m.URL
+		opt, err := p.newS3Options(m.Storage)
+		if err != nil {
+			return fsm.Error(err)
+		}
+		p.bazelMirrorStorage = storage.NewS3(m.Storage.Bucket, opt)
 	}
-	bazelMirrorStorageOpt.PathStyle = true
-	p.bazelMirrorStorageOpt = bazelMirrorStorageOpt
 
 	var kubernetesOpt coordinator.KubernetesOptions
 	if p.coreInformerFactory != nil && p.coreClient != nil {
-		batchInformerFactory := k8sclient.NewBatchV1Informer(p.coreInformerFactory.Cache(), p.coreClient.BatchV1, p.opt.Namespace, 30*time.Second)
-		coreInformerFactory := k8sclient.NewCoreV1Informer(p.coreInformerFactory.Cache(), p.coreClient.CoreV1, p.opt.Namespace, 30*time.Second)
+		batchInformerFactory := k8sclient.NewBatchV1Informer(p.coreInformerFactory.Cache(), p.coreClient.BatchV1, p.conf.Namespace, 30*time.Second)
+		coreInformerFactory := k8sclient.NewCoreV1Informer(p.coreInformerFactory.Cache(), p.coreClient.CoreV1, p.conf.Namespace, 30*time.Second)
 		kubernetesOpt = coordinator.NewKubernetesOptions(
 			batchInformerFactory,
 			coreInformerFactory,
 			p.coreClient,
 			p.secretStoreClient,
 			p.restCfg,
-			p.opt.TaskCPULimit,
-			p.opt.TaskMemoryLimit,
+			p.conf.TaskCPULimit,
+			p.conf.TaskMemoryLimit,
 		)
 	}
 	bazelOpt := coordinator.NewBazelOptions(
-		p.opt.RemoteCache,
-		p.opt.RemoteAssetApi,
-		p.opt.SidecarImage,
-		p.opt.BazelImage,
-		p.opt.UseBazelisk,
-		p.opt.DefaultBazelVersion,
-		p.opt.BazelMirrorURL,
-		p.opt.CentralRegistryMirrorURL,
-		p.opt.PullAlways,
-		p.opt.GitHubClient.AppID,
-		p.opt.GitHubClient.InstallationID,
-		p.opt.GithubAppSecretName,
-		p.opt.GitDataServiceURL,
-		p.opt.CloneFromGitDataService,
-		p.opt.ArtifactBuilderAddr,
+		p.conf.RemoteCache,
+		p.conf.RemoteAsset,
+		p.conf.SidecarImage,
+		p.conf.BazelImage,
+		p.conf.UseBazelisk,
+		p.conf.DefaultBazelVersion,
+		bazelMirrorURL,
+		p.conf.CentralRegistryMirrorURL,
+		p.conf.PullAlways,
+		p.conf.GitHub.AppID,
+		p.conf.GitHub.InstallationID,
+		p.conf.GitHubAppSecretName,
+		p.conf.GitDataServiceURL,
+		p.conf.CloneFromGitDataService,
+		p.conf.ArtifactBuilderAddr,
 	)
 	c, err := coordinator.NewBazelBuilder(
-		p.opt.DashboardUrl,
+		p.conf.DashboardURL,
 		kubernetesOpt,
 		p.dao,
-		p.opt.Namespace,
+		p.conf.Namespace,
 		p.ghClient,
-		p.opt.MinIOBucket,
+		p.conf.LogStorage.Bucket,
 		storageOpt,
 		bazelOpt,
 		p.vaultClient,
-		p.opt.ExcludeNodes,
-		p.opt.Dev,
+		p.conf.ExcludeNodes,
+		p.conf.Dev,
 	)
 	if err != nil {
 		logger.Log.Error("Failed create BazelBuilder", logger.E(err))
 		return fsm.Error(xerrors.WithStack(err))
 	}
-	if p.opt.EmulateJobControl {
-		fixtureDir := p.opt.EmulateJobFixtureDir
+	if p.conf.EmulateJobControl {
+		fixtureDir := p.conf.EmulateJobFixtureDir
 		if fixtureDir == "" {
 			fixtureDir = filepath.Join(os.Getenv("BUILD_WORKSPACE_DIRECTORY"), "go/build/dev/jobresult")
 		}
@@ -411,24 +288,41 @@ func (p *process) setup(_ context.Context) (fsm.State, error) {
 	return fsm.Next(stateStartApiServer)
 }
 
+// newS3Options returns the options of the object storage. If the endpoint is not specified, the endpoint is found from
+// the Service of Kubernetes.
+func (p *process) newS3Options(s *componentconfig.ObjectStorage) (storage.S3Options, error) {
+	secretAccessKey, err := s.SecretAccessKey()
+	if err != nil {
+		return storage.S3Options{}, err
+	}
+	var opt storage.S3Options
+	if s.Endpoint != "" {
+		opt = storage.NewS3OptionToExternal(s.Endpoint, s.Region, s.AccessKey, secretAccessKey)
+	} else {
+		opt = storage.NewS3OptionViaService(p.coreClient, s.Service.Name, s.Service.Namespace, s.Service.Port, s.AccessKey, secretAccessKey, p.conf.Dev)
+	}
+	opt.PathStyle = true
+	return opt, nil
+}
+
 func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
-	if p.opt.GitDataServiceURL != "" {
-		conn, err := grpc.NewClient(p.opt.GitDataServiceURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if p.conf.GitDataServiceURL != "" {
+		conn, err := grpc.NewClient(p.conf.GitDataServiceURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			return fsm.Error(xerrors.WithStack(err))
 		}
 		p.gitDataConn = conn
 		p.gitDataClient = git.NewGitDataClient(conn)
 		p.bazelBuilder.GitDataClient(p.gitDataClient)
-		logger.Log.Info("Use git-data-service for reading repository data", slog.String("addr", p.opt.GitDataServiceURL))
+		logger.Log.Info("Use git-data-service for reading repository data", slog.String("addr", p.conf.GitDataServiceURL))
 	}
 
 	// Avoid handing the push reconciler and the API a typed-nil *git.UpdaterClient: that would
 	// satisfy the GitSyncer and GitCloner interfaces as a non-nil value and panic when called.
 	var gitSyncer webhook.GitSyncer
 	var gitCloner api.GitCloner
-	if p.opt.GitDataUpdaterURL != "" {
-		conn, err := grpc.NewClient(p.opt.GitDataUpdaterURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if p.conf.GitDataUpdaterURL != "" {
+		conn, err := grpc.NewClient(p.conf.GitDataUpdaterURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			return fsm.Error(xerrors.WithStack(err))
 		}
@@ -436,25 +330,25 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 		updaterClient := git.NewUpdaterClient(conn)
 		gitSyncer = updaterClient
 		gitCloner = updaterClient
-		logger.Log.Info("Use git-data updater for syncing the pushed repository", slog.String("addr", p.opt.GitDataUpdaterURL))
+		logger.Log.Info("Use git-data updater for syncing the pushed repository", slog.String("addr", p.conf.GitDataUpdaterURL))
 	}
-	p.eventProcessor = webhook.NewEventProcessor(p.dao, p.ghClient, p.bazelBuilder, gitSyncer, p.gitDataClient, p.opt.EventReconcileInterval, p.opt.EventMaxProcessingDuration)
+	p.eventProcessor = webhook.NewEventProcessor(p.dao, p.ghClient, p.bazelBuilder, gitSyncer, p.gitDataClient, p.conf.EventReconcileInterval.Duration, p.conf.EventMaxProcessingDuration.Duration)
 
 	var artifactRegistry api.ArtifactRegistry
-	if p.opt.ArtifactUpload {
-		artifactRegistry = api.NewCraneArtifactRegistry(p.opt.ArtifactRegistryInsecure)
+	if p.conf.ArtifactUpload {
+		artifactRegistry = api.NewCraneArtifactRegistry(p.conf.ArtifactRegistryInsecure)
 	}
 	var artifactEventPublisher api.ArtifactEventPublisher
-	if p.opt.ArtifactUpload && p.opt.NATSURL != "" {
-		pub, err := api.NewNATSArtifactEventPublisher(p.opt.NATSURL, p.opt.NATSStreamName, p.opt.NATSSubject)
+	if p.conf.ArtifactUpload && p.conf.NATS != nil {
+		pub, err := api.NewNATSArtifactEventPublisher(p.conf.NATS.URL, p.conf.NATS.StreamName, p.conf.NATS.Subject)
 		if err != nil {
 			return fsm.Error(err)
 		}
 		artifactEventPublisher = pub
 	}
 	var newMCPHandler func(api.APIServer) http.Handler
-	if p.opt.PublicKeyURL != "" {
-		publicKey, err := authproxy.FetchPublicKey(ctx, p.opt.PublicKeyURL)
+	if p.conf.PublicKeyURL != "" {
+		publicKey, err := authproxy.FetchPublicKey(ctx, p.conf.PublicKeyURL)
 		if err != nil {
 			return fsm.Error(err)
 		}
@@ -462,20 +356,24 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 			return mcp.New(s, func(next http.Handler) http.Handler { return authproxy.Authenticate(publicKey, next) })
 		}
 	} else {
-		logger.Log.Info("Skip serving MCP because --public-key-url is not specified")
+		logger.Log.Info("Skip serving MCP because public_key_url is not specified")
+	}
+	var bazelMirrorPrefix string
+	if p.conf.BazelMirror != nil {
+		bazelMirrorPrefix = p.conf.BazelMirror.Prefix
 	}
 	apiServer, err := api.NewApi(
-		p.opt.Addr,
+		p.conf.Addr,
 		p.bazelBuilder,
 		p.dao,
 		p.ghClient,
 		p.gitDataClient,
 		gitCloner,
-		storage.NewS3(p.opt.BazelMirrorBucket, p.bazelMirrorStorageOpt),
-		storage.NewS3(p.opt.MinIOBucket, p.storageOpt),
-		p.opt.BazelMirrorPrefix,
+		p.bazelMirrorStorage,
+		storage.NewS3(p.conf.LogStorage.Bucket, p.storageOpt),
+		bazelMirrorPrefix,
 		p.eventProcessor,
-		buildServerConfig(p.opt),
+		buildServerConfig(p.conf),
 		artifactRegistry,
 		artifactEventPublisher,
 		newMCPHandler,
@@ -496,19 +394,23 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 // leaderElection will get the lock.
 // Next state: stateStartWorker
 func (p *process) leaderElection(_ context.Context) (fsm.State, error) {
-	if p.k8sClient == nil || p.opt.LeaseLockName == "" || p.opt.LeaseLockNamespace == "" {
+	if p.k8sClient == nil || p.conf.LeaderElection == nil {
 		logger.Log.Info("Skip leader election")
 		return fsm.Next(stateStartWorker)
+	}
+	identity := p.conf.ID
+	if identity == "" {
+		identity = uuid.New().String()
 	}
 
 	lock := &resourcelock.LeaseLock{
 		LeaseMeta: metav1.ObjectMeta{
-			Name:      p.opt.LeaseLockName,
-			Namespace: p.opt.LeaseLockNamespace,
+			Name:      p.conf.LeaderElection.LeaseLockName,
+			Namespace: p.conf.LeaderElection.LeaseLockNamespace,
 		},
 		Client: p.k8sClient.CoordinationV1(),
 		LockConfig: resourcelock.ResourceLockConfig{
-			Identity: p.opt.Id,
+			Identity: identity,
 		},
 	}
 
@@ -545,7 +447,7 @@ func (p *process) leaderElection(_ context.Context) (fsm.State, error) {
 
 func (p *process) startWorker(_ context.Context) (fsm.State, error) {
 	if p.coreInformerFactory != nil {
-		batchInformerFactory := k8sclient.NewBatchV1Informer(p.coreInformerFactory.Cache(), p.coreClient.BatchV1, p.opt.Namespace, 30*time.Second)
+		batchInformerFactory := k8sclient.NewBatchV1Informer(p.coreInformerFactory.Cache(), p.coreClient.BatchV1, p.conf.Namespace, 30*time.Second)
 		jobWatcher := watcher.NewJobWatcher(batchInformerFactory)
 
 		p.coreInformerFactory.Run(p.ctx)
@@ -559,22 +461,22 @@ func (p *process) startWorker(_ context.Context) (fsm.State, error) {
 		}()
 	}
 
-	if p.opt.WithGC {
-		g := gc.NewGC(1*time.Hour, p.dao, p.opt.MinIOBucket, p.storageOpt)
+	if p.conf.WithGC {
+		g := gc.NewGC(1*time.Hour, p.dao, p.conf.LogStorage.Bucket, p.storageOpt)
 		go func() {
 			logger.Log.Info("Start GC")
 			g.Start()
 		}()
 	}
 
-	interval := p.opt.ExternalReleasePollInterval
+	interval := p.conf.ExternalReleasePollInterval.Duration
 	if interval <= 0 {
 		interval = 1 * time.Hour
 	}
 	manager := releasewatcher.NewManager(p.bazelBuilder, p.dao, p.ghClient, nil, interval)
 	go manager.Start(p.ctx)
 
-	taskScheduleInterval := p.opt.TaskScheduleInterval
+	taskScheduleInterval := p.conf.TaskScheduleInterval.Duration
 	if taskScheduleInterval <= 0 {
 		taskScheduleInterval = 30 * time.Second
 	}
@@ -649,25 +551,17 @@ func (r *gitDataRepositories) Repositories(ctx context.Context) ([]*git.Reposito
 // The gRPC server is started after acquiring the lock so that only the leader accepts the requests.
 // The process exits when it loses the lock so that the lock is acquired again by the restarted process.
 type gitDataUpdater struct {
-	FSM *fsm.FSM
-	opt Options
+	FSM  *fsm.FSM
+	conf *componentconfig.GitDataUpdater
 
-	grpcServer       *grpc.Server
-	updater          *git.Updater
-	locker           leaderelection.Locker
-	packfileCacheOpt packfileCacheOptions
-	packCache        *git.PackfileCache
-
-	Listen          string
-	LockFilePath    string
-	RefreshInterval time.Duration
-	RefreshTimeout  time.Duration
-	RefreshWorkers  int
-	RepackInterval  time.Duration
+	grpcServer *grpc.Server
+	updater    *git.Updater
+	locker     leaderelection.Locker
+	packCache  *git.PackfileCache
 }
 
-func newGitDataUpdater() *gitDataUpdater {
-	u := &gitDataUpdater{opt: Options{GitHubClient: githubutil.NewGitHubClientFactory("", true)}}
+func newGitDataUpdater(conf *componentconfig.GitDataUpdater) *gitDataUpdater {
+	u := &gitDataUpdater{conf: conf}
 	u.FSM = fsm.NewFSM(
 		map[fsm.State]fsm.StateFunc{
 			stateGitDataUpdaterInit:     u.init,
@@ -684,35 +578,21 @@ func newGitDataUpdater() *gitDataUpdater {
 	return u
 }
 
-func (u *gitDataUpdater) Flags(fs *flag.FlagSet) {
-	fs.String("dsn", "Data source name").Var(&u.opt.DSN)
-	u.opt.GitHubClient.Flags(fs)
-	gitDataBackendFlags(fs, &u.opt)
-	fs.String("listen", "Listen addr of the gRPC server which serves Sync").Var(&u.Listen).Default(":8057")
-	fs.String("lock-file-path", "The path of the lock file in the bucket (--git-data-bucket). If not set the value, don't get the lock. "+
-		"If --git-data-dsn is set, the named lock of the database is used instead").Var(&u.LockFilePath)
-	fs.Duration("refresh-interval", "Interval for refreshing repositories").Var(&u.RefreshInterval)
-	fs.Duration("refresh-timeout", "Timeout for refreshing a repository").Var(&u.RefreshTimeout).Default(1 * time.Minute)
-	fs.Int("refresh-workers", "Number of workers for refreshing repositories").Var(&u.RefreshWorkers).Default(1)
-	fs.Duration("repack-interval", "Interval for repacking the repositories which are stored in the database (--git-data-dsn). "+
-		"If set zero, the repack is disabled.").Var(&u.RepackInterval).Default(24 * time.Hour)
-	u.packfileCacheOpt.flags(fs)
-}
-
 func (u *gitDataUpdater) init(ctx context.Context) (fsm.State, error) {
-	if u.RefreshInterval <= 0 {
-		return fsm.Error(xerrors.Define("--refresh-interval is mandatory").WithStack())
+	if u.conf.RefreshInterval.Duration <= 0 {
+		return fsm.Error(xerrors.Define("refresh_interval must be positive").WithStack())
 	}
-	if err := u.opt.GitHubClient.Init(); err != nil {
+	githubClient := newGitHubClientFactory(u.conf.GitHub)
+	if err := githubClient.Init(); err != nil {
 		return fsm.Error(err)
 	}
-	conn, err := openDatabase(u.opt.DSN)
+	conn, err := openDatabase(u.conf.DSN)
 	if err != nil {
 		return fsm.Error(err)
 	}
 	d := dao.NewOptions(conn)
-	u.packCache = u.packfileCacheOpt.newPackfileCache()
-	backend, storageClient, err := newGitDataBackend(ctx, u.opt, u.packCache)
+	u.packCache = newPackfileCache(u.conf.PackfileCache)
+	backend, storageClient, err := newGitDataBackend(ctx, u.conf.GitData, u.packCache)
 	if err != nil {
 		return fsm.Error(err)
 	}
@@ -721,19 +601,19 @@ func (u *gitDataUpdater) init(ctx context.Context) (fsm.State, error) {
 		rows, err := d.Repository.ListAll(ctx)
 		return rows, xerrors.WithStack(err)
 	})
-	u.updater = git.NewUpdater(backend, u.opt.GitHubClient.TokenProvider, repositoryProvider, u.RefreshWorkers).
-		SetInterval(u.RefreshInterval).
-		SetTimeout(u.RefreshTimeout).
-		SetInitTimeout(u.opt.GitDataRepositoryInitTimeout).
-		SetRepackInterval(u.RepackInterval)
+	u.updater = git.NewUpdater(backend, githubClient.TokenProvider, repositoryProvider, u.conf.RefreshWorkers).
+		SetInterval(u.conf.RefreshInterval.Duration).
+		SetTimeout(u.conf.RefreshTimeout.Duration).
+		SetInitTimeout(u.conf.GitData.RepositoryInitTimeout.Duration).
+		SetRepackInterval(u.conf.RepackInterval.Duration)
 	if b, ok := backend.(*git.DatabaseBackend); ok {
-		cfg, err := mysql.ParseDSN(u.opt.GitDataDSN)
+		cfg, err := mysql.ParseDSN(u.conf.GitData.DSN)
 		if err != nil {
 			return fsm.Error(xerrors.WithStack(err))
 		}
 		u.locker = leaderelection.NewMySQL(b.Conn, "git-data-updater:"+cfg.DBName)
-	} else if u.LockFilePath != "" {
-		l, err := leaderelection.NewObjectStorage(storageClient, u.LockFilePath)
+	} else if u.conf.LockFilePath != "" {
+		l, err := leaderelection.NewObjectStorage(storageClient, u.conf.LockFilePath)
 		if err != nil {
 			return fsm.Error(err)
 		}
@@ -762,11 +642,11 @@ func (u *gitDataUpdater) run(ctx context.Context) (fsm.State, error) {
 	healthSvc.SetServingStatus("git-data-updater", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(grpcServer, healthSvc)
 	u.grpcServer = grpcServer
-	lis, err := net.Listen("tcp", u.Listen)
+	lis, err := net.Listen("tcp", u.conf.Listen)
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
 	}
-	logger.Log.Info("Start git-data updater", slog.String("addr", u.Listen))
+	logger.Log.Info("Start git-data updater", slog.String("addr", u.conf.Listen))
 	go func() {
 		if err := grpcServer.Serve(lis); err != nil {
 			logger.Log.Error("git-data updater returns error", logger.E(err))
@@ -793,18 +673,15 @@ func (u *gitDataUpdater) shutdown(_ context.Context) (fsm.State, error) {
 // gitDataService serves git-data-service for the repositories which are registered to the database.
 // The repositories are listed from the database on every call so that the added repository is served without restarting.
 type gitDataService struct {
-	FSM *fsm.FSM
-	opt Options
+	FSM  *fsm.FSM
+	conf *componentconfig.GitDataService
 
-	grpcServer       *grpc.Server
-	packfileCacheOpt packfileCacheOptions
-	packCache        *git.PackfileCache
-
-	Listen string
+	grpcServer *grpc.Server
+	packCache  *git.PackfileCache
 }
 
-func newGitDataService() *gitDataService {
-	s := &gitDataService{opt: Options{GitHubClient: githubutil.NewGitHubClientFactory("", true)}}
+func newGitDataService(conf *componentconfig.GitDataService) *gitDataService {
+	s := &gitDataService{conf: conf}
 	s.FSM = fsm.NewFSM(
 		map[fsm.State]fsm.StateFunc{
 			stateGitDataServiceInit:     s.init,
@@ -820,25 +697,18 @@ func newGitDataService() *gitDataService {
 	return s
 }
 
-func (s *gitDataService) Flags(fs *flag.FlagSet) {
-	fs.String("dsn", "Data source name").Var(&s.opt.DSN)
-	s.opt.GitHubClient.Flags(fs)
-	gitDataBackendFlags(fs, &s.opt)
-	fs.String("listen", "Listen addr of the gRPC server of git-data-service").Var(&s.Listen).Default(":8056")
-	s.packfileCacheOpt.flags(fs)
-}
-
 func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
-	if err := s.opt.GitHubClient.Init(); err != nil {
+	githubClient := newGitHubClientFactory(s.conf.GitHub)
+	if err := githubClient.Init(); err != nil {
 		return fsm.Error(err)
 	}
-	conn, err := openDatabase(s.opt.DSN)
+	conn, err := openDatabase(s.conf.DSN)
 	if err != nil {
 		return fsm.Error(err)
 	}
 	d := dao.NewOptions(conn)
-	s.packCache = s.packfileCacheOpt.newPackfileCache()
-	backend, _, err := newGitDataBackend(ctx, s.opt, s.packCache)
+	s.packCache = newPackfileCache(s.conf.PackfileCache)
+	backend, _, err := newGitDataBackend(ctx, s.conf.GitData, s.packCache)
 	if err != nil {
 		return fsm.Error(err)
 	}
@@ -850,11 +720,11 @@ func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
 		rows, err := d.Repository.ListAll(ctx)
 		return rows, xerrors.WithStack(err)
 	})
-	service, err := git.NewDataService(backend, s.opt.GitHubClient.TokenProvider, repositoryProvider)
+	service, err := git.NewDataService(backend, githubClient.TokenProvider, repositoryProvider)
 	if err != nil {
 		return fsm.Error(err)
 	}
-	service.SetInitTimeout(s.opt.GitDataRepositoryInitTimeout)
+	service.SetInitTimeout(s.conf.GitData.RepositoryInitTimeout.Duration)
 	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
 	git.RegisterGitDataServer(grpcServer, service)
 	healthSvc := health.NewServer()
@@ -862,11 +732,11 @@ func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
 	healthpb.RegisterHealthServer(grpcServer, healthSvc)
 	s.grpcServer = grpcServer
 
-	lis, err := net.Listen("tcp", s.Listen)
+	lis, err := net.Listen("tcp", s.conf.Listen)
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
 	}
-	logger.Log.Info("Start git-data-service", slog.String("addr", s.Listen))
+	logger.Log.Info("Start git-data-service", slog.String("addr", s.conf.Listen))
 	go func() {
 		if err := grpcServer.Serve(lis); err != nil {
 			logger.Log.Error("git-data-service returns error", logger.E(err))
@@ -887,84 +757,44 @@ func (s *gitDataService) shutdown(_ context.Context) (fsm.State, error) {
 	return fsm.Finish()
 }
 
-// packfileCacheOptions is the options of the in-memory cache of the packfiles in the object storage (--git-data-storage-*).
-type packfileCacheOptions struct {
-	Size          int64
-	TTL           time.Duration
-	SweepInterval time.Duration
-}
-
-func (o *packfileCacheOptions) flags(fs *flag.FlagSet) {
-	fs.Int64("packfile-cache-size", "Maximum total bytes of packfiles cached in memory. If set zero, the in-memory packfile cache is disabled.").
-		Var(&o.Size).Default(256 * 1024 * 1024)
-	fs.Duration("packfile-cache-ttl", "Lifetime of an in-memory cached packfile").Var(&o.TTL).Default(1 * time.Hour)
-	fs.Duration("packfile-cache-sweep-interval", "Interval for reclaiming expired in-memory packfiles").Var(&o.SweepInterval).Default(6 * time.Hour)
-}
-
-// newPackfileCache returns nil if the cache is disabled.
-func (o *packfileCacheOptions) newPackfileCache() *git.PackfileCache {
-	if o.Size <= 0 {
-		return nil
-	}
-	return git.NewPackfileCache(o.TTL, o.SweepInterval, o.Size)
-}
-
-// buildServerConfig converts the runtime Options into a curated, human-meaningful
+// buildServerConfig converts the configuration into a curated, human-meaningful
 // view shown on the info page. Secrets (credentials, tokens, DSN) are intentionally
 // excluded. Durations are formatted to strings; a zero duration becomes an empty
 // string so the frontend can render it as disabled/unset.
-func buildServerConfig(opt Options) *api.ServerConfig {
-	dev := opt.Dev
-	leaderElection := opt.EnableLeaderElection
-	namespace := opt.Namespace
-	useBazelisk := opt.UseBazelisk
-	defaultBazelVersion := opt.DefaultBazelVersion
-	remoteCache := opt.RemoteCache
-	taskCPULimit := opt.TaskCPULimit
-	taskMemoryLimit := opt.TaskMemoryLimit
-	gcEnabled := opt.WithGC
-	gitDataServiceURL := opt.GitDataServiceURL
-	gitDataUpdaterURL := opt.GitDataUpdaterURL
-	externalReleasePollInterval := formatConfigDuration(opt.ExternalReleasePollInterval)
-	eventReconcileInterval := formatConfigDuration(opt.EventReconcileInterval)
-	githubAppID := opt.GitHubClient.AppID
-	githubInstallationID := opt.GitHubClient.InstallationID
-	githubAppSecretName := opt.GithubAppSecretName
-	vaultAddr := opt.VaultAddr
-	dashboardURL := opt.DashboardUrl
-	bazelImage := opt.BazelImage
-	sidecarImage := opt.SidecarImage
-	bazelMirrorURL := opt.BazelMirrorURL
-	centralRegistryMirrorURL := opt.CentralRegistryMirrorURL
-	remoteAssetAPI := opt.RemoteAssetApi
-	pullAlways := opt.PullAlways
-	emulateJobControl := opt.EmulateJobControl
+func buildServerConfig(conf *componentconfig.Builder) *api.ServerConfig {
+	var vaultAddr, bazelMirrorURL string
+	if conf.Vault != nil {
+		vaultAddr = conf.Vault.Addr
+	}
+	if conf.BazelMirror != nil {
+		bazelMirrorURL = conf.BazelMirror.URL
+	}
 	return api.ServerConfig_builder{
-		Dev:                         &dev,
-		EmulateJobControl:           &emulateJobControl,
-		LeaderElection:              &leaderElection,
-		Namespace:                   &namespace,
-		UseBazelisk:                 &useBazelisk,
-		DefaultBazelVersion:         &defaultBazelVersion,
-		RemoteCache:                 &remoteCache,
-		TaskCpuLimit:                &taskCPULimit,
-		TaskMemoryLimit:             &taskMemoryLimit,
-		GcEnabled:                   &gcEnabled,
-		GitDataServiceUrl:           &gitDataServiceURL,
-		GitDataUpdaterUrl:           &gitDataUpdaterURL,
-		ExternalReleasePollInterval: &externalReleasePollInterval,
-		EventReconcileInterval:      &eventReconcileInterval,
-		GithubAppId:                 &githubAppID,
-		GithubInstallationId:        &githubInstallationID,
-		GithubAppSecretName:         &githubAppSecretName,
-		VaultAddr:                   &vaultAddr,
-		DashboardUrl:                &dashboardURL,
-		BazelImage:                  &bazelImage,
-		SidecarImage:                &sidecarImage,
-		BazelMirrorUrl:              &bazelMirrorURL,
-		CentralRegistryMirrorUrl:    &centralRegistryMirrorURL,
-		RemoteAssetApi:              &remoteAssetAPI,
-		PullAlways:                  &pullAlways,
+		Dev:                         new(conf.Dev),
+		EmulateJobControl:           new(conf.EmulateJobControl),
+		LeaderElection:              new(conf.LeaderElection != nil),
+		Namespace:                   new(conf.Namespace),
+		UseBazelisk:                 new(conf.UseBazelisk),
+		DefaultBazelVersion:         new(conf.DefaultBazelVersion),
+		RemoteCache:                 new(conf.RemoteCache),
+		TaskCpuLimit:                new(conf.TaskCPULimit),
+		TaskMemoryLimit:             new(conf.TaskMemoryLimit),
+		GcEnabled:                   new(conf.WithGC),
+		GitDataServiceUrl:           new(conf.GitDataServiceURL),
+		GitDataUpdaterUrl:           new(conf.GitDataUpdaterURL),
+		ExternalReleasePollInterval: new(formatConfigDuration(conf.ExternalReleasePollInterval.Duration)),
+		EventReconcileInterval:      new(formatConfigDuration(conf.EventReconcileInterval.Duration)),
+		GithubAppId:                 new(conf.GitHub.AppID),
+		GithubInstallationId:        new(conf.GitHub.InstallationID),
+		GithubAppSecretName:         new(conf.GitHubAppSecretName),
+		VaultAddr:                   new(vaultAddr),
+		DashboardUrl:                new(conf.DashboardURL),
+		BazelImage:                  new(conf.BazelImage),
+		SidecarImage:                new(conf.SidecarImage),
+		BazelMirrorUrl:              new(bazelMirrorURL),
+		CentralRegistryMirrorUrl:    new(conf.CentralRegistryMirrorURL),
+		RemoteAssetApi:              new(conf.RemoteAsset),
+		PullAlways:                  new(conf.PullAlways),
 	}.Build()
 }
 
@@ -975,130 +805,55 @@ func formatConfigDuration(d time.Duration) string {
 	return d.String()
 }
 
-func builder(ctx context.Context, opt Options) error {
-	p := newProcess(opt)
-
-	if err := p.FSM.LoopContext(ctx); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func AddCommand(rootCmd *cli.Command) {
-	opt := Options{GitHubClient: githubutil.NewGitHubClientFactory("", true)}
-
+	var confPath string
 	cmd := &cli.Command{
 		Use: "builder",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			if err := loadGitHubAppFromEnv(opt.GitHubClient); err != nil {
+			conf, err := componentconfig.ReadBuilder(confPath)
+			if err != nil {
 				return err
 			}
-			return builder(ctx, opt)
+			return newProcess(conf).FSM.LoopContext(ctx)
 		},
 	}
-
-	fs := cmd.Flags()
-	fs.String("dsn", "Data source name").Var(&opt.DSN)
-	fs.String("id", "the holder identity name").Var(&opt.Id).Default(uuid.New().String())
-	fs.Bool("enable-leader-election", "Enable leader election for controller manager. Enabling this will ensure there is only one active controller manager.").Var(&opt.EnableLeaderElection)
-	fs.String("lease-lock-name", "the lease lock resource name").Var(&opt.LeaseLockName)
-	fs.String("lease-lock-namespace", "the lease lock resource namespace").Var(&opt.LeaseLockNamespace)
-	fs.String("namespace", "The namespace which will be created the job").Var(&opt.Namespace)
-	fs.String("github-app-secret-name", "The name of Secret which contains github app id, installation id and private key.").Var(&opt.GithubAppSecretName)
-	opt.GitHubClient.Flags(fs)
-	fs.String("addr", "Listen addr which will be served API").Var(&opt.Addr).Default("127.0.0.1:8081")
-	fs.String("dashboard", "URL of dashboard").Var(&opt.DashboardUrl).Default("http://localhost")
-	fs.String("builder-api", "URL of the api of builder").Var(&opt.BuilderApiUrl).Default("http://localhost")
-	fs.Bool("dev", "development mode").Var(&opt.Dev)
-	fs.String("kubeconfig", "Path to a kubeconfig file. If empty, the in-cluster config is used. Set it to the local kwok cluster in development.").Var(&opt.Kubeconfig)
-	fs.Bool("emulate-job-control", "Enable the dev-only CompleteTask RPC against a kwok-emulated kube-apiserver (local development)").Var(&opt.EmulateJobControl)
-	fs.String("emulate-job-fixture-dir", "Directory of fixture logs served as pod logs by kwok. Defaults to go/build/dev/jobresult under the bazel workspace.").Var(&opt.EmulateJobFixtureDir)
-	fs.String("minio-endpoint", "The endpoint of MinIO. If this value is empty, then we find the endpoint from kube-apiserver using incluster config.").Var(&opt.MinIOEndpoint)
-	fs.String("minio-name", "The name of MinIO").Var(&opt.MinIOName)
-	fs.String("minio-namespace", "The namespace of MinIO").Var(&opt.MinIONamespace)
-	fs.Int("minio-port", "Port number of MinIO").Var(&opt.MinIOPort).Default(8080)
-	fs.String("minio-bucket", "The bucket name that will be used a log storage").Var(&opt.MinIOBucket).Default("logs")
-	fs.String("minio-access-key", "The access key").Var(&opt.MinIOAccessKey)
-	fs.String("minio-secret-access-key", "The secret access key").Var(&opt.MinIOSecretAccessKey)
-	fs.String("minio-secret-access-key-file", "The file path that contains secret access key").Var(&opt.MinIOSecretAccessKeyFile)
-	fs.String("service-account-token-file", "A file path that contains JWT token").Var(&opt.ServiceAccountTokenFile).Default("/var/run/secrets/kubernetes.io/serviceaccount/token")
-	fs.String("vault-addr", "The vault URL").Var(&opt.VaultAddr)
-	fs.String("vault-token-file", "The token for Vault").Var(&opt.VaultTokenFile)
-	fs.String("vault-k8s-auth-path", "The mount path of kubernetes auth method").Var(&opt.VaultK8sAuthPath).Default("auth/kubernetes")
-	fs.String("vault-k8s-auth-role", "Role name for k8s auth method").Var(&opt.VaultK8sAuthRole)
-	fs.String("remote-cache", "The url of remote cache of bazel.").Var(&opt.RemoteCache)
-	fs.Bool("remote-asset", "Enable Remote Asset API. This is experimental feature.").Var(&opt.RemoteAssetApi)
-	fs.String("bazel-image", "Bazel container image").Var(&opt.BazelImage).Default("ghcr.io/f110/bazel-container")
-	fs.Bool("use-bazelisk", "Use bazelisk").Var(&opt.UseBazelisk)
-	fs.String("default-bazel-version", "Default bazel version").Var(&opt.DefaultBazelVersion).Default("3.2.0")
-	fs.String("bazel-mirror-url", "The URL of bazel").Var(&opt.BazelMirrorURL)
-	fs.String("bazel-mirror-endpoint", "The endpoint of MinIO for bazel mirror. If this value is empty, then we find the endpoint from kube-apiserver using incluster config.").Var(&opt.BazelMirrorEndpoint)
-	fs.String("bazel-mirror-name", "The name of MinIO for bazel mirror").Var(&opt.BazelMirrorName)
-	fs.String("bazel-mirror-namespace", "The namespace of MinIO for bazel mirror").Var(&opt.BazelMirrorNamespace)
-	fs.Int("bazel-mirror-port", "Port number of MinIO for bazel mirror").Var(&opt.BazelMirrorPort).Default(8080)
-	fs.String("bazel-mirror-bucket", "The bucket name that contains bazel's binaries").Var(&opt.BazelMirrorBucket)
-	fs.String("bazel-mirror-prefix", "The prefix of bazel's artifacts").Var(&opt.BazelMirrorPrefix)
-	fs.String("bazel-mirror-access-key", "The access key for bazel mirror").Var(&opt.BazelMirrorAccessKey)
-	fs.String("bazel-mirror-secret-access-key", "The secret access key for bazel mirror").Var(&opt.BazelMirrorSecretAccessKey)
-	fs.String("bazel-mirror-secret-access-key-file", "The file path that contains secret access key").Var(&opt.BazelMirrorSecretAccessKeyFile)
-	fs.String("central-registry-mirror-url", "The URL of Bazel Central Registry mirror").Var(&opt.CentralRegistryMirrorURL)
-	fs.Bool("artifact-upload", "Upload collected build artifacts to the OCI registry named in the repository of cd_artifact").Var(&opt.ArtifactUpload)
-	fs.Bool("artifact-registry-insecure", "Allow accessing the artifact registries over plain HTTP").Var(&opt.ArtifactRegistryInsecure)
-	fs.String("artifact-builder-addr", "gRPC address of the builder API the collect sidecar uploads to. When empty, artifact collection is disabled").Var(&opt.ArtifactBuilderAddr)
-	fs.String("nats-url", "The URL for nats-server to publish the events of the uploaded artifacts. If empty, no event is published").Var(&opt.NATSURL)
-	fs.String("nats-stream-name", "The name of stream for JetStream").Var(&opt.NATSStreamName).Default("build")
-	fs.String("nats-subject", "The subject of stream").Var(&opt.NATSSubject).Default("artifact.published")
-	fs.String("sidecar-image", "Sidecar container image").Var(&opt.SidecarImage).Default("registry.f110.dev/build/sidecar")
-	fs.String("ctl-image", "CLI container image").Var(&opt.CLIImage).Default("registry.f110.dev/build/buildctl")
-	fs.String("public-key-url", "URL of the public key of heimdallr to verify the token of the requests to /mcp. It is /internal/publickey of the internal API. If not specified, MCP is not served").Var(&opt.PublicKeyURL)
-	fs.Bool("pull-always", "Pull always").Var(&opt.PullAlways)
-	fs.String("task-cpu-limit", "Task cpu limit. If the job set the limit, It will used the job defined value.").Var(&opt.TaskCPULimit).Default("1000m")
-	fs.String("task-memory-limit", "Task memory limit. If the job set the limit, It will used the job defined value.").Var(&opt.TaskMemoryLimit).Default("4096Mi")
-	fs.Bool("with-gc", "Enable GC for the job").Var(&opt.WithGC)
-	fs.StringArray("exclude-nodes", "THe list of node to not assigned job").Var(&opt.ExcludeNodes)
-	fs.Duration("external-release-poll-interval", "Interval between polls of third-party repositories for external_release triggers").Var(&opt.ExternalReleasePollInterval).Default(1 * time.Hour)
-	fs.Duration("event-reconcile-interval", "Interval between scans of the github_event table for PENDING/FAILED rows").Var(&opt.EventReconcileInterval).Default(30 * time.Second)
-	fs.Duration("task-schedule-interval", "Interval between scans of the pending tasks to start them").Var(&opt.TaskScheduleInterval).Default(30 * time.Second)
-	fs.Duration("event-max-processing-duration", "Time after `created_at` at which an unfinished github_event row is moved to EXPIRED").Var(&opt.EventMaxProcessingDuration).Default(30 * time.Minute)
-	fs.String("git-data-service-url", "URL of the git-data-service gRPC endpoint used by reconcilers to read repository data. If empty, reconcilers read from GitHub instead.").Var(&opt.GitDataServiceURL)
-	fs.String("git-data-updater-url", "URL of the gRPC endpoint of the git-data updater (build git-data-updater) which syncs the pushed repository before building it. If empty, the pushed repository is not synced.").Var(&opt.GitDataUpdaterURL)
-	fs.Bool("clone-from-git-data-service", "Fetch the source tree from git-data-service (--git-data-service-url) in the pre-process container instead of cloning from GitHub. If not set, the source is always cloned from GitHub.").Var(&opt.CloneFromGitDataService)
-	fs.Bool("debug", "Enable debugging mode").Var(&opt.Debug)
+	cmd.Flags().String("config", "Path of the configuration file").Var(&confPath).Required()
 
 	rootCmd.AddCommand(cmd)
 }
 
 func AddGitDataUpdaterCommand(rootCmd *cli.Command) {
-	u := newGitDataUpdater()
+	var confPath string
 	cmd := &cli.Command{
 		Use:   "git-data-updater",
 		Short: "Update the repositories of git-data-service which are registered to the database",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			if err := loadGitHubAppFromEnv(u.opt.GitHubClient); err != nil {
+			conf, err := componentconfig.ReadGitDataUpdater(confPath)
+			if err != nil {
 				return err
 			}
-			return u.FSM.LoopContext(ctx)
+			return newGitDataUpdater(conf).FSM.LoopContext(ctx)
 		},
 	}
-	u.Flags(cmd.Flags())
+	cmd.Flags().String("config", "Path of the configuration file").Var(&confPath).Required()
 
 	rootCmd.AddCommand(cmd)
 }
 
 func AddGitDataServiceCommand(rootCmd *cli.Command) {
-	s := newGitDataService()
+	var confPath string
 	cmd := &cli.Command{
 		Use:   "git-data-service",
 		Short: "Serve git-data-service for the repositories which are registered to the database",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			if err := loadGitHubAppFromEnv(s.opt.GitHubClient); err != nil {
+			conf, err := componentconfig.ReadGitDataService(confPath)
+			if err != nil {
 				return err
 			}
-			return s.FSM.LoopContext(ctx)
+			return newGitDataService(conf).FSM.LoopContext(ctx)
 		},
 	}
-	s.Flags(cmd.Flags())
+	cmd.Flags().String("config", "Path of the configuration file").Var(&confPath).Required()
 
 	rootCmd.AddCommand(cmd)
 }
@@ -1125,39 +880,51 @@ func openDatabase(dsn string) (*sql.DB, error) {
 	return conn, nil
 }
 
-// newGitDataBackend creates the backend of git-data-service from the --git-data-* options.
-// If --git-data-dsn is set, the backend uses the database. Otherwise, it uses the object storage and also returns the client of the object storage.
-func newGitDataBackend(ctx context.Context, opt Options, packCache *git.PackfileCache) (git.Backend, *storage.S3, error) {
-	if opt.GitDataDSN != "" {
-		conn, err := git.OpenDatabase(ctx, opt.GitDataDSN, 5*time.Minute)
+func newGitHubClientFactory(conf *componentconfig.GitHub) *githubutil.GitHubClientFactory {
+	f := githubutil.NewGitHubClientFactory("", true)
+	f.AppID = conf.AppID
+	f.InstallationID = conf.InstallationID
+	f.PrivateKeyFile = conf.PrivateKeyFile
+	return f
+}
+
+// newPackfileCache returns nil if the cache is disabled.
+func newPackfileCache(conf *componentconfig.PackfileCache) *git.PackfileCache {
+	if conf.Size <= 0 {
+		return nil
+	}
+	return git.NewPackfileCache(conf.TTL.Duration, conf.SweepInterval.Duration, conf.Size)
+}
+
+// newGitDataBackend creates the backend of git-data-service.
+// If dsn is set, the backend uses the database. Otherwise, it uses the object storage and also returns the client of the object storage.
+func newGitDataBackend(ctx context.Context, conf *componentconfig.GitDataBackend, packCache *git.PackfileCache) (git.Backend, *storage.S3, error) {
+	if conf.DSN != "" {
+		conn, err := git.OpenDatabase(ctx, conf.DSN, 5*time.Minute)
 		if err != nil {
 			return nil, nil, err
 		}
-		return &git.DatabaseBackend{Conn: conn, DisableObjectCache: opt.GitDataDisableObjectCache}, nil, nil
+		return &git.DatabaseBackend{Conn: conn, DisableObjectCache: conf.DisableObjectCache}, nil, nil
 	}
-	if opt.GitDataStorageEndpoint == "" || opt.GitDataBucket == "" {
-		return nil, nil, xerrors.Define("--git-data-dsn or both of --git-data-storage-endpoint and --git-data-bucket are required").WithStack()
+	if conf.Storage == nil {
+		return nil, nil, xerrors.Define("git_data.dsn or git_data.storage is required").WithStack()
 	}
 
-	secretAccessKey := opt.GitDataStorageSecretAccessKey
-	if opt.GitDataStorageSecretAccessKeyFile != "" {
-		b, err := os.ReadFile(opt.GitDataStorageSecretAccessKeyFile)
-		if err != nil {
-			return nil, nil, xerrors.WithStack(err)
-		}
-		secretAccessKey = strings.TrimSpace(string(b))
+	secretAccessKey, err := conf.Storage.SecretAccessKey()
+	if err != nil {
+		return nil, nil, err
 	}
-	storageOpt := storage.NewS3OptionToExternal(opt.GitDataStorageEndpoint, opt.GitDataStorageRegion, opt.GitDataStorageAccessKey, secretAccessKey)
+	storageOpt := storage.NewS3OptionToExternal(conf.Storage.Endpoint, conf.Storage.Region, conf.Storage.AccessKey, secretAccessKey)
 	storageOpt.PathStyle = true
-	storageOpt.CACertFile = opt.GitDataStorageCAFile
-	storageClient := storage.NewS3(opt.GitDataBucket, storageOpt)
+	storageOpt.CACertFile = conf.Storage.CAFile
+	storageClient := storage.NewS3(conf.Storage.Bucket, storageOpt)
 
 	var cachePool *client.SinglePool
-	if opt.GitDataMemcachedEndpoint != "" {
-		if err := netutil.WaitListen(opt.GitDataMemcachedEndpoint, 5*time.Minute); err != nil {
+	if conf.MemcachedEndpoint != "" {
+		if err := netutil.WaitListen(conf.MemcachedEndpoint, 5*time.Minute); err != nil {
 			return nil, nil, xerrors.WithStack(err)
 		}
-		cacheServer, err := client.NewServerWithMetaProtocol(ctx, "cache-1", "tcp", opt.GitDataMemcachedEndpoint)
+		cacheServer, err := client.NewServerWithMetaProtocol(ctx, "cache-1", "tcp", conf.MemcachedEndpoint)
 		if err != nil {
 			return nil, nil, xerrors.WithStack(err)
 		}
@@ -1171,44 +938,6 @@ func newGitDataBackend(ctx context.Context, opt Options, packCache *git.Packfile
 		Client:                 storageClient,
 		CachePool:              cachePool,
 		PackCache:              packCache,
-		DisableInflatePackFile: opt.GitDataDisableInflatePackFile,
+		DisableInflatePackFile: conf.DisableInflatePack,
 	}, storageClient, nil
-}
-
-func gitDataBackendFlags(fs *flag.FlagSet, opt *Options) {
-	fs.String("git-data-dsn", "Data source name of the database which stores the repositories of git-data-service. It is not the database of build (--dsn). "+
-		"If empty, the repositories are stored in the object storage (--git-data-storage-*, --git-data-bucket).").Var(&opt.GitDataDSN)
-	fs.Bool("git-data-disable-object-cache", "Disable the in-memory cache of the objects which are read from the database (--git-data-dsn)").Var(&opt.GitDataDisableObjectCache)
-	fs.String("git-data-storage-endpoint", "The endpoint of the object storage for git-data-service").Var(&opt.GitDataStorageEndpoint)
-	fs.String("git-data-storage-region", "The region name of the object storage for git-data-service").Var(&opt.GitDataStorageRegion)
-	fs.String("git-data-storage-access-key", "The access key for the git-data-service object storage").Var(&opt.GitDataStorageAccessKey)
-	fs.String("git-data-storage-secret-access-key", "The secret access key for the git-data-service object storage").Var(&opt.GitDataStorageSecretAccessKey)
-	fs.String("git-data-storage-secret-access-key-file", "The file path that contains the secret access key for the git-data-service object storage").Var(&opt.GitDataStorageSecretAccessKeyFile)
-	fs.String("git-data-storage-ca-file", "CA certificate file path for the git-data-service object storage").Var(&opt.GitDataStorageCAFile)
-	fs.String("git-data-bucket", "The bucket name used by git-data-service").Var(&opt.GitDataBucket)
-	fs.String("git-data-memcached-endpoint", "The endpoint of memcached used by git-data-service").Var(&opt.GitDataMemcachedEndpoint)
-	fs.Bool("git-data-disable-inflate-packfile", "Disable inflating packfile in git-data-service").Var(&opt.GitDataDisableInflatePackFile)
-	fs.Duration("git-data-repository-init-timeout", "Timeout for initializing a repository in git-data-service").Var(&opt.GitDataRepositoryInitTimeout).Default(5 * time.Minute)
-}
-
-// loadGitHubAppFromEnv overrides the credential of GitHub App by the environment variables.
-func loadGitHubAppFromEnv(f *githubutil.GitHubClientFactory) error {
-	if v := os.Getenv("GITHUB_APP_ID"); v != "" {
-		appId, err := strconv.ParseInt(v, 10, 64)
-		if err != nil {
-			return xerrors.WithStack(err)
-		}
-		f.AppID = appId
-	}
-	if v := os.Getenv("GITHUB_INSTALLATION_ID"); v != "" {
-		installationId, err := strconv.ParseInt(v, 10, 64)
-		if err != nil {
-			return xerrors.WithStack(err)
-		}
-		f.InstallationID = installationId
-	}
-	if v := os.Getenv("GITHUB_PRIVATEKEY_FILE"); v != "" {
-		f.PrivateKeyFile = v
-	}
-	return nil
 }

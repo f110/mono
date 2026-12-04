@@ -5,13 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/pflag"
-
+	"go.f110.dev/mono/go/build/componentconfig"
 	"go.f110.dev/mono/go/build/database"
-	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/git"
-	"go.f110.dev/mono/go/github"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
 )
@@ -22,12 +19,10 @@ func TestMain(m *testing.M) {
 }
 
 func TestBuildServerConfig(t *testing.T) {
-	ghClient := github.NewGitHubClientFactory("", true)
-	ghClient.AppID = 12345
-	opt := Options{
-		GitHubClient:                ghClient,
+	conf := &componentconfig.Builder{
+		GitHub:                      &componentconfig.GitHub{AppID: 12345},
 		Dev:                         true,
-		EnableLeaderElection:        true,
+		LeaderElection:              &componentconfig.LeaderElection{LeaseLockName: "builder", LeaseLockNamespace: "build"},
 		Namespace:                   "build",
 		UseBazelisk:                 true,
 		DefaultBazelVersion:         "7.0.0",
@@ -37,19 +32,19 @@ func TestBuildServerConfig(t *testing.T) {
 		WithGC:                      true,
 		GitDataServiceURL:           "git-data:9000",
 		GitDataUpdaterURL:           "git-data-updater:8057",
-		ExternalReleasePollInterval: time.Hour,
-		EventReconcileInterval:      30 * time.Second,
-		VaultAddr:                   "https://vault:8200",
-		DashboardUrl:                "http://localhost",
+		ExternalReleasePollInterval: componentconfig.Duration{Duration: time.Hour},
+		EventReconcileInterval:      componentconfig.Duration{Duration: 30 * time.Second},
+		Vault:                       &componentconfig.Vault{Addr: "https://vault:8200"},
+		DashboardURL:                "http://localhost",
 		BazelImage:                  "registry.f110.dev/build/bazel",
 		SidecarImage:                "registry.f110.dev/build/sidecar",
-		BazelMirrorURL:              "https://mirror.example.com",
+		BazelMirror:                 &componentconfig.BazelMirror{URL: "https://mirror.example.com"},
 		CentralRegistryMirrorURL:    "https://registry.example.com",
-		RemoteAssetApi:              true,
+		RemoteAsset:                 true,
 		PullAlways:                  true,
 	}
 
-	c := buildServerConfig(opt)
+	c := buildServerConfig(conf)
 
 	assertion.True(t, c.GetDev())
 	assertion.True(t, c.GetLeaderElection())
@@ -124,17 +119,9 @@ func TestGitDataRepositories(t *testing.T) {
 	assertion.True(t, got[1] == c)
 }
 
-func TestGitDataUpdater_Flags(t *testing.T) {
-	fs := flag.NewFlagSet("git-data-updater", pflag.ContinueOnError)
-	newGitDataUpdater().Flags(fs)
-
-	err := fs.Parse([]string{"--packfile-cache-size=1024", "--packfile-cache-ttl=1m", "--packfile-cache-sweep-interval=1m"})
-	assertion.MustNoError(t, err)
-}
-
 func TestGitDataUpdater_Run(t *testing.T) {
 	t.Run("LostTheLock", func(t *testing.T) {
-		u := newGitDataUpdater()
+		u := newGitDataUpdater(&componentconfig.GitDataUpdater{})
 		u.updater = git.NewUpdater(nil, nil, git.NewStaticRepositoryProvider(nil), 1).SetInterval(time.Hour)
 		u.locker = &fakeLocker{lockDuration: 10 * time.Millisecond}
 
@@ -143,7 +130,7 @@ func TestGitDataUpdater_Run(t *testing.T) {
 	})
 
 	t.Run("Shutdown", func(t *testing.T) {
-		u := newGitDataUpdater()
+		u := newGitDataUpdater(&componentconfig.GitDataUpdater{})
 		u.updater = git.NewUpdater(nil, nil, git.NewStaticRepositoryProvider(nil), 1).SetInterval(time.Hour)
 		u.locker = &fakeLocker{lockDuration: time.Hour}
 

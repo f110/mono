@@ -32,50 +32,34 @@ DATABASE_USER     = build
 DATABASE_NAME     = build
 DATABASE_PASSWORD = build
 
-# This credentials is for local cluster
-MINIO_NAME              = object-storage
-MINIO_NAMESPACE         = default
-MINIO_PORT              = 9000
-MINIO_BUCKET            = logs
-MINIO_ACCESS_KEY        = minioadmin
-MINIO_SECRET_ACCESS_KEY = minioadmin
-
 APP_ID          = 51841
 INSTALLATION_ID = 6365451
 PRIVATEKEY_FILE = $(CURDIR)/github-privatekey.pem
 
 DSN = $(DATABASE_USER):$(DATABASE_PASSWORD)@tcp($(DATABASE_HOST):$(DATABASE_PORT))/$(DATABASE_NAME)
 GITHUB = --github-app-id $(APP_ID) --github-installation-id $(INSTALLATION_ID) --github-private-key-file $(PRIVATEKEY_FILE)
-MINIO = --minio-endpoint http://127.0.0.1:9000 --minio-port $(MINIO_PORT) --minio-bucket $(MINIO_BUCKET) --minio-access-key $(MINIO_ACCESS_KEY) --minio-secret-access-key $(MINIO_SECRET_ACCESS_KEY)
-BAZEL_MIRROR_MINIO = --bazel-mirror-endpoint http://127.0.0.1:9000 --bazel-mirror-bucket build --bazel-mirror-access-key $(MINIO_ACCESS_KEY) --bazel-mirror-secret-access-key $(MINIO_SECRET_ACCESS_KEY) --bazel-mirror-prefix releases.bazel.build/
-GIT_DATA_STORAGE = --git-data-storage-endpoint http://127.0.0.1:9000 --git-data-bucket git-data --git-data-storage-access-key $(MINIO_ACCESS_KEY) --git-data-storage-secret-access-key $(MINIO_SECRET_ACCESS_KEY)
-GIT_DATA = --git-data-service-url 127.0.0.1:8056 --git-data-updater-url 127.0.0.1:8057
-
-APIFLAGS = --addr 127.0.0.1:8081 --dsn "$(DSN)" --namespace default --lease-lock-name builder --lease-lock-namespace default --log-level debug --emulate-job-control --kubeconfig $(CURDIR)/.kwok/kubeconfig $(GITHUB) $(MINIO) $(BAZEL_MIRROR_MINIO) $(GIT_DATA)
-GITDATAUPDATERFLAGS = --listen 127.0.0.1:8057 --dsn "$(DSN)" --refresh-interval 1h --log-level debug $(GITHUB) $(GIT_DATA_STORAGE)
-GITDATASERVICEFLAGS = --listen 127.0.0.1:8056 --dsn "$(DSN)" --log-level debug $(GITHUB) $(GIT_DATA_STORAGE)
-BFFFLAGS = --addr 127.0.0.1:8082 --api 127.0.0.1:8081 --git-data-service-url 127.0.0.1:8056 --log-level debug --storage-endpoint http://127.0.0.1:9000 --bucket $(MINIO_BUCKET) --access-key $(MINIO_ACCESS_KEY) --secret-access-key $(MINIO_SECRET_ACCESS_KEY)
+BUILD_DEV_CONFIG = go/build/dev/config
 
 .PHONY: run-bff
 run-bff:
-	bazel run //go/cmd/build -- bff $(BFFFLAGS)
+	bazel run --run_in_cwd //go/cmd/build -- bff --config $(BUILD_DEV_CONFIG)/bff.cue --log-level debug
 
 .PHONY: run-api
 # Runs the builder against the kwok-emulated kube-apiserver started by
 # `bazel run //:env_build`. KUBECONFIG points at the kwok cluster and
-# --emulate-job-control enables the dev-only "complete task" action.
+# emulate_job_control enables the dev-only "complete task" action.
 run-api:
-	bazel run //go/cmd/build -- builder $(APIFLAGS)
+	bazel run --run_in_cwd //go/cmd/build -- builder --config $(BUILD_DEV_CONFIG)/builder.cue --log-level debug
 
 .PHONY: run-git-data-updater
 # Runs the updater of the repositories which are served by `make run-git-data-service`.
 run-git-data-updater:
-	bazel run //go/cmd/build -- git-data-updater $(GITDATAUPDATERFLAGS)
+	bazel run --run_in_cwd //go/cmd/build -- git-data-updater --config $(BUILD_DEV_CONFIG)/git-data-updater.cue --log-level debug
 
 .PHONY: run-git-data-service
 # Runs git-data-service for the repositories which are registered to the database of `make run-api`.
 run-git-data-service:
-	bazel run //go/cmd/build -- git-data-service $(GITDATASERVICEFLAGS)
+	bazel run --run_in_cwd //go/cmd/build -- git-data-service --config $(BUILD_DEV_CONFIG)/git-data-service.cue --log-level debug
 
 .PHONY: run-migrate
 run-migrate:

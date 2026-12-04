@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//go/build/api",
         "//go/build/bff",
+        "//go/build/componentconfig",
         "//go/cli",
         "//go/git",
         "//go/logger",
