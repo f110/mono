@@ -5,16 +5,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.f110.dev/mono/go/cmd/build-artifact-updater",
     visibility = ["//visibility:private"],
-    deps = [
-        "//go/build/api",
-        "//go/build/artifactupdater",
-        "//go/build/componentconfig",
-        "//go/cli",
-        "//go/github",
-        "@dev_f110_go_xerrors//:xerrors",
-        "@org_golang_google_grpc//:grpc",
-        "@org_golang_google_grpc//credentials/insecure",
-    ],
+    deps = ["//go/build/cmd/artifactupdater"],
 )
 
 go_binary(

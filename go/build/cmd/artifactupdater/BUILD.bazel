@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "artifactupdater",
+    srcs = ["artifactupdater.go"],
+    importpath = "go.f110.dev/mono/go/build/cmd/artifactupdater",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//go/build/api",
+        "//go/build/artifactupdater",
+        "//go/build/componentconfig",
+        "//go/cli",
+        "//go/github",
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//credentials/insecure",
+    ],
+)
