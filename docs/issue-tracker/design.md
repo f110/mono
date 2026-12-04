@@ -187,7 +187,7 @@ DB を引かないように、actor は書き込みなど actor が必要な操�
 GitHub に issue tracker 専用の webhook を登録し、`push` / `pull_request` を受け取る。Build の webhook とは
 独立させる。署名検証は Build と同じく前段の heimdallr が行う。
 
-受信と処理の流れは Build の `go/build/webhook` と同じなので、アプリケーションに依存しない部分を
+受信と処理の流れは Build の `go/build/internal/webhook` と同じなので、アプリケーションに依存しない部分を
 `go/github/webhook` にフレームワークとして取り出し、Build と issue tracker の両方から使う。
 
 | 区分 | 内容 | 現在の Build での実装 |

@@ -6,7 +6,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"go.f110.dev/mono/go/build/config"
+	"go.f110.dev/mono/go/build/internal/config"
 	"go.f110.dev/mono/go/cli"
 )
 

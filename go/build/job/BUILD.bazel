@@ -1,8 +1,0 @@
-load("@rules_go//go:def.bzl", "go_library")
-
-go_library(
-    name = "job",
-    srcs = ["job.go"],
-    importpath = "go.f110.dev/mono/go/build/job",
-    visibility = ["//visibility:public"],
-)

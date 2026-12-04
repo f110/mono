@@ -8,7 +8,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"go.f110.dev/mono/go/build/api"
-	"go.f110.dev/mono/go/build/config"
+	"go.f110.dev/mono/go/build/internal/config"
 	"go.f110.dev/mono/go/testing/assertion"
 )
 

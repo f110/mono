@@ -8,8 +8,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"go.f110.dev/mono/go/build/api"
-	"go.f110.dev/mono/go/build/artifactupdater"
-	"go.f110.dev/mono/go/build/componentconfig"
+	"go.f110.dev/mono/go/build/internal/artifactupdater"
+	"go.f110.dev/mono/go/build/internal/componentconfig"
 	"go.f110.dev/mono/go/cli"
 	githubutil "go.f110.dev/mono/go/github"
 )

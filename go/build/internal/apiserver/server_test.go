@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"go.f110.dev/mono/go/build/database"
-	"go.f110.dev/mono/go/build/database/dao"
-	"go.f110.dev/mono/go/build/database/dao/daotest"
-	"go.f110.dev/mono/go/build/webhook"
+	"go.f110.dev/mono/go/build/internal/database"
+	"go.f110.dev/mono/go/build/internal/database/dao"
+	"go.f110.dev/mono/go/build/internal/database/dao/daotest"
+	"go.f110.dev/mono/go/build/internal/webhook"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
 )

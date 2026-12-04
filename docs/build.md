@@ -26,26 +26,29 @@
 
 ### パッケージ構成
 
+公開パッケージはエントリポイント (`cmd/*`) と API 定義 (`api`, `model`) だけで、実装は `internal/` 以下に置き `go/build` の外から import できないようにしている。
+
 | パッケージ                      | 役割                                                                     |
 |----------------------------|------------------------------------------------------------------------|
 | `cmd/builder`              | builder バイナリのエントリポイント。FSM で各サブシステムを起動・配線する。                            |
 | `cmd/bff`                  | bff バイナリのエントリポイント。                                                     |
 | `cmd/buildctl`             | CLI クライアント（tasks / jobs / repositories / test サブコマンド）。                 |
 | `cmd/sidecar`              | Job 内で動く補助コマンド（clone, credential, report）。                             |
+| `cmd/artifactupdater`      | build-artifact-updater バイナリのエントリポイント。                                  |
 | `api`                      | builder が公開する gRPC `API` サービスの生成コード（クライアント・メッセージ）。 |
-| `apiserver`                | builder が公開する gRPC API サーバー (`API` サービス) と Webhook の HTTP エンドポイント。タスクのログを読む `ReadLog` は BFF と共有する。 |
-| `bff`                      | ブラウザ向け Connect サービス (`BFF`)。API と git-data-service を集約する。              |
-| `mcp`                      | エージェント向けの MCP。`API` の参照系 RPC と `InvokeJob` を tool として `/mcp` に公開する（heimdallr の JWT を検証）。 |
-| `coordinator`              | `BazelBuilder`。Task を Kubernetes Job に変換し、ライフサイクルを reconcile する中核。     |
-| `coordinator/job.go` (`JobBuilder`) | Job マニフェスト（init/main/report コンテナ、Secret 等）を組み立てる。                      |
-| `webhook`                  | Webhook の受信 (`Handler`)、`Scheduler`、イベント種別ごとの `Reconciler`、`Notifier`。 |
-| `watcher`                  | Kubernetes の Job informer。`jobType` ごとの reconcile 関数にイベントをルーティングする。    |
-| `releasewatcher`           | サードパーティのリリース/タグをポーリングし `external_release` トリガーを発火する。                   |
-| `artifactupdater`          | 成果物の publish イベントを受けて、ルールのあるリポジトリのファイルを更新する bot（`go/cmd/build-artifact-updater`）。 |
-| `gc`                       | 古い Job / ログのガベージコレクション。                                                |
-| `config`                   | ジョブ設定の読み込み。Starlark の `Job`(旧) と CUE の `JobV2`(現行)。`on_artifact_published` のルールも読む。 |
-| `componentconfig`          | 各コンポーネント（builder / git-data-service / git-data-updater / bff / artifact-updater）の設定ファイル（CUE）の読み込み。 |
-| `database`, `database/dao` | スキーマ定義（protoc-ddl 生成）と DAO。                                            |
+| `internal/apiserver`       | builder が公開する gRPC API サーバー (`API` サービス) と Webhook の HTTP エンドポイント。タスクのログを読む `ReadLog` は BFF と共有する。 |
+| `internal/bff`             | ブラウザ向け Connect サービス (`BFF`)。API と git-data-service を集約する。              |
+| `internal/mcp`             | エージェント向けの MCP。`API` の参照系 RPC と `InvokeJob` を tool として `/mcp` に公開する（heimdallr の JWT を検証）。 |
+| `internal/coordinator`     | `BazelBuilder`。Task を Kubernetes Job に変換し、ライフサイクルを reconcile する中核。     |
+| `internal/coordinator/job.go` (`JobBuilder`) | Job マニフェスト（init/main/report コンテナ、Secret 等）を組み立てる。                      |
+| `internal/webhook`         | Webhook の受信 (`Handler`)、`Scheduler`、イベント種別ごとの `Reconciler`、`Notifier`。 |
+| `internal/watcher`         | Kubernetes の Job informer。`jobType` ごとの reconcile 関数にイベントをルーティングする。    |
+| `internal/releasewatcher`  | サードパーティのリリース/タグをポーリングし `external_release` トリガーを発火する。                   |
+| `internal/artifactupdater` | 成果物の publish イベントを受けて、ルールのあるリポジトリのファイルを更新する bot。 |
+| `internal/gc`              | 古い Job / ログのガベージコレクション。                                                |
+| `internal/config`          | ジョブ設定の読み込み。Starlark の `Job`(旧) と CUE の `JobV2`(現行)。`on_artifact_published` のルールも読む。 |
+| `internal/componentconfig` | 各コンポーネント（builder / git-data-service / git-data-updater / bff / artifact-updater）の設定ファイル（CUE）の読み込み。 |
+| `internal/database`, `internal/database/dao` | スキーマ定義（protoc-ddl 生成）と DAO。                                            |
 | `model`                    | API/BFF/DB 間で共有するドメインの protobuf メッセージ。                                 |
 
 ### builder の起動シーケンス (FSM)
@@ -336,7 +339,7 @@ TypeScript の両方を生成する（BUILD.bazel の `proto_library` + `go` 生
 | --- | --- | --- | --- |
 | `model/msg.proto` | `mono.build.model` | 共有ドメイン型（`Repository`, `Task`, `Job`, `TestReport`, `GithubEvent`, `ExternalReleaseTrigger`, `Artifact` と enum）と成果物の publish イベント（`ArtifactPublishedEvent`） | `go/build/model`, `ts/apps/build/src/model` |
 | `api/api.proto` | `mono.build.api` | builder の内部 gRPC `API` サービス | `go/build/api` |
-| `bff/bff.proto` | `mono.build.bff` | ブラウザ向け Connect `BFF` サービス | `go/build/bff`, `ts/apps/build/src/connect` |
+| `bff/bff.proto` | `mono.build.bff` | ブラウザ向け Connect `BFF` サービス | `go/build/internal/bff`, `ts/apps/build/src/connect` |
 
 `api` と `bff` はよく似た RPC を持つが役割が異なる。`API` は builder 内部向け（DAO に近い素の形）、`BFF` は
 ブラウザ向けに整形した形（`BFFTask` は `Repository` を埋め込み、リビジョン URL や `Duration` を計算済み）。
@@ -408,7 +411,7 @@ toolset extension が取得し、`//:env_build`（`development_environments.bzl`
 
 1. ブラウザの dev ボタン → bff `BFF.CompleteTask` → api `API.CompleteTask`（`ServerConfig.emulate_job_control`
    が真のときのみ有効）。
-2. `BazelBuilder.CompleteTask`（`go/build/coordinator/emulate.go`）が対象 Job に対し、セレクタ一致の Pod
+2. `BazelBuilder.CompleteTask`（`go/build/internal/coordinator/emulate.go`）が対象 Job に対し、セレクタ一致の Pod
    （終端 status・image・hostIP）を 1 個作成し、kwok の `Logs` オブジェクトで 3 コンテナを
    `go/build/dev/jobresult/{pre-process.log,main.log,report.json}` にマッピング、Job の `Complete`/`Failed`
    condition を書き込む。フィクスチャはプレーンテキストで持ち、kwok が要求する CRI ログ形式

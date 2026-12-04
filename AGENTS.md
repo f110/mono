@@ -39,7 +39,7 @@
 - `script/`: リポジトリ運用・ベンダリング用のスクリプト。
 - `deb/`: Debian パッケージ関連。
 - `docs/`: ドキュメント。
-- `.build`: 自作CIツールの設定ファイル。ファイルのスキーマは `go/build/config/schema.cue`
+- `.build`: 自作CIツールの設定ファイル。ファイルのスキーマは `go/build/internal/config/schema.cue`
 - ルートの `MODULE.bazel` / `WORKSPACE` / `go.mod` / `Makefile` がリポジトリ全体のビルド・依存のエントリポイント。
 
 ## バグ修正・挙動変更のワークフロー

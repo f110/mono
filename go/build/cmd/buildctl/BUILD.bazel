@@ -14,9 +14,9 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//go/build/api",
-        "//go/build/config",
-        "//go/build/coordinator",
-        "//go/build/database",
+        "//go/build/internal/config",
+        "//go/build/internal/coordinator",
+        "//go/build/internal/database",
         "//go/cli",
         "//go/k8s/k8smanifest",
         "@com_github_olekukonko_tablewriter//:tablewriter",
@@ -36,7 +36,7 @@ go_test(
     embed = [":buildctl"],
     deps = [
         "//go/build/api",
-        "//go/build/config",
+        "//go/build/internal/config",
         "//go/testing/assertion",
         "@dev_f110_kubeproto//go/apis/batchv1",
         "@dev_f110_kubeproto//go/apis/corev1",

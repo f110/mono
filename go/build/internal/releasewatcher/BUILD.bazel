@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "releasewatcher",
+    srcs = [
+        "manager.go",
+        "source.go",
+    ],
+    importpath = "go.f110.dev/mono/go/build/internal/releasewatcher",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//go/build/internal/config",
+        "//go/build/internal/database",
+        "//go/build/internal/database/dao",
+        "//go/ctxutil",
+        "//go/logger",
+        "@com_github_google_go_github_v85//github",
+        "@dev_f110_go_xerrors//:xerrors",
+    ],
+)

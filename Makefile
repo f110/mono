@@ -63,7 +63,7 @@ run-git-data-service:
 
 .PHONY: run-migrate
 run-migrate:
-	bazel run @protoc_ddl//cmd/migrate -- --schema $(CURDIR)/go/build/database/schema.sql --driver mysql --dsn "$(DSN)" --execute
+	bazel run @protoc_ddl//cmd/migrate -- --schema $(CURDIR)/go/build/internal/database/schema.sql --driver mysql --dsn "$(DSN)" --execute
 
 ISSUE_DSN = issue:issue@tcp($(DATABASE_HOST):$(DATABASE_PORT))/issue
 

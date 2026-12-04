@@ -15,9 +15,9 @@ import (
 	"google.golang.org/grpc"
 
 	"go.f110.dev/mono/go/build/api"
-	"go.f110.dev/mono/go/build/config"
-	"go.f110.dev/mono/go/build/database"
-	"go.f110.dev/mono/go/build/database/dao"
+	"go.f110.dev/mono/go/build/internal/config"
+	"go.f110.dev/mono/go/build/internal/database"
+	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/enumerable"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/grpcutil"

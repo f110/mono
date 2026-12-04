@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "gc",
+    srcs = ["gc.go"],
+    importpath = "go.f110.dev/mono/go/build/internal/gc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//go/build/internal/database",
+        "//go/build/internal/database/dao",
+        "//go/ctxutil",
+        "//go/logger",
+        "//go/storage",
+        "@dev_f110_go_xerrors//:xerrors",
+    ],
+)

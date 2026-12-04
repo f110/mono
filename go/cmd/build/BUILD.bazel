@@ -17,8 +17,8 @@ go_binary(
     embed = [":build_lib"],
     visibility = ["//visibility:public"],
     x_defs = {
-        "go.f110.dev/mono/go/build/version.CommitSha": "{STABLE_BUILD_COMMIT_SHA}",
-        "go.f110.dev/mono/go/build/version.CommitTime": "{STABLE_BUILD_COMMIT_TIME}",
+        "go.f110.dev/mono/go/build/internal/version.CommitSha": "{STABLE_BUILD_COMMIT_SHA}",
+        "go.f110.dev/mono/go/build/internal/version.CommitTime": "{STABLE_BUILD_COMMIT_TIME}",
     },
 )
 

@@ -12,9 +12,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"go.f110.dev/mono/go/build/api"
-	"go.f110.dev/mono/go/build/config"
-	"go.f110.dev/mono/go/build/coordinator"
-	"go.f110.dev/mono/go/build/database"
+	"go.f110.dev/mono/go/build/internal/config"
+	"go.f110.dev/mono/go/build/internal/coordinator"
+	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/k8s/k8smanifest"
 )

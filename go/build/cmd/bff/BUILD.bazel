@@ -7,8 +7,8 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//go/build/api",
-        "//go/build/bff",
-        "//go/build/componentconfig",
+        "//go/build/internal/bff",
+        "//go/build/internal/componentconfig",
         "//go/cli",
         "//go/git",
         "//go/logger",

@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"go.f110.dev/mono/go/build/api"
-	"go.f110.dev/mono/go/build/bff"
-	"go.f110.dev/mono/go/build/componentconfig"
+	"go.f110.dev/mono/go/build/internal/bff"
+	"go.f110.dev/mono/go/build/internal/componentconfig"
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/logger"

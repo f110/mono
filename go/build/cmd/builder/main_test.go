@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"go.f110.dev/mono/go/build/componentconfig"
-	"go.f110.dev/mono/go/build/database"
+	"go.f110.dev/mono/go/build/internal/componentconfig"
+	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/logger"
