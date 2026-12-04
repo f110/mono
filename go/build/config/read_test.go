@@ -243,8 +243,20 @@ func TestParseArtifactPublishedRules(t *testing.T) {
 			name: "issue-frontend"
 		}
 	}
+	build_sidecar_dev: {
+		artifact: "repo.center.x.f110.dev/build/sidecar"
+		cue_image: {
+			path:  "clusters/globemaster/build/dev/builder.cue"
+			field: "sidecar_image"
+		}
+	}
 }`,
 			Rules: []*ArtifactPublishedRule{
+				{
+					Name:     "build_sidecar_dev",
+					Artifact: "repo.center.x.f110.dev/build/sidecar",
+					CUEImage: &CUEImageAction{Path: "clusters/globemaster/build/dev/builder.cue", Field: "sidecar_image"},
+				},
 				{
 					Name:     "issue_base",
 					Artifact: "repo.center.x.f110.dev/issue/manifests",
@@ -305,6 +317,24 @@ on_artifact_published: base: {
 	artifact: "repo.example.com/manifests"
 	replace: path: "base.yaml"
 	kustomize_image: path: "kustomization.yaml"
+}`,
+		},
+		{
+			Name: "Invalid: cue_image and replace",
+			File: `on_artifact_published: base: {
+	artifact: "repo.example.com/server"
+	replace: path: "base.yaml"
+	cue_image: {
+		path:  "config.cue"
+		field: "image"
+	}
+}`,
+		},
+		{
+			Name: "Invalid: cue_image without field",
+			File: `on_artifact_published: base: {
+	artifact: "repo.example.com/server"
+	cue_image: path: "config.cue"
 }`,
 		},
 		{

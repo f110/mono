@@ -581,7 +581,7 @@ func (j *JobV2) Copy() *JobV2 {
 }
 
 // ArtifactPublishedRule is a rule of on_artifact_published. It updates a file in the repository when the artifact is
-// published. Either Replace or KustomizeImage is set.
+// published. One of Replace, KustomizeImage and CUEImage is set.
 //
 // The fields here must be kept in sync with the CUE schema in schema.cue.
 type ArtifactPublishedRule struct {
@@ -590,6 +590,7 @@ type ArtifactPublishedRule struct {
 	Artifact       string                `json:"artifact"`
 	Replace        *ReplaceAction        `json:"replace,omitempty"`
 	KustomizeImage *KustomizeImageAction `json:"kustomize_image,omitempty"`
+	CUEImage       *CUEImageAction       `json:"cue_image,omitempty"`
 }
 
 // ReplaceAction replaces the whole file at Path with the content of the artifact.
@@ -601,4 +602,11 @@ type ReplaceAction struct {
 type KustomizeImageAction struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
+}
+
+// CUEImageAction updates the string of the field at Field in the CUE file at Path to the reference of the container image
+// (<repository>@<digest>). Field is the path of the field separated by dots (e.g. bazel.sidecar_image).
+type CUEImageAction struct {
+	Path  string `json:"path"`
+	Field string `json:"field"`
 }

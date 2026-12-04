@@ -97,12 +97,21 @@ output: [for _name, job in jobs {job}]
 	{
 		replace: path!: string
 		kustomize_image?: _|_
+		cue_image?:       _|_
 	} | {
 		kustomize_image: {
 			path!: string
 			name:  *artifact | string
 		}
-		replace?: _|_
+		replace?:   _|_
+		cue_image?: _|_
+	} | {
+		cue_image: {
+			path!:  string
+			field!: string
+		}
+		replace?:         _|_
+		kustomize_image?: _|_
 	}
 }
 
