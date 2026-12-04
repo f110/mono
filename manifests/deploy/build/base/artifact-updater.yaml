@@ -23,5 +23,11 @@ spec:
           command:
             - /usr/local/bin/artifact-updater
           args:
-            - --nats-url=nats://nats.nats.svc.cluster.local:4222
-            - --build-api=build-api:8081
+            - --config=/etc/build/config.cue
+          volumeMounts:
+            - name: config
+              mountPath: /etc/build
+      volumes:
+        - name: config
+          configMap:
+            name: build-artifact-updater-config

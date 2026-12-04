@@ -40,19 +40,10 @@ spec:
             - /usr/local/bin/build
           args:
             - builder
-            - --addr=:8081
-            - --dsn=build:build@tcp(build-mysql:3306)/build
-            - --builder-api=http://build-api:8081
-            - --git-data-service-url=build-git-data:8056
-            - --git-data-updater-url=build-git-data-updater:8057
-            - --namespace=$(POD_NAMESPACE)
-            - --lease-lock-name=builder
-            - --lease-lock-namespace=$(POD_NAMESPACE)
-          env:
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.namespace
+            - --config=/etc/build/config.cue
+          volumeMounts:
+            - name: config
+              mountPath: /etc/build
           ports:
             - name: api
               containerPort: 8081
@@ -69,3 +60,7 @@ spec:
               memory: 1Gi
             limits:
               memory: 2Gi
+      volumes:
+        - name: config
+          configMap:
+            name: build-builder-config

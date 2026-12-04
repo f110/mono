@@ -1,5 +1,7 @@
 # The database git_data is not created by this base. The user of this base (e.g. the overlay) has to create it and grant
 # the privileges of it to the user build.
+# The ConfigMaps of the configuration files (build-builder-config, build-git-data-service-config, build-git-data-updater-config,
+# build-bff-config and build-artifact-updater-config) are not created by this base either. The key of them is config.cue.
 resources:
   - rbac.yaml
   - mysql.yaml

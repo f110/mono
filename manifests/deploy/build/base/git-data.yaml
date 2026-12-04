@@ -39,12 +39,17 @@ spec:
             - /usr/local/bin/build
           args:
             - git-data-service
-            - --listen=:8056
-            - --dsn=build:build@tcp(build-mysql:3306)/build
-            - --git-data-dsn=build:build@tcp(build-mysql:3306)/git_data
+            - --config=/etc/build/config.cue
+          volumeMounts:
+            - name: config
+              mountPath: /etc/build
           ports:
             - name: grpc
               containerPort: 8056
+      volumes:
+        - name: config
+          configMap:
+            name: build-git-data-service-config
 ---
 apiVersion: v1
 kind: Service
@@ -87,10 +92,14 @@ spec:
             - /usr/local/bin/build
           args:
             - git-data-updater
-            - --listen=:8057
-            - --dsn=build:build@tcp(build-mysql:3306)/build
-            - --git-data-dsn=build:build@tcp(build-mysql:3306)/git_data
-            - --refresh-interval=60m
+            - --config=/etc/build/config.cue
+          volumeMounts:
+            - name: config
+              mountPath: /etc/build
           ports:
             - name: grpc
               containerPort: 8057
+      volumes:
+        - name: config
+          configMap:
+            name: build-git-data-updater-config

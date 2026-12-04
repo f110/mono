@@ -39,10 +39,10 @@ spec:
             - /usr/local/bin/build
           args:
             - bff
-            - --addr=:8082
-            - --api=build-api:8081
-            - --git-data-service-url=build-git-data:8056
-            - --assets=/assets
+            - --config=/etc/build/config.cue
+          volumeMounts:
+            - name: config
+              mountPath: /etc/build
           ports:
             - name: bff
               containerPort: 8082
@@ -59,3 +59,7 @@ spec:
               memory: 64Mi
             limits:
               memory: 256Mi
+      volumes:
+        - name: config
+          configMap:
+            name: build-bff-config
