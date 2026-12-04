@@ -761,6 +761,11 @@ func (s *apiService) ListArtifactPublishedRules(ctx context.Context, req *Reques
 				Path: new(conf.KustomizeImage.Path),
 				Name: new(conf.KustomizeImage.Name),
 			}.Build())
+		case conf.CUEImage != nil:
+			rule.SetCueImage(model.ArtifactPublishedRuleCUEImage_builder{
+				Path:  new(conf.CUEImage.Path),
+				Field: new(conf.CUEImage.Field),
+			}.Build())
 		}
 		rules = append(rules, rule)
 	}

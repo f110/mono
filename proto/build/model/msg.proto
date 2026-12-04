@@ -115,6 +115,7 @@ message ArtifactPublishedRule {
   oneof action {
     ArtifactPublishedRuleReplace        replace         = 4;
     ArtifactPublishedRuleKustomizeImage kustomize_image = 5;
+    ArtifactPublishedRuleCUEImage       cue_image       = 6;
   }
 }
 
@@ -129,6 +130,14 @@ message ArtifactPublishedRuleReplace {
 message ArtifactPublishedRuleKustomizeImage {
   string path = 1;
   string name = 2;
+}
+
+// ArtifactPublishedRuleCUEImage updates the string of the field at `field` in the
+// CUE file at path to the reference of the container image (<repository>@<digest>).
+// `field` is the path of the field separated by dots.
+message ArtifactPublishedRuleCUEImage {
+  string path  = 1;
+  string field = 2;
 }
 
 message TestReport {

@@ -391,6 +391,12 @@ export declare type ArtifactPublishedRule = Message<"mono.build.model.ArtifactPu
      */
     value: ArtifactPublishedRuleKustomizeImage;
     case: "kustomizeImage";
+  } | {
+    /**
+     * @generated from field: mono.build.model.ArtifactPublishedRuleCUEImage cue_image = 6;
+     */
+    value: ArtifactPublishedRuleCUEImage;
+    case: "cueImage";
   } | { case: undefined; value?: undefined };
 };
 
@@ -442,6 +448,31 @@ export declare type ArtifactPublishedRuleKustomizeImage = Message<"mono.build.mo
  * Use `create(ArtifactPublishedRuleKustomizeImageSchema)` to create a new message.
  */
 export declare const ArtifactPublishedRuleKustomizeImageSchema: GenMessage<ArtifactPublishedRuleKustomizeImage>;
+
+/**
+ * ArtifactPublishedRuleCUEImage updates the string of the field at `field` in the
+ * CUE file at path to the reference of the container image (<repository>@<digest>).
+ * `field` is the path of the field separated by dots.
+ *
+ * @generated from message mono.build.model.ArtifactPublishedRuleCUEImage
+ */
+export declare type ArtifactPublishedRuleCUEImage = Message<"mono.build.model.ArtifactPublishedRuleCUEImage"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string field = 2;
+   */
+  field: string;
+};
+
+/**
+ * Describes the message mono.build.model.ArtifactPublishedRuleCUEImage.
+ * Use `create(ArtifactPublishedRuleCUEImageSchema)` to create a new message.
+ */
+export declare const ArtifactPublishedRuleCUEImageSchema: GenMessage<ArtifactPublishedRuleCUEImage>;
 
 /**
  * @generated from message mono.build.model.TestReport

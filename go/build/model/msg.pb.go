@@ -2031,6 +2031,15 @@ func (x *ArtifactPublishedRule) GetKustomizeImage() *ArtifactPublishedRuleKustom
 	return nil
 }
 
+func (x *ArtifactPublishedRule) GetCueImage() *ArtifactPublishedRuleCUEImage {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Action.(*artifactPublishedRule_CueImage); ok {
+			return x.CueImage
+		}
+	}
+	return nil
+}
+
 func (x *ArtifactPublishedRule) SetRepository(v *Repository) {
 	x.xxx_hidden_Repository = v
 }
@@ -2059,6 +2068,14 @@ func (x *ArtifactPublishedRule) SetKustomizeImage(v *ArtifactPublishedRuleKustom
 		return
 	}
 	x.xxx_hidden_Action = &artifactPublishedRule_KustomizeImage{v}
+}
+
+func (x *ArtifactPublishedRule) SetCueImage(v *ArtifactPublishedRuleCUEImage) {
+	if v == nil {
+		x.xxx_hidden_Action = nil
+		return
+	}
+	x.xxx_hidden_Action = &artifactPublishedRule_CueImage{v}
 }
 
 func (x *ArtifactPublishedRule) HasRepository() bool {
@@ -2105,6 +2122,14 @@ func (x *ArtifactPublishedRule) HasKustomizeImage() bool {
 	return ok
 }
 
+func (x *ArtifactPublishedRule) HasCueImage() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Action.(*artifactPublishedRule_CueImage)
+	return ok
+}
+
 func (x *ArtifactPublishedRule) ClearRepository() {
 	x.xxx_hidden_Repository = nil
 }
@@ -2135,9 +2160,16 @@ func (x *ArtifactPublishedRule) ClearKustomizeImage() {
 	}
 }
 
+func (x *ArtifactPublishedRule) ClearCueImage() {
+	if _, ok := x.xxx_hidden_Action.(*artifactPublishedRule_CueImage); ok {
+		x.xxx_hidden_Action = nil
+	}
+}
+
 const ArtifactPublishedRule_Action_not_set_case case_ArtifactPublishedRule_Action = 0
 const ArtifactPublishedRule_Replace_case case_ArtifactPublishedRule_Action = 4
 const ArtifactPublishedRule_KustomizeImage_case case_ArtifactPublishedRule_Action = 5
+const ArtifactPublishedRule_CueImage_case case_ArtifactPublishedRule_Action = 6
 
 func (x *ArtifactPublishedRule) WhichAction() case_ArtifactPublishedRule_Action {
 	if x == nil {
@@ -2148,6 +2180,8 @@ func (x *ArtifactPublishedRule) WhichAction() case_ArtifactPublishedRule_Action 
 		return ArtifactPublishedRule_Replace_case
 	case *artifactPublishedRule_KustomizeImage:
 		return ArtifactPublishedRule_KustomizeImage_case
+	case *artifactPublishedRule_CueImage:
+		return ArtifactPublishedRule_CueImage_case
 	default:
 		return ArtifactPublishedRule_Action_not_set_case
 	}
@@ -2162,6 +2196,7 @@ type ArtifactPublishedRule_builder struct {
 	// Fields of oneof xxx_hidden_Action:
 	Replace        *ArtifactPublishedRuleReplace
 	KustomizeImage *ArtifactPublishedRuleKustomizeImage
+	CueImage       *ArtifactPublishedRuleCUEImage
 	// -- end of xxx_hidden_Action
 }
 
@@ -2183,6 +2218,9 @@ func (b0 ArtifactPublishedRule_builder) Build() *ArtifactPublishedRule {
 	}
 	if b.KustomizeImage != nil {
 		x.xxx_hidden_Action = &artifactPublishedRule_KustomizeImage{b.KustomizeImage}
+	}
+	if b.CueImage != nil {
+		x.xxx_hidden_Action = &artifactPublishedRule_CueImage{b.CueImage}
 	}
 	return m0
 }
@@ -2209,9 +2247,15 @@ type artifactPublishedRule_KustomizeImage struct {
 	KustomizeImage *ArtifactPublishedRuleKustomizeImage `protobuf:"bytes,5,opt,name=kustomize_image,json=kustomizeImage,oneof"`
 }
 
+type artifactPublishedRule_CueImage struct {
+	CueImage *ArtifactPublishedRuleCUEImage `protobuf:"bytes,6,opt,name=cue_image,json=cueImage,oneof"`
+}
+
 func (*artifactPublishedRule_Replace) isArtifactPublishedRule_Action() {}
 
 func (*artifactPublishedRule_KustomizeImage) isArtifactPublishedRule_Action() {}
+
+func (*artifactPublishedRule_CueImage) isArtifactPublishedRule_Action() {}
 
 type ArtifactPublishedRuleReplace struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
@@ -2402,6 +2446,117 @@ func (b0 ArtifactPublishedRuleKustomizeImage_builder) Build() *ArtifactPublished
 	return m0
 }
 
+type ArtifactPublishedRuleCUEImage struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Path        *string                `protobuf:"bytes,1,opt,name=path"`
+	xxx_hidden_Field       *string                `protobuf:"bytes,2,opt,name=field"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ArtifactPublishedRuleCUEImage) Reset() {
+	*x = ArtifactPublishedRuleCUEImage{}
+	mi := &file_proto_build_model_msg_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArtifactPublishedRuleCUEImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArtifactPublishedRuleCUEImage) ProtoMessage() {}
+
+func (x *ArtifactPublishedRuleCUEImage) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_build_model_msg_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ArtifactPublishedRuleCUEImage) GetPath() string {
+	if x != nil {
+		if x.xxx_hidden_Path != nil {
+			return *x.xxx_hidden_Path
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ArtifactPublishedRuleCUEImage) GetField() string {
+	if x != nil {
+		if x.xxx_hidden_Field != nil {
+			return *x.xxx_hidden_Field
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ArtifactPublishedRuleCUEImage) SetPath(v string) {
+	x.xxx_hidden_Path = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ArtifactPublishedRuleCUEImage) SetField(v string) {
+	x.xxx_hidden_Field = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ArtifactPublishedRuleCUEImage) HasPath() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ArtifactPublishedRuleCUEImage) HasField() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ArtifactPublishedRuleCUEImage) ClearPath() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Path = nil
+}
+
+func (x *ArtifactPublishedRuleCUEImage) ClearField() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Field = nil
+}
+
+type ArtifactPublishedRuleCUEImage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Path  *string
+	Field *string
+}
+
+func (b0 ArtifactPublishedRuleCUEImage_builder) Build() *ArtifactPublishedRuleCUEImage {
+	m0 := &ArtifactPublishedRuleCUEImage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Path != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Path = b.Path
+	}
+	if b.Field != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Field = b.Field
+	}
+	return m0
+}
+
 type TestReport struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Label       *string                `protobuf:"bytes,1,opt,name=label"`
@@ -2415,7 +2570,7 @@ type TestReport struct {
 
 func (x *TestReport) Reset() {
 	*x = TestReport{}
-	mi := &file_proto_build_model_msg_proto_msgTypes[9]
+	mi := &file_proto_build_model_msg_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2427,7 +2582,7 @@ func (x *TestReport) String() string {
 func (*TestReport) ProtoMessage() {}
 
 func (x *TestReport) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_model_msg_proto_msgTypes[9]
+	mi := &file_proto_build_model_msg_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2570,7 +2725,7 @@ type BuildMetrics struct {
 
 func (x *BuildMetrics) Reset() {
 	*x = BuildMetrics{}
-	mi := &file_proto_build_model_msg_proto_msgTypes[10]
+	mi := &file_proto_build_model_msg_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2582,7 +2737,7 @@ func (x *BuildMetrics) String() string {
 func (*BuildMetrics) ProtoMessage() {}
 
 func (x *BuildMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_model_msg_proto_msgTypes[10]
+	mi := &file_proto_build_model_msg_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3148,7 +3303,7 @@ type GithubEvent struct {
 
 func (x *GithubEvent) Reset() {
 	*x = GithubEvent{}
-	mi := &file_proto_build_model_msg_proto_msgTypes[11]
+	mi := &file_proto_build_model_msg_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3160,7 +3315,7 @@ func (x *GithubEvent) String() string {
 func (*GithubEvent) ProtoMessage() {}
 
 func (x *GithubEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_model_msg_proto_msgTypes[11]
+	mi := &file_proto_build_model_msg_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3537,7 +3692,7 @@ type ExternalReleaseTrigger struct {
 
 func (x *ExternalReleaseTrigger) Reset() {
 	*x = ExternalReleaseTrigger{}
-	mi := &file_proto_build_model_msg_proto_msgTypes[12]
+	mi := &file_proto_build_model_msg_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3549,7 +3704,7 @@ func (x *ExternalReleaseTrigger) String() string {
 func (*ExternalReleaseTrigger) ProtoMessage() {}
 
 func (x *ExternalReleaseTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_model_msg_proto_msgTypes[12]
+	mi := &file_proto_build_model_msg_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3987,7 +4142,7 @@ const file_proto_build_model_msg_proto_rawDesc = "" +
 	"\x16ArtifactPublishedEvent\x12\x1f\n" +
 	"\vartifact_id\x18\x01 \x01(\x05R\n" +
 	"artifactId\x12\x17\n" +
-	"\atask_id\x18\x02 \x01(\x05R\x06taskId\"\xbd\x02\n" +
+	"\atask_id\x18\x02 \x01(\x05R\x06taskId\"\x8d\x03\n" +
 	"\x15ArtifactPublishedRule\x12<\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x1c.mono.build.model.RepositoryR\n" +
@@ -3995,13 +4150,17 @@ const file_proto_build_model_msg_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bartifact\x18\x03 \x01(\tR\bartifact\x12J\n" +
 	"\areplace\x18\x04 \x01(\v2..mono.build.model.ArtifactPublishedRuleReplaceH\x00R\areplace\x12`\n" +
-	"\x0fkustomize_image\x18\x05 \x01(\v25.mono.build.model.ArtifactPublishedRuleKustomizeImageH\x00R\x0ekustomizeImageB\b\n" +
+	"\x0fkustomize_image\x18\x05 \x01(\v25.mono.build.model.ArtifactPublishedRuleKustomizeImageH\x00R\x0ekustomizeImage\x12N\n" +
+	"\tcue_image\x18\x06 \x01(\v2/.mono.build.model.ArtifactPublishedRuleCUEImageH\x00R\bcueImageB\b\n" +
 	"\x06action\"2\n" +
 	"\x1cArtifactPublishedRuleReplace\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\"M\n" +
 	"#ArtifactPublishedRuleKustomizeImage\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"t\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"I\n" +
+	"\x1dArtifactPublishedRuleCUEImage\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x14\n" +
+	"\x05field\x18\x02 \x01(\tR\x05field\"t\n" +
 	"\n" +
 	"TestReport\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x124\n" +
@@ -4073,7 +4232,7 @@ const file_proto_build_model_msg_proto_rawDesc = "" +
 	"\x1aARTIFACT_TYPE_K8S_MANIFEST\x10\x02B)Z\x1fgo.f110.dev/mono/go/build/model\x92\x03\x05\xd2>\x02\x10\x03b\beditionsp\xe8\a"
 
 var file_proto_build_model_msg_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_proto_build_model_msg_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_proto_build_model_msg_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_proto_build_model_msg_proto_goTypes = []any{
 	(TestStatus)(0),                             // 0: mono.build.model.TestStatus
 	(ArtifactType)(0),                           // 1: mono.build.model.ArtifactType
@@ -4086,33 +4245,35 @@ var file_proto_build_model_msg_proto_goTypes = []any{
 	(*ArtifactPublishedRule)(nil),               // 8: mono.build.model.ArtifactPublishedRule
 	(*ArtifactPublishedRuleReplace)(nil),        // 9: mono.build.model.ArtifactPublishedRuleReplace
 	(*ArtifactPublishedRuleKustomizeImage)(nil), // 10: mono.build.model.ArtifactPublishedRuleKustomizeImage
-	(*TestReport)(nil),                          // 11: mono.build.model.TestReport
-	(*BuildMetrics)(nil),                        // 12: mono.build.model.BuildMetrics
-	(*GithubEvent)(nil),                         // 13: mono.build.model.GithubEvent
-	(*ExternalReleaseTrigger)(nil),              // 14: mono.build.model.ExternalReleaseTrigger
-	(*timestamppb.Timestamp)(nil),               // 15: google.protobuf.Timestamp
+	(*ArtifactPublishedRuleCUEImage)(nil),       // 11: mono.build.model.ArtifactPublishedRuleCUEImage
+	(*TestReport)(nil),                          // 12: mono.build.model.TestReport
+	(*BuildMetrics)(nil),                        // 13: mono.build.model.BuildMetrics
+	(*GithubEvent)(nil),                         // 14: mono.build.model.GithubEvent
+	(*ExternalReleaseTrigger)(nil),              // 15: mono.build.model.ExternalReleaseTrigger
+	(*timestamppb.Timestamp)(nil),               // 16: google.protobuf.Timestamp
 }
 var file_proto_build_model_msg_proto_depIdxs = []int32{
-	15, // 0: mono.build.model.Task.start_at:type_name -> google.protobuf.Timestamp
-	15, // 1: mono.build.model.Task.finished_at:type_name -> google.protobuf.Timestamp
-	15, // 2: mono.build.model.Task.created_at:type_name -> google.protobuf.Timestamp
-	15, // 3: mono.build.model.Task.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 4: mono.build.model.Task.test_reports:type_name -> mono.build.model.TestReport
-	12, // 5: mono.build.model.Task.build_metrics:type_name -> mono.build.model.BuildMetrics
+	16, // 0: mono.build.model.Task.start_at:type_name -> google.protobuf.Timestamp
+	16, // 1: mono.build.model.Task.finished_at:type_name -> google.protobuf.Timestamp
+	16, // 2: mono.build.model.Task.created_at:type_name -> google.protobuf.Timestamp
+	16, // 3: mono.build.model.Task.updated_at:type_name -> google.protobuf.Timestamp
+	12, // 4: mono.build.model.Task.test_reports:type_name -> mono.build.model.TestReport
+	13, // 5: mono.build.model.Task.build_metrics:type_name -> mono.build.model.BuildMetrics
 	5,  // 6: mono.build.model.Job.params:type_name -> mono.build.model.JobParam
 	1,  // 7: mono.build.model.Artifact.type:type_name -> mono.build.model.ArtifactType
-	15, // 8: mono.build.model.Artifact.created_at:type_name -> google.protobuf.Timestamp
+	16, // 8: mono.build.model.Artifact.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 9: mono.build.model.ArtifactPublishedRule.repository:type_name -> mono.build.model.Repository
 	9,  // 10: mono.build.model.ArtifactPublishedRule.replace:type_name -> mono.build.model.ArtifactPublishedRuleReplace
 	10, // 11: mono.build.model.ArtifactPublishedRule.kustomize_image:type_name -> mono.build.model.ArtifactPublishedRuleKustomizeImage
-	0,  // 12: mono.build.model.TestReport.status:type_name -> mono.build.model.TestStatus
-	15, // 13: mono.build.model.GithubEvent.created_at:type_name -> google.protobuf.Timestamp
-	15, // 14: mono.build.model.GithubEvent.updated_at:type_name -> google.protobuf.Timestamp
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	11, // 12: mono.build.model.ArtifactPublishedRule.cue_image:type_name -> mono.build.model.ArtifactPublishedRuleCUEImage
+	0,  // 13: mono.build.model.TestReport.status:type_name -> mono.build.model.TestStatus
+	16, // 14: mono.build.model.GithubEvent.created_at:type_name -> google.protobuf.Timestamp
+	16, // 15: mono.build.model.GithubEvent.updated_at:type_name -> google.protobuf.Timestamp
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_proto_build_model_msg_proto_init() }
@@ -4123,6 +4284,7 @@ func file_proto_build_model_msg_proto_init() {
 	file_proto_build_model_msg_proto_msgTypes[6].OneofWrappers = []any{
 		(*artifactPublishedRule_Replace)(nil),
 		(*artifactPublishedRule_KustomizeImage)(nil),
+		(*artifactPublishedRule_CueImage)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4130,7 +4292,7 @@ func file_proto_build_model_msg_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_build_model_msg_proto_rawDesc), len(file_proto_build_model_msg_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

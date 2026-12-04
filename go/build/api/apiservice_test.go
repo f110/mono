@@ -326,6 +326,12 @@ func TestListArtifactPublishedRules(t *testing.T) {
 				Artifact:      "repo.example.com/app/server",
 				Configuration: []byte(`{"artifact":"repo.example.com/app/server","replace":{"path":"server.yaml"}}`),
 			},
+			{
+				RepositoryId:  1,
+				Name:          "server_config",
+				Artifact:      "repo.example.com/app/server",
+				Configuration: []byte(`{"artifact":"repo.example.com/app/server","cue_image":{"path":"dev/config.cue","field":"server.image"}}`),
+			},
 		}, nil)
 		repoDAO := daotest.NewSourceRepository()
 		repoDAO.RegisterSelect(1, &database.SourceRepository{Id: 1, Name: "ops", CloneUrl: "https://github.com/f110/ops.git"})
@@ -335,7 +341,7 @@ func TestListArtifactPublishedRules(t *testing.T) {
 		res, err := s.ListArtifactPublishedRules(context.Background(), RequestListArtifactPublishedRules_builder{Artifact: new("repo.example.com/app/server")}.Build())
 		assertion.MustNoError(t, err)
 		rules := res.GetRules()
-		assertion.MustLen(t, rules, 2)
+		assertion.MustLen(t, rules, 3)
 		assertion.Equal(t, "server_dev", rules[0].GetName())
 		assertion.Equal(t, "https://github.com/f110/ops.git", rules[0].GetRepository().GetCloneUrl())
 		assertion.Equal(t, "dev/kustomization.yaml", rules[0].GetKustomizeImage().GetPath())
@@ -344,6 +350,9 @@ func TestListArtifactPublishedRules(t *testing.T) {
 		assertion.Equal(t, "server", rules[1].GetName())
 		assertion.Equal(t, "https://github.com/f110/app.git", rules[1].GetRepository().GetCloneUrl())
 		assertion.Equal(t, "server.yaml", rules[1].GetReplace().GetPath())
+		assertion.Equal(t, "server_config", rules[2].GetName())
+		assertion.Equal(t, "dev/config.cue", rules[2].GetCueImage().GetPath())
+		assertion.Equal(t, "server.image", rules[2].GetCueImage().GetField())
 	})
 
 	t.Run("without artifact is rejected", func(t *testing.T) {
