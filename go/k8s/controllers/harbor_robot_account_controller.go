@@ -17,7 +17,6 @@ import (
 	"go.f110.dev/xerrors"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
@@ -36,12 +35,11 @@ const (
 )
 
 type HarborRobotAccountController struct {
-	*controllerutil.ControllerBase
+	*controllerutil.GenericControllerBase[*harborv1alpha1.HarborRobotAccount]
 
 	config     *rest.Config
 	coreClient *k8sclient.Set
 	hClient    *client.HarborV1alpha1
-	hraLister  *client.HarborV1alpha1HarborRobotAccountLister
 
 	harborService     *corev1.Service
 	adminPassword     string
@@ -77,61 +75,50 @@ func NewHarborRobotAccountController(
 		config:            cfg,
 		coreClient:        coreClient,
 		hClient:           apiClient.HarborV1alpha1,
-		hraLister:         informers.HarborRobotAccountLister(),
 		harborService:     svc,
 		adminPassword:     string(adminSecret.Data["HARBOR_ADMIN_PASSWORD"]),
 		runOutsideCluster: runOutsideCluster,
 	}
-	c.ControllerBase = controllerutil.NewBase(
+	c.GenericControllerBase = controllerutil.NewGenericControllerBase[*harborv1alpha1.HarborRobotAccount](
 		"harbor-robot-account-controller",
-		c,
+		c.newReconciler,
 		k8sClient,
 		[]cache.SharedIndexInformer{hraInformer},
-		[]cache.SharedIndexInformer{},
+		nil,
 		[]string{harborRobotAccountControllerFinalizerName},
+		informers.HarborRobotAccountLister().Get,
+		apiClient.HarborV1alpha1.PatchHarborRobotAccount,
 	)
 
 	return c, nil
 }
 
-func (c *HarborRobotAccountController) ObjectToKeys(obj any) []string {
-	hra, ok := obj.(*harborv1alpha1.HarborRobotAccount)
-	if !ok {
-		return nil
+func (c *HarborRobotAccountController) newReconciler() controllerutil.GenericReconciler[*harborv1alpha1.HarborRobotAccount] {
+	return &harborRobotAccountReconciler{
+		coreClient:        c.coreClient,
+		hClient:           c.hClient,
+		harborService:     c.harborService,
+		adminPassword:     c.adminPassword,
+		transport:         c.transport,
+		runOutsideCluster: c.runOutsideCluster,
+		logger:            c.Log(),
 	}
-	key, err := cache.MetaNamespaceKeyFunc(hra)
-	if err != nil {
-		return nil
-	}
-
-	return []string{key}
 }
 
-func (c *HarborRobotAccountController) GetObject(key string) (runtime.Object, error) {
-	namespace, name, err := cache.SplitMetaNamespaceKey(key)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
+type harborRobotAccountReconciler struct {
+	coreClient *k8sclient.Set
+	hClient    *client.HarborV1alpha1
 
-	hra, err := c.hraLister.Get(namespace, name)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-	return hra, nil
+	harborService     *corev1.Service
+	adminPassword     string
+	transport         http.RoundTripper
+	runOutsideCluster bool
+	logger            *slog.Logger
 }
 
-func (c *HarborRobotAccountController) UpdateObject(ctx context.Context, obj runtime.Object) (runtime.Object, error) {
-	hra := obj.(*harborv1alpha1.HarborRobotAccount)
+var _ controllerutil.GenericReconciler[*harborv1alpha1.HarborRobotAccount] = (*harborRobotAccountReconciler)(nil)
 
-	hra, err := c.hClient.UpdateHarborRobotAccount(ctx, hra, metav1.UpdateOptions{})
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-	return hra, nil
-}
-
-func (c *HarborRobotAccountController) Reconcile(ctx context.Context, obj runtime.Object) error {
-	currentHRA := obj.(*harborv1alpha1.HarborRobotAccount)
+func (c *harborRobotAccountReconciler) Reconcile(ctx context.Context, currentHRA *harborv1alpha1.HarborRobotAccount) error {
 	harborRobotAccount := currentHRA.DeepCopy()
 
 	project, err := c.getProject(ctx, harborRobotAccount)
@@ -139,7 +126,7 @@ func (c *HarborRobotAccountController) Reconcile(ctx context.Context, obj runtim
 		return err
 	}
 	if project.Status.ProjectId == 0 {
-		c.Log().Info("Project is not shipped yet", logger.KubernetesObject("project", project))
+		c.logger.Info("Project is not shipped yet", logger.KubernetesObject("project", project))
 		return nil
 	}
 
@@ -159,7 +146,7 @@ func (c *HarborRobotAccountController) Reconcile(ctx context.Context, obj runtim
 	created := false
 	for _, v := range accounts {
 		if strings.HasSuffix(v.Name, "$"+harborRobotAccount.Name) {
-			c.Log().Info("Account already exists", slog.String("name", v.Name))
+			c.logger.Info("Account already exists", slog.String("name", v.Name))
 			created = true
 		}
 	}
@@ -192,10 +179,10 @@ func (c *HarborRobotAccountController) Reconcile(ctx context.Context, obj runtim
 	return nil
 }
 
-func (c *HarborRobotAccountController) getProject(ctx context.Context, hra *harborv1alpha1.HarborRobotAccount) (*harborv1alpha1.HarborProject, error) {
+func (c *harborRobotAccountReconciler) getProject(ctx context.Context, hra *harborv1alpha1.HarborRobotAccount) (*harborv1alpha1.HarborProject, error) {
 	project, err := c.hClient.GetHarborProject(ctx, hra.Spec.ProjectNamespace, hra.Spec.ProjectName, metav1.GetOptions{})
 	if err != nil && apierrors.IsNotFound(err) {
-		c.Log().Info("Project not found", logger.KubernetesObject("project", hra))
+		c.logger.Info("Project not found", logger.KubernetesObject("project", hra))
 		return nil, xerrors.Define("project not found").WithStack()
 	} else if err != nil {
 		return nil, xerrors.WithStack(err)
@@ -204,7 +191,7 @@ func (c *HarborRobotAccountController) getProject(ctx context.Context, hra *harb
 	return project, nil
 }
 
-func (c *HarborRobotAccountController) harborClient(ctx context.Context) (*harbor.Harbor, error) {
+func (c *harborRobotAccountReconciler) harborClient(ctx context.Context) (*harbor.Harbor, error) {
 	harborHost := fmt.Sprintf("http://%s.%s.svc", c.harborService.Name, c.harborService.Namespace)
 	if c.runOutsideCluster {
 		pf, err := c.portForward(ctx, c.harborService, 8080)
@@ -227,7 +214,7 @@ func (c *HarborRobotAccountController) harborClient(ctx context.Context) (*harbo
 	return harborClient, nil
 }
 
-func (c *HarborRobotAccountController) createRobotAccount(ctx context.Context, client *harbor.Harbor, project *harborv1alpha1.HarborProject, robotAccount *harborv1alpha1.HarborRobotAccount) error {
+func (c *harborRobotAccountReconciler) createRobotAccount(ctx context.Context, client *harbor.Harbor, project *harborv1alpha1.HarborProject, robotAccount *harborv1alpha1.HarborRobotAccount) error {
 	newAccount, err := client.CreateRobotAccount(
 		project.Status.ProjectId,
 		&harbor.NewRobotAccountRequest{
@@ -267,9 +254,7 @@ func (c *HarborRobotAccountController) createRobotAccount(ctx context.Context, c
 	return nil
 }
 
-func (c *HarborRobotAccountController) Finalize(ctx context.Context, obj runtime.Object) error {
-	hra := obj.(*harborv1alpha1.HarborRobotAccount)
-
+func (c *harborRobotAccountReconciler) Finalize(ctx context.Context, hra *harborv1alpha1.HarborRobotAccount) error {
 	project, err := c.getProject(ctx, hra)
 	if err != nil {
 		return xerrors.WithStack(err)
@@ -292,7 +277,7 @@ func (c *HarborRobotAccountController) Finalize(ctx context.Context, obj runtime
 	return nil
 }
 
-func (c *HarborRobotAccountController) portForward(ctx context.Context, svc *corev1.Service, port int) (*portforward.PortForwarder, error) {
+func (c *harborRobotAccountReconciler) portForward(ctx context.Context, svc *corev1.Service, port int) (*portforward.PortForwarder, error) {
 	selector := labels.SelectorFromSet(svc.Spec.Selector)
 	podList, err := c.coreClient.CoreV1.ListPod(ctx, svc.Namespace, metav1.ListOptions{LabelSelector: selector.String()})
 	if err != nil {

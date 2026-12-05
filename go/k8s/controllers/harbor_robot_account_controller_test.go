@@ -38,7 +38,7 @@ func TestHarborRobotAccountController(t *testing.T) {
 		httpmock.NewJsonResponderOrPanic(http.StatusCreated, harbor.RobotAccount{}),
 	)
 
-	err := runner.Reconcile(controller, target)
+	err := runner.Reconcile(controller.newReconciler(), target)
 	require.NoError(t, err)
 
 	expect := target.DeepCopy()

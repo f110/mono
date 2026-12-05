@@ -134,8 +134,8 @@ func newHarborProjectController(t *testing.T) (*controllertest.GenericTestRunner
 	return runner, controller
 }
 
-func newHarborRobotAccountController(t *testing.T) (*controllertest.TestRunner, *HarborRobotAccountController) {
-	runner := controllertest.NewTestRunner()
+func newHarborRobotAccountController(t *testing.T) (*controllertest.GenericTestRunner[*harborv1alpha1.HarborRobotAccount], *HarborRobotAccountController) {
+	runner := controllertest.NewGenericTestRunner[*harborv1alpha1.HarborRobotAccount]()
 	secret := k8sfactory.SecretFactory(nil,
 		k8sfactory.Name("admin"),
 		k8sfactory.DefaultNamespace,
