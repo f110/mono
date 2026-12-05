@@ -130,6 +130,53 @@ func TestMinIOClusterController_ReconcilePodChanged(t *testing.T) {
 	}
 }
 
+func TestMinIOClusterController_ReconcileBucketPolicy(t *testing.T) {
+	runner := controllertest.NewGenericTestRunner[*miniov1alpha1.MinIOCluster]()
+	controller := NewMinIOClusterController(
+		&runner.CoreClient.Set,
+		runner.K8sClient,
+		&runner.Client.Set,
+		runner.CoreSharedInformerFactory,
+		runner.Factory,
+		nil,
+		false,
+	)
+	mockTransport := httpmock.NewMockTransport()
+	controller.transport = mockTransport
+	mockTransport.RegisterRegexpResponder(http.MethodGet, regexp.MustCompile(`/bucket1/\?policy=$`), httpmock.NewStringResponder(http.StatusOK, ""))
+	mockTransport.RegisterRegexpResponder(
+		http.MethodGet,
+		regexp.MustCompile(`/bucket1/\?location=$`),
+		httpmock.NewStringResponder(http.StatusOK, `<?xml version="1.0" encoding="UTF-8"?>
+<LocationConstraint>us-east-1</LocationConstraint>`),
+	)
+	mockTransport.RegisterRegexpResponder(http.MethodHead, regexp.MustCompile(`/bucket1/$`), httpmock.NewStringResponder(http.StatusOK, ""))
+	mockTransport.RegisterRegexpResponder(http.MethodPut, regexp.MustCompile(`/bucket1/\?policy=$`), httpmock.NewStringResponder(http.StatusNoContent, ""))
+
+	target := minioClusterFixture()
+	target.Namespace = "default"
+	target.Spec.Buckets = []miniov1alpha1.MinIOClusterBucket{{Name: "bucket1", Policy: miniov1alpha1.BucketPolicyReadOnly}}
+	target.Status.Phase = miniov1alpha1.ClusterPhaseRunning
+	target.Status.Ready = true
+	r := controller.newReconciler().(*minIOClusterReconciler)
+	pod := r.pod(target, 1)
+	pod.Spec.NodeName = "node1"
+	pod.Status = &corev1.PodStatus{}
+	k8sfactory.Ready(pod)
+	svc := r.services(target)[0]
+	svc.ResourceVersion = "1"
+	svc.Spec.ClusterIP = "10.0.0.1"
+	for i, p := range svc.Spec.Ports {
+		svc.Spec.Ports[i].TargetPort = new(intstr.FromInt32(int32(p.Port)))
+	}
+	runner.RegisterFixture(r.pvc(target, 1), pod, svc, r.secret(target))
+
+	err := runner.Reconcile(r, target)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, mockTransport.GetCallCountInfo()[`PUT =~/bucket1/\?policy=$`])
+}
+
 func minioClusterFixture() *miniov1alpha1.MinIOCluster {
 	return k8sfactory.MinIOClusterFactory(nil,
 		k8sfactory.Name("test"),

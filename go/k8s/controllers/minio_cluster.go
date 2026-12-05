@@ -402,7 +402,7 @@ func (m *minIOClusterReconciler) ensureBuckets(ctx *reconcileContext) error {
 		case miniov1alpha1.BucketPolicyReadOnly:
 			p.Statements = policy.SetPolicy(nil, policy.BucketPolicyReadOnly, bucket.Name, "*")
 		}
-		if len(p.Statements) > 0 && currentPolicy != nil && !reflect.DeepEqual(p.Statements, currentPolicy.Statements) {
+		if len(p.Statements) > 0 && (currentPolicy == nil || !reflect.DeepEqual(p.Statements, currentPolicy.Statements)) {
 			b, err := json.Marshal(p)
 			if err != nil {
 				return xerrors.WithStack(err)
