@@ -14,10 +14,17 @@
 # gazelle:resolve go go.f110.dev/mono/go/codexel/api //go/codexel/api
 
 load("@gazelle//:def.bzl", "gazelle")
+load("@rules_go//go:def.bzl", "TOOLS_NOGO", "nogo")
 load("//build/rules/kind:cluster.bzl", "cluster")
 load(":development_environments.bzl", "register_development_environments")
 
 gazelle(name = "gazelle")
+
+nogo(
+    name = "nogo",
+    visibility = ["//visibility:public"],
+    deps = TOOLS_NOGO,
+)
 
 cluster(
     name = "k8scluster",
