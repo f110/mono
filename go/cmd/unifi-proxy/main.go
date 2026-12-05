@@ -242,7 +242,7 @@ func uniFiProxy(args []string) error {
 		return xerrors.WithStack(err)
 	}
 
-	signalCh := make(chan os.Signal)
+	signalCh := make(chan os.Signal, 1)
 	signal.Notify(signalCh, os.Interrupt, os.Kill)
 	go handleSignal(context.Background(), signalCh, func() {
 		server.Shutdown(context.Background())
