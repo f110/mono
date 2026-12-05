@@ -72,7 +72,7 @@ func TestMinIOBucketController(t *testing.T) {
 			},
 		)
 
-		err := runner.Reconcile(controller, target)
+		err := runner.Reconcile(controller.newReconciler(), target)
 		require.NoError(t, err)
 
 		updated := target.DeepCopy()

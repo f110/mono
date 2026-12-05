@@ -18,7 +18,6 @@ import (
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/portforward"
@@ -37,24 +36,28 @@ const (
 	minIOBucketControllerFinalizerName = "minio-bucket-controller.minio.f110.dev/finalizer"
 )
 
+const (
+	bucketStateInit fsm.State = iota
+	bucketStateEnsureBucket
+	bucketStateEnsureBucketPolicy
+	bucketStateEnsureIndexFile
+	bucketStateUpdateStatus
+	bucketStateCleanup
+)
+
 type MinIOBucketController struct {
-	*controllerutil.ControllerBase
+	*controllerutil.GenericControllerBase[*miniov1alpha1.MinIOBucket]
 
 	coreClient     *k8sclient.Set
 	mClient        *client.MinioV1alpha1
 	secretLister   *k8sclient.CoreV1SecretLister
 	serviceLister  *k8sclient.CoreV1ServiceLister
 	podLister      *k8sclient.CoreV1PodLister
-	mbLister       *client.MinioV1alpha1MinIOBucketLister
 	instanceLister *thirdpartyclient.MiniocontrollerMinV1beta1MinIOInstanceLister
-
-	queue *controllerutil.WorkQueue
 
 	transport         http.RoundTripper
 	runOutsideCluster bool
 }
-
-var _ controllerutil.Controller = &MinIOBucketController{}
 
 func NewMinIOBucketController(
 	coreClient *k8sclient.Set,
@@ -79,16 +82,15 @@ func NewMinIOBucketController(
 	c := &MinIOBucketController{
 		coreClient:        coreClient,
 		mClient:           apiClient.MinioV1alpha1,
-		mbLister:          informers.MinIOBucketLister(),
 		serviceLister:     coreInformers.ServiceLister(),
 		secretLister:      coreInformers.SecretLister(),
 		podLister:         coreInformers.PodLister(),
 		instanceLister:    minioControllerInformers.MinIOInstanceLister(),
 		runOutsideCluster: runOutsideCluster,
 	}
-	c.ControllerBase = controllerutil.NewBase(
+	c.GenericControllerBase = controllerutil.NewGenericControllerBase[*miniov1alpha1.MinIOBucket](
 		"minio-bucket-controller",
-		c,
+		c.newReconciler,
 		k8sClient,
 		[]cache.SharedIndexInformer{mbInformer},
 		[]cache.SharedIndexInformer{
@@ -98,71 +100,28 @@ func NewMinIOBucketController(
 			podInformer,
 		},
 		[]string{minIOBucketControllerFinalizerName},
+		informers.MinIOBucketLister().Get,
+		apiClient.MinioV1alpha1.PatchMinIOBucket,
 	)
 
 	return c, nil
 }
 
-func (c *MinIOBucketController) ObjectToKeys(obj any) []string {
-	bucket, ok := obj.(*miniov1alpha1.MinIOBucket)
-	if !ok {
-		return nil
+func (c *MinIOBucketController) newReconciler() controllerutil.GenericReconciler[*miniov1alpha1.MinIOBucket] {
+	return &minIOBucketReconciler{
+		CoreClient:        c.coreClient,
+		Client:            c.mClient,
+		instanceLister:    c.instanceLister,
+		serviceLister:     c.serviceLister,
+		podLister:         c.podLister,
+		secretLister:      c.secretLister,
+		transport:         c.transport,
+		runOutsideCluster: c.runOutsideCluster,
+		logger:            c.Log(),
 	}
-	key, err := cache.MetaNamespaceKeyFunc(bucket)
-	if err != nil {
-		return nil
-	}
-
-	return []string{key}
 }
 
-func (c *MinIOBucketController) GetObject(key string) (runtime.Object, error) {
-	namespace, name, err := cache.SplitMetaNamespaceKey(key)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-
-	bucket, err := c.mbLister.Get(namespace, name)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-	return bucket, nil
-}
-
-func (c *MinIOBucketController) UpdateObject(ctx context.Context, obj runtime.Object) (runtime.Object, error) {
-	bucket := obj.(*miniov1alpha1.MinIOBucket)
-
-	b, err := c.mClient.UpdateMinIOBucket(ctx, bucket, metav1.UpdateOptions{})
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-
-	return b, nil
-}
-
-func (c *MinIOBucketController) NewReconciler(log *slog.Logger) controllerutil.Reconciler {
-	return NewBucketReconciler(
-		c.coreClient,
-		c.mClient,
-		c.serviceLister,
-		c.podLister,
-		c.secretLister,
-		c.instanceLister,
-		c.runOutsideCluster,
-		c.transport,
-		log,
-	)
-}
-
-func (c *MinIOBucketController) Reconcile(ctx context.Context, obj runtime.Object) error {
-	panic("Unreachable")
-}
-
-func (c *MinIOBucketController) Finalize(ctx context.Context, obj runtime.Object) error {
-	panic("Unreachable")
-}
-
-type BucketReconciler struct {
+type minIOBucketReconciler struct {
 	CoreClient     *k8sclient.Set
 	Client         *client.MinioV1alpha1
 	secretLister   *k8sclient.CoreV1SecretLister
@@ -184,42 +143,9 @@ type BucketReconciler struct {
 	PortForwarder  *portforward.PortForwarder
 }
 
-const (
-	bucketStateInit fsm.State = iota
-	bucketStateEnsureBucket
-	bucketStateEnsureBucketPolicy
-	bucketStateEnsureIndexFile
-	bucketStateUpdateStatus
-	bucketStateCleanup
-)
+var _ controllerutil.GenericReconciler[*miniov1alpha1.MinIOBucket] = (*minIOBucketReconciler)(nil)
 
-func NewBucketReconciler(
-	coreClient *k8sclient.Set,
-	client *client.MinioV1alpha1,
-	serviceLister *k8sclient.CoreV1ServiceLister,
-	podLister *k8sclient.CoreV1PodLister,
-	secretLister *k8sclient.CoreV1SecretLister,
-	instanceLister *thirdpartyclient.MiniocontrollerMinV1beta1MinIOInstanceLister,
-	runOutsideCluster bool,
-	transport http.RoundTripper,
-	log *slog.Logger,
-) *BucketReconciler {
-	r := &BucketReconciler{
-		CoreClient:        coreClient,
-		Client:            client,
-		instanceLister:    instanceLister,
-		serviceLister:     serviceLister,
-		podLister:         podLister,
-		secretLister:      secretLister,
-		transport:         transport,
-		runOutsideCluster: runOutsideCluster,
-		logger:            log,
-	}
-	return r
-}
-
-func (r *BucketReconciler) Reconcile(ctx context.Context, obj runtime.Object) error {
-	bucket := obj.(*miniov1alpha1.MinIOBucket)
+func (r *minIOBucketReconciler) Reconcile(ctx context.Context, bucket *miniov1alpha1.MinIOBucket) error {
 	r.Original = bucket
 	r.Obj = bucket.DeepCopy()
 	r.ctx = ctx
@@ -240,8 +166,7 @@ func (r *BucketReconciler) Reconcile(ctx context.Context, obj runtime.Object) er
 	return f.Loop()
 }
 
-func (r *BucketReconciler) Finalize(ctx context.Context, obj runtime.Object) error {
-	bucket := obj.(*miniov1alpha1.MinIOBucket)
+func (r *minIOBucketReconciler) Finalize(ctx context.Context, bucket *miniov1alpha1.MinIOBucket) error {
 	r.Original = bucket
 	r.Obj = bucket.DeepCopy()
 
@@ -309,7 +234,7 @@ func (r *BucketReconciler) Finalize(ctx context.Context, obj runtime.Object) err
 	return nil
 }
 
-func (r *BucketReconciler) init(_ context.Context) (fsm.State, error) {
+func (r *minIOBucketReconciler) init(_ context.Context) (fsm.State, error) {
 	sel, err := metav1.LabelSelectorAsSelector(&r.Obj.Spec.Selector)
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
@@ -353,7 +278,7 @@ func (r *BucketReconciler) init(_ context.Context) (fsm.State, error) {
 	return fsm.Next(bucketStateEnsureBucket)
 }
 
-func (r *BucketReconciler) ensureBucket(_ context.Context) (fsm.State, error) {
+func (r *minIOBucketReconciler) ensureBucket(_ context.Context) (fsm.State, error) {
 	if exists, err := r.MinIOClient.BucketExists(r.ctx, r.Obj.Name); err != nil {
 		return fsm.Error(xerrors.WithStack(err))
 	} else if exists {
@@ -369,7 +294,7 @@ func (r *BucketReconciler) ensureBucket(_ context.Context) (fsm.State, error) {
 	return fsm.Next(bucketStateEnsureBucketPolicy)
 }
 
-func (r *BucketReconciler) ensureBucketPolicy(ctx context.Context) (fsm.State, error) {
+func (r *minIOBucketReconciler) ensureBucketPolicy(ctx context.Context) (fsm.State, error) {
 	current, err := r.MinIOClient.GetBucketPolicy(ctx, r.Obj.Name)
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
@@ -417,7 +342,7 @@ func (r *BucketReconciler) ensureBucketPolicy(ctx context.Context) (fsm.State, e
 	return fsm.Next(bucketStateEnsureIndexFile)
 }
 
-func (r *BucketReconciler) ensureIndexFile(_ context.Context) (fsm.State, error) {
+func (r *minIOBucketReconciler) ensureIndexFile(_ context.Context) (fsm.State, error) {
 	if !r.Obj.Spec.CreateIndexFile {
 		return fsm.Next(bucketStateUpdateStatus)
 	}
@@ -453,7 +378,7 @@ func (r *BucketReconciler) ensureIndexFile(_ context.Context) (fsm.State, error)
 	return fsm.Next(bucketStateUpdateStatus)
 }
 
-func (r *BucketReconciler) updateStatus(_ context.Context) (fsm.State, error) {
+func (r *minIOBucketReconciler) updateStatus(_ context.Context) (fsm.State, error) {
 	r.Obj.Status.Ready = true
 
 	if !reflect.DeepEqual(r.Original.Status, r.Obj.Status) {
@@ -466,7 +391,7 @@ func (r *BucketReconciler) updateStatus(_ context.Context) (fsm.State, error) {
 	return fsm.Next(bucketStateCleanup)
 }
 
-func (r *BucketReconciler) cleanup(_ context.Context) (fsm.State, error) {
+func (r *minIOBucketReconciler) cleanup(_ context.Context) (fsm.State, error) {
 	if r.PortForwarder != nil {
 		r.PortForwarder.Close()
 	}
@@ -474,7 +399,7 @@ func (r *BucketReconciler) cleanup(_ context.Context) (fsm.State, error) {
 	return fsm.Finish()
 }
 
-func (r *BucketReconciler) getMinIOInstanceEndpoint(
+func (r *minIOBucketReconciler) getMinIOInstanceEndpoint(
 	ctx context.Context,
 	instance *miniocontrollerv1beta1.MinIOInstance,
 ) (string, *portforward.PortForwarder, error) {
@@ -501,7 +426,7 @@ func (r *BucketReconciler) getMinIOInstanceEndpoint(
 	return instanceEndpoint, forwarder, nil
 }
 
-func (r *BucketReconciler) portForward(ctx context.Context, svc *corev1.Service, port int) (*portforward.PortForwarder, error) {
+func (r *minIOBucketReconciler) portForward(ctx context.Context, svc *corev1.Service, port int) (*portforward.PortForwarder, error) {
 	selector := labels.SelectorFromSet(svc.Spec.Selector)
 	podList, err := r.podLister.List(svc.Namespace, selector)
 	if err != nil {

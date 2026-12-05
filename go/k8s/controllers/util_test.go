@@ -17,8 +17,8 @@ import (
 	"go.f110.dev/mono/go/vault"
 )
 
-func newRunner() *controllertest.TestRunner {
-	runner := controllertest.NewTestRunner()
+func newRunner() *controllertest.GenericTestRunner[*miniov1alpha1.MinIOBucket] {
+	runner := controllertest.NewGenericTestRunner[*miniov1alpha1.MinIOBucket]()
 	runner.K8sClient.Resources = append(
 		runner.K8sClient.Resources, &metav1.APIResourceList{
 			GroupVersion: miniocontrollerv1beta1.SchemeGroupVersion.String(),
@@ -31,7 +31,7 @@ func newRunner() *controllertest.TestRunner {
 	return runner
 }
 
-func newMinIOBucketController(t *testing.T, runner *controllertest.TestRunner) *MinIOBucketController {
+func newMinIOBucketController(t *testing.T, runner *controllertest.GenericTestRunner[*miniov1alpha1.MinIOBucket]) *MinIOBucketController {
 	controller, err := NewMinIOBucketController(
 		&runner.CoreClient.Set,
 		runner.K8sClient,
