@@ -419,14 +419,16 @@ Approve したコミットを、コミットグラフを組み立てずにデフ
   GitHub の PR でマージするリポジトリは今の PR 作成 (§7.2) を使う。既定は `false` で、設定していないリポジトリの操作は変わらない
 - デフォルトブランチは `trunk()` の remote bookmark の名前 (§4.2 の push の警告と同じ) で、同じ名前のローカルの bookmark に入れる。
   push は今の push ダイアログで行うので、push する前に続けてマージできるようにローカルの bookmark の上に積む
-- `jj rebase -r <change> -d <ローカルの bookmark>` で対象の change だけを移し、bookmark をその change に進める (`jj bookmark set`)。
-  親がデフォルトブランチに入っていなくても入れられる。子は元の親の上に残る
+- 対象の change とデフォルトブランチに入っていない祖先 (`<ローカルの bookmark>..<change>`) をまとめて入れる。
+  workspace に積んだ複数のコミットの上だけを入れると、下のコミットがデフォルトブランチから分かれて残るため
+- `jj rebase -s 'roots(<ローカルの bookmark>..<change>)' -d <ローカルの bookmark>` で移し、bookmark を対象の change に進める (`jj bookmark set`)。
+  子孫も一緒に移るので、まだ入れていない上のコミットや working copy は入れた change の上に残る
 - rebase した change がコンフリクトしてもそのまま入れる。マージの前にはコンフリクトするかが分からず、コンフリクトを解消する操作ができないため。
   コンフリクトはデフォルトブランチの上で解消する
 - 拒否する条件
-    - Approve のマーク (§5.3) がない。マージの前のレビューを必須にするため
+    - 対象の change か入れる祖先に Approve のマーク (§5.3) がない。マージの前のレビューを必須にするため
     - 既にデフォルトブランチに含まれている
-    - workspace の working copy になっている。bookmark が working copy を指すと、その後の編集がデフォルトブランチに入るため
+    - 対象の change か入れる祖先が workspace の working copy になっている。bookmark が working copy を指すと、その後の編集がデフォルトブランチに入るため
 - 操作はリビジョングラフの選択中のリビジョンの「⋯」メニューの Merge で行う。1 つの change だけを対象にするので、チェックで複数のリビジョンを対象にしている時と、Approve のマークがない時は無効にする。
   `local_merge` でないリポジトリでは出さない。コマンドパレットには使える時だけ出す
 - `ReviewService.Merge` で行う

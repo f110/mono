@@ -143,15 +143,17 @@ func (h *ReviewHandler) Merge(ctx context.Context, req *connect.Request[api.Requ
 	if target == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the local bookmark of the default branch is not found"))
 	}
-	merged, err := repo.Log(ctx, commit.CommitID+" & ::"+target, 1)
+	// The ancestors which are not in the default branch are merged together so that the history becomes a single line.
+	merging := target + ".." + commit.CommitID
+	rows, err := repo.Log(ctx, merging, 0)
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
-	if len(merged) > 0 {
+	if len(rows) == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("the change is already in %s", name))
 	}
 	// The template keyword working_copies is empty if the repository has only one workspace.
-	workingCopy, err := repo.Log(ctx, commit.CommitID+" & working_copies()", 1)
+	workingCopy, err := repo.Log(ctx, "("+merging+") & working_copies()", 1)
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
@@ -162,11 +164,14 @@ func (h *ReviewHandler) Merge(ctx context.Context, req *connect.Request[api.Requ
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(approved, commit.CommitID) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the change is not approved"))
+	for _, row := range rows {
+		if !slices.Contains(approved, row.Commit.CommitID) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("the change %s is not approved", row.Commit.ChangePrefix))
+		}
 	}
 
-	out, err := repo.Rebase(ctx, []string{commit.CommitID}, jujutsu.RebaseRevisions, []string{target}, jujutsu.RebaseOnto)
+	// The descendants are moved together so that the following changes stay on the merged change.
+	out, err := repo.Rebase(ctx, []string{"roots(" + merging + ")"}, jujutsu.RebaseSourceDescendants, []string{target}, jujutsu.RebaseOnto)
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}

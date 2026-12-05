@@ -382,19 +382,34 @@ func TestMerge(t *testing.T) {
 	assertion.MustNoError(t, err)
 
 	assertion.Equal(t, connect.CodeOf(merge(a)), connect.CodeFailedPrecondition)
+	// The ancestor a which is not in the default branch is not approved.
+	assertion.Equal(t, connect.CodeOf(merge(c)), connect.CodeFailedPrecondition)
+	assertion.Equal(t, changeID("master"), changeID("root()+"))
 
+	// The ancestors which are not in the default branch are merged together.
+	approve(a)
 	assertion.MustNoError(t, merge(b))
 	assertion.Equal(t, changeID("master"), b)
-	assertion.Equal(t, changeID(b+"-"), changeID("root()+"))
-	assertion.Equal(t, changeID(c+"-"), a)
+	assertion.Equal(t, changeID(b+"-"), a)
+	assertion.Equal(t, changeID(a+"-"), changeID("root()+"))
+	assertion.Equal(t, changeID(c+"-"), b)
 	// The merged change is already in the default branch.
 	assertion.Equal(t, connect.CodeOf(merge(b)), connect.CodeFailedPrecondition)
 
-	// c is merged with the conflict because it changes the file added by a which is not merged.
 	assertion.MustNoError(t, merge(c))
 	assertion.Equal(t, changeID("master"), c)
 	assertion.Equal(t, changeID(c+"-"), b)
-	assertion.Equal(t, runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=conflicts()", "--template=change_id.short()"), c)
+
+	// e is merged with the conflict because it adds the file added by a with the different content.
+	runCommand(t, repo, "jj", "new", "root()+")
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "a"), []byte("e"), 0644))
+	runCommand(t, repo, "jj", "commit", "--message=e: Add")
+	e := changeID("@-")
+	approve(e)
+	assertion.MustNoError(t, merge(e))
+	assertion.Equal(t, changeID("master"), e)
+	assertion.Equal(t, changeID(e+"-"), c)
+	assertion.Equal(t, runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=conflicts() & ::master", "--template=change_id.short()"), e)
 
 	// The working copy is rejected because the following changes would be in the default branch.
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "d"), []byte("d"), 0644))
