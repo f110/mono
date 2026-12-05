@@ -170,20 +170,9 @@ func (h *ReviewHandler) Merge(ctx context.Context, req *connect.Request[api.Requ
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
-	// The operation is read before running jj again because jj may snapshot the working copy as the new operation.
-	op, err := repo.OperationID(ctx)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
 	rebased, err := repo.Show(ctx, rev)
 	if err != nil {
 		return nil, toJujutsuError(err)
-	}
-	if rebased.Conflict {
-		if _, err := repo.OperationRevert(ctx, op); err != nil {
-			return nil, toJujutsuError(err)
-		}
-		return nil, connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("the change conflicts with %s", name))
 	}
 	moved, err := repo.BookmarkSet(ctx, name, rebased.CommitID)
 	if err != nil {

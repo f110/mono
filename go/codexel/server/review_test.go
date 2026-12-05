@@ -370,11 +370,6 @@ func TestMerge(t *testing.T) {
 	assertion.MustNoError(t, err)
 
 	assertion.Equal(t, connect.CodeOf(merge(a)), connect.CodeFailedPrecondition)
-	// c conflicts because it changes the file added by a which is not merged.
-	assertion.Equal(t, connect.CodeOf(merge(c)), connect.CodeFailedPrecondition)
-	assertion.Equal(t, changeID("master"), changeID("root()+"))
-	assertion.Equal(t, changeID(c+"-"), b)
-	assertion.Equal(t, runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=conflicts()", "--template=change_id"), "")
 
 	assertion.MustNoError(t, merge(b))
 	assertion.Equal(t, changeID("master"), b)
@@ -382,6 +377,12 @@ func TestMerge(t *testing.T) {
 	assertion.Equal(t, changeID(c+"-"), a)
 	// The merged change is already in the default branch.
 	assertion.Equal(t, connect.CodeOf(merge(b)), connect.CodeFailedPrecondition)
+
+	// c is merged with the conflict because it changes the file added by a which is not merged.
+	assertion.MustNoError(t, merge(c))
+	assertion.Equal(t, changeID("master"), c)
+	assertion.Equal(t, changeID(c+"-"), b)
+	assertion.Equal(t, runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=conflicts()", "--template=change_id.short()"), c)
 
 	// The working copy is rejected because the following changes would be in the default branch.
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "d"), []byte("d"), 0644))
