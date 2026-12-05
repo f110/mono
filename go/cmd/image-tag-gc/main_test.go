@@ -135,7 +135,7 @@ func TestImageTagGC(t *testing.T) {
 	}
 	assertion.MustNoError(t, crane.Tag(serverRepo+":3", "stable"))
 	sidecar := map[string]v1.Hash{}
-	for _, tag := range []string{"7", "8", "9"} {
+	for _, tag := range []string{"6", "7", "8", "9"} {
 		sidecar[tag] = pushRandomImage(t, sidecarRepo+":"+tag)
 	}
 
@@ -187,7 +187,7 @@ func TestImageTagGC(t *testing.T) {
 		assertion.MustNoError(t, k8sClient.Tracker().Add(v))
 	}
 
-	buildClient := &fakeBuildClient{repositories: []string{serverRepo, sidecarRepo}}
+	buildClient := &fakeBuildClient{repositories: []string{serverRepo, sidecarRepo}, sidecarImage: sidecarRepo + "@" + sidecar["6"].String()}
 	gc := newImageTagGC(buildClient, &k8sClient.Set, true, false)
 	assertion.MustNoError(t, gc.Run(context.Background()))
 
@@ -198,16 +198,21 @@ func TestImageTagGC(t *testing.T) {
 	tags, err = crane.ListTags(sidecarRepo)
 	assertion.MustNoError(t, err)
 	slices.Sort(tags)
-	assertion.Equal(t, []string{"7", "8", "9"}, tags)
+	assertion.Equal(t, []string{"6", "7", "8", "9"}, tags)
 }
 
 type fakeBuildClient struct {
 	api.APIClient
 	repositories []string
+	sidecarImage string
 }
 
 func (f *fakeBuildClient) ListContainerImageRepositories(_ context.Context, _ *api.RequestListContainerImageRepositories, _ ...grpc.CallOption) (*api.ResponseListContainerImageRepositories, error) {
 	return api.ResponseListContainerImageRepositories_builder{Repositories: f.repositories}.Build(), nil
+}
+
+func (f *fakeBuildClient) GetServerInfo(_ context.Context, _ *api.RequestGetServerInfo, _ ...grpc.CallOption) (*api.ResponseGetServerInfo, error) {
+	return api.ResponseGetServerInfo_builder{Config: api.ServerConfig_builder{SidecarImage: new(f.sidecarImage)}.Build()}.Build(), nil
 }
 
 func pushRandomImage(t *testing.T, ref string) v1.Hash {

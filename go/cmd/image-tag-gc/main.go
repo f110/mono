@@ -80,11 +80,17 @@ func (gc *imageTagGC) Run(ctx context.Context) error {
 	return nil
 }
 
-// listImageValues returns the strings which may refer to the container images: the images of the running containers,
-// and the images, the arguments and the environment variables of the pod templates of the workloads.
+// listImageValues returns the strings which may refer to the container images: the images which Build uses for the jobs,
+// the images of the running containers, and the images, the arguments and the environment variables of the pod templates
+// of the workloads.
 // The pod template of the ReplicaSet is included because Deployment keeps it as the destination of the rollback.
 func (gc *imageTagGC) listImageValues(ctx context.Context) ([]string, error) {
-	var values []string
+	info, err := gc.buildClient.GetServerInfo(ctx, &api.RequestGetServerInfo{})
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	values := []string{info.GetConfig().GetBazelImage(), info.GetConfig().GetSidecarImage()}
+
 	pods, err := gc.k8sClient.CoreV1.ListPod(ctx, metav1.NamespaceAll, metav1.ListOptions{})
 	if err != nil {
 		return nil, xerrors.WithStack(err)
