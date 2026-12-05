@@ -3,14 +3,13 @@ import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, S
 import type { RepositoryWorkspace } from '../connect/codexel_pb.js'
 import { isInputSubmitKey } from '../lib/keys.ts'
 
-// WorkspacesPanel lists the workspaces of the repository. The workspace is opened as another repository. The operations
-// on the workspace are shown in the selected row. The keys are handled by the parent.
+// WorkspacesPanel lists the workspaces of the repository. The workspaces are not opened as another repository. The
+// operations on the workspace are shown in the selected row. The keys are handled by the parent.
 export const WorkspacesPanel = ({
   repoPath,
   workspaces,
   selected,
   onSelect,
-  onOpen,
   onRemove,
   onForget,
   onRename,
@@ -20,7 +19,6 @@ export const WorkspacesPanel = ({
   workspaces: RepositoryWorkspace[]
   selected: number
   onSelect: (index: number) => void
-  onOpen: (w: RepositoryWorkspace) => void
   onRemove: (w: RepositoryWorkspace) => void
   onForget: (w: RepositoryWorkspace) => void
   onRename: () => void
@@ -36,7 +34,7 @@ export const WorkspacesPanel = ({
     <Box sx={{ py: 0.5 }}>
       <Stack direction="row" sx={{ px: 1, alignItems: 'center' }}>
         <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
-          j/k or ↓/↑: move, o: open, d: remove, f: forget, 1: log
+          j/k or ↓/↑: move, d: remove, f: forget, 1: log
         </Typography>
         <Button size="small" onClick={onRename}>
           Rename the current
@@ -68,9 +66,6 @@ export const WorkspacesPanel = ({
             </Typography>
             {i === selected && !current && (
               <>
-                <Button size="small" title="o" sx={{ minWidth: 0, py: 0, flexShrink: 0 }} onClick={() => onOpen(w)}>
-                  Open
-                </Button>
                 <Button size="small" color="error" title="d" sx={{ minWidth: 0, py: 0, flexShrink: 0 }} onClick={() => onRemove(w)}>
                   Remove
                 </Button>

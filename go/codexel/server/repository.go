@@ -61,7 +61,7 @@ func (h *RepositoryHandler) Open(ctx context.Context, req *connect.Request[api.R
 	if req.Msg.GetPath() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
 	}
-	root, err := jujutsu.WorkspaceRoot(ctx, req.Msg.GetPath())
+	root, err := jujutsu.RepositoryRoot(ctx, req.Msg.GetPath())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -200,7 +200,7 @@ func (h *RepositoryHandler) ListAgentCommits(ctx context.Context, req *connect.R
 	var cwdRepository *api.Repository
 	var paths []string
 	// The agent may work in the directory which is not the repository of jj.
-	if root, err := jujutsu.WorkspaceRoot(ctx, req.Msg.GetCwd()); err == nil && isOpened(c, root) {
+	if root, err := jujutsu.RepositoryRoot(ctx, req.Msg.GetCwd()); err == nil && isOpened(c, root) {
 		cwdRepository = toRepository(root)
 		paths = append(paths, root)
 	}
@@ -742,9 +742,9 @@ var diffLineKinds = map[jujutsu.DiffLineKind]api.DiffLineKind{
 	jujutsu.DiffLineRemoved: api.DiffLineKind_DIFF_LINE_KIND_REMOVED,
 }
 
-// openAgentRepositories opens the workspaces where the agents work. The home directory is excluded because the agent
+// openAgentRepositories opens the repositories where the agents work. The home directory is excluded because the agent
 // started there is not for the repository.
-func openAgentRepositories(ctx context.Context, conf *config.File, cwds []string, workspaceRoot func(context.Context, string) (string, error)) error {
+func openAgentRepositories(ctx context.Context, conf *config.File, cwds []string, repositoryRoot func(context.Context, string) (string, error)) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return xerrors.WithStack(err)
@@ -755,7 +755,7 @@ func openAgentRepositories(ctx context.Context, conf *config.File, cwds []string
 			continue
 		}
 		// The agent may work in the directory which is not the repository of jj.
-		root, err := workspaceRoot(ctx, v)
+		root, err := repositoryRoot(ctx, v)
 		if err != nil {
 			continue
 		}

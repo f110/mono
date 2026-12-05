@@ -91,6 +91,26 @@ func TestListRepositoriesWithUnpushedCommits(t *testing.T) {
 	assertion.Equal(t, unpushed(), []bool{false, false, false})
 }
 
+func TestOpenWorkspaceOpensRepository(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+
+	repo, _ := newStackRepository(t)
+	workspace := repo + "-x"
+	runCommand(t, repo, "jj", "workspace", "add", "--name=x", workspace)
+	conf := newConfig(t)
+	h := NewRepositoryHandler(conf)
+
+	res, err := h.Open(t.Context(), connect.NewRequest(api.RequestOpenRepository_builder{Path: new(workspace)}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, res.Msg.GetRepository().GetPath(), repo)
+	c, err := conf.Load()
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, c.Repositories, 1)
+	assertion.Equal(t, c.Repositories[0].Path, repo)
+}
+
 func TestLogRejectsRepositoryNotOpened(t *testing.T) {
 	h := NewRepositoryHandler(newConfig(t, "/src/mono"))
 
@@ -187,19 +207,41 @@ func TestListAgentCommitsSearchesAllRepositories(t *testing.T) {
 	assertion.Equal(t, repos[1].GetCommits()[0].GetDescription(), "ops: Change")
 }
 
+func TestListAgentCommitsInWorkspace(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+
+	repo, _ := newStackRepository(t)
+	workspace := repo + "-x"
+	runCommand(t, repo, "jj", "workspace", "add", "--name=x", workspace)
+	runCommand(t, workspace, "jj", "commit", "--message=mono: Change\n\nAgent: claude\nAgent-Session: s1\n")
+	h := NewRepositoryHandler(newConfig(t, repo))
+
+	res, err := h.ListAgentCommits(t.Context(), connect.NewRequest(api.RequestListAgentCommits_builder{
+		Cwd:       new(workspace),
+		Kind:      new("claude"),
+		SessionId: new("s1"),
+	}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, res.Msg.GetRepository().GetPath(), repo)
+	assertion.MustLen(t, res.Msg.GetRepositories(), 1)
+	assertion.MustLen(t, res.Msg.GetRepositories()[0].GetCommits(), 1)
+}
+
 func TestOpenAgentRepositories(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	conf := newConfig(t, "/src/mono")
 	roots := map[string]string{"/src/mono/go": "/src/mono", "/src/ops": "/src/ops", "/src/ops/manifests": "/src/ops", home: home}
-	workspaceRoot := func(_ context.Context, dir string) (string, error) {
+	repositoryRoot := func(_ context.Context, dir string) (string, error) {
 		if v, ok := roots[dir]; ok {
 			return v, nil
 		}
 		return "", errors.New("not a workspace")
 	}
 
-	err := openAgentRepositories(t.Context(), conf, []string{"/src/mono/go", "/src/ops/manifests", "/src/ops", "/tmp", home}, workspaceRoot)
+	err := openAgentRepositories(t.Context(), conf, []string{"/src/mono/go", "/src/ops/manifests", "/src/ops", "/tmp", home}, repositoryRoot)
 	assertion.MustNoError(t, err)
 	c, err := conf.Load()
 	assertion.MustNoError(t, err)

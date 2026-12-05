@@ -16,7 +16,7 @@ import (
 )
 
 type listReviewsInput struct {
-	Path string `json:"path,omitempty" jsonschema:"Root of the workspace of the repository. Omit to list the reviews of all repositories"`
+	Path string `json:"path,omitempty" jsonschema:"Root of the repository, which is the workspace of jj having the repository and not the secondary workspace. Omit to list the reviews of all repositories"`
 }
 
 type listReviewCommentsInput struct {

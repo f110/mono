@@ -105,7 +105,6 @@ const screens: { routeId: string; sections: Section[] }[] = [
         shortcuts: [
           ['j / ↓', 'Move the cursor to the next workspace'],
           ['k / ↑', 'Move the cursor to the previous workspace'],
-          ['o', 'Open the workspace'],
           ['d', 'Remove the workspace'],
           ['f', 'Forget the workspace'],
           ['1 / Esc', 'Show the log'],

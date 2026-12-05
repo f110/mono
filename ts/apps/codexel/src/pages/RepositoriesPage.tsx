@@ -82,10 +82,6 @@ export const RepositoriesPage = () => {
             localMerge={repositories.find((r) => r.path === current)?.localMerge ?? false}
             onLocalMergeChange={() => refetch()}
             path={current}
-            onOpenRepository={(p) => {
-              refetch()
-              select(p)
-            }}
           />
         ) : (
           <Typography color="text.secondary" sx={{ p: 2 }}>

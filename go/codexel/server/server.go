@@ -93,7 +93,7 @@ func (h *AgentHandler) Watch(ctx context.Context, _ *connect.Request[api.Request
 		for _, v := range agents {
 			cwds = append(cwds, v.GetCwd())
 		}
-		if err := openAgentRepositories(ctx, h.config, cwds, jujutsu.WorkspaceRoot); err != nil {
+		if err := openAgentRepositories(ctx, h.config, cwds, jujutsu.RepositoryRoot); err != nil {
 			logger.Log.Info("Failed to open the repositories of the agents", logger.E(err))
 		}
 		if err := stream.Send(api.ResponseWatchAgents_builder{Agents: agents}.Build()); err != nil {

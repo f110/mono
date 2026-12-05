@@ -130,18 +130,15 @@ const modeDescription = (mode: Mode): string =>
     : `Squash ${mode.sources.length} revision(s) into the cursor [${mode.combine ? 'combine the descriptions' : 'keep the description of the destination'}]. ` +
       'j/k or ↓/↑: move, c: toggle the description, Enter: squash, Esc: cancel'
 
-// RepositoryView shows the repository. onOpenRepository is called after the other repository (e.g. the workspace) is
-// opened.
+// RepositoryView shows the repository.
 export const RepositoryView = ({
   path,
   localMerge,
   onLocalMergeChange,
-  onOpenRepository,
 }: {
   path: string
   localMerge: boolean
   onLocalMergeChange: () => void
-  onOpenRepository: (path: string) => void
 }) => {
   const [revset, setRevset] = useState('')
   const [revsetInput, setRevsetInput] = useState('')
@@ -379,17 +376,6 @@ export const RepositoryView = ({
     }
     setView(v)
   }, [])
-  const openWorkspace = useCallback(
-    async (w: RepositoryWorkspace) => {
-      try {
-        const res = await repositoryClient.open({ path: w.root })
-        onOpenRepository(res.repository?.path ?? w.root)
-      } catch (e) {
-        setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
-      }
-    },
-    [onOpenRepository],
-  )
   const forgetWorkspace = useCallback(
     (w: RepositoryWorkspace) => run(() => repositoryClient.forgetWorkspace({ path, name: w.name }), false),
     [path, run],
@@ -613,11 +599,6 @@ export const RepositoryView = ({
           case 'Escape':
             setView('log')
             break
-          case 'o':
-            if (other) {
-              openWorkspace(w)
-            }
-            break
           case 'd':
             if (other) {
               setRemovingWorkspace(w)
@@ -786,7 +767,6 @@ export const RepositoryView = ({
     bookmarkSelected,
     workspaces,
     workspaceSelected,
-    openWorkspace,
     forgetWorkspace,
     settingBookmark,
     pushing,
@@ -1021,7 +1001,6 @@ export const RepositoryView = ({
                   workspaces={workspaces}
                   selected={workspaceSelected}
                   onSelect={setWorkspaceSelected}
-                  onOpen={openWorkspace}
                   onRemove={setRemovingWorkspace}
                   onForget={forgetWorkspace}
                   onRename={() => setRenamingWorkspace(true)}
@@ -1309,12 +1288,7 @@ export const RepositoryView = ({
           onSubmit={(name) => {
             const revision = addingWorkspace.commitId
             setAddingWorkspace(undefined)
-            run(async () => {
-              const res = await repositoryClient.addWorkspace({ path, name, revision })
-              const opened = await repositoryClient.open({ path: res.root })
-              onOpenRepository(opened.repository?.path ?? res.root)
-              return res
-            }, false)
+            run(() => repositoryClient.addWorkspace({ path, name, revision }), false)
           }}
         />
       )}
