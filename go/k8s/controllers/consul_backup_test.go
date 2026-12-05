@@ -40,7 +40,7 @@ func TestConsulBackupController_Reconcile(t *testing.T) {
 		mockMinio.AddBucket("backup")
 		mockMinio.Transport(mockTransport)
 
-		err := runner.Reconcile(controller, target)
+		err := runner.Reconcile(controller.newReconciler(), target)
 		require.NoError(t, err)
 
 		expect, err := runner.Client.ConsulV1alpha1.GetConsulBackup(context.Background(), target.Namespace, target.Name, metav1.GetOptions{})
@@ -60,7 +60,7 @@ func TestConsulBackupController_Reconcile(t *testing.T) {
 			k8sfactory.BackupSucceeded(time.Now().Add(-time.Duration(target.Spec.IntervalInSeconds-1)*time.Second)),
 		)
 
-		err := runner.Reconcile(controller, target)
+		err := runner.Reconcile(controller.newReconciler(), target)
 		require.NoError(t, err)
 	})
 
@@ -96,7 +96,7 @@ func TestConsulBackupController_Reconcile(t *testing.T) {
 		)
 		mockMinio.Transport(mockTransport)
 
-		err := runner.Reconcile(controller, target)
+		err := runner.Reconcile(controller.newReconciler(), target)
 		require.NoError(t, err)
 
 		require.Len(t, mockMinio.Removed("backup"), 1)
@@ -105,19 +105,6 @@ func TestConsulBackupController_Reconcile(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, expect.Status.BackupStatusHistory, expect.Spec.MaxBackups)
 	})
-}
-
-func TestConsulBackupController_ObjectToKeys(t *testing.T) {
-	_, controller := newConsulBackupController(t)
-
-	keys := controller.ObjectToKeys(&consulv1alpha1.ConsulBackup{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test",
-			Namespace: metav1.NamespaceDefault,
-		},
-	})
-	require.Len(t, keys, 1)
-	assert.Equal(t, "default/test", keys[0])
 }
 
 func consulBackupControllerFixture() (*consulv1alpha1.ConsulBackup, []runtime.Object) {

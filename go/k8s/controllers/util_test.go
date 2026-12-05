@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"go.f110.dev/mono/go/api/consulv1alpha1"
 	"go.f110.dev/mono/go/api/grafanav1alpha1"
 	"go.f110.dev/mono/go/api/miniov1alpha1"
 	"go.f110.dev/mono/go/k8s/controllers/controllertest"
@@ -69,8 +70,8 @@ func newMinIOUserController(t *testing.T, runner *controllertest.GenericTestRunn
 	return controller, tr
 }
 
-func newConsulBackupController(t *testing.T) (*controllertest.TestRunner, *ConsulBackupController) {
-	runner := controllertest.NewTestRunner()
+func newConsulBackupController(t *testing.T) (*controllertest.GenericTestRunner[*consulv1alpha1.ConsulBackup], *ConsulBackupController) {
+	runner := controllertest.NewGenericTestRunner[*consulv1alpha1.ConsulBackup]()
 	controller, err := NewConsulBackupController(
 		runner.CoreSharedInformerFactory,
 		runner.Factory,

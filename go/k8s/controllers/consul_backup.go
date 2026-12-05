@@ -14,8 +14,6 @@ import (
 	"go.f110.dev/kubeproto/go/apis/metav1"
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
 
@@ -26,21 +24,17 @@ import (
 )
 
 type ConsulBackupController struct {
-	*controllerutil.ControllerBase
+	*controllerutil.GenericControllerBase[*consulv1alpha1.ConsulBackup]
 
 	client            *client.ConsulV1alpha1
 	coreClient        *k8sclient.Set
 	runOutsideCluster bool
 
-	backupLister  *client.ConsulV1alpha1ConsulBackupLister
-	serviceLister *k8sclient.CoreV1ServiceLister
-	secretLister  *k8sclient.CoreV1SecretLister
+	secretLister *k8sclient.CoreV1SecretLister
 
 	// for testing
 	transport http.RoundTripper
 }
-
-var _ controllerutil.Controller = &ConsulBackupController{}
 
 func NewConsulBackupController(
 	coreSharedInformerFactory *k8sclient.InformerFactory,
@@ -61,68 +55,44 @@ func NewConsulBackupController(
 		client:            apiClient.ConsulV1alpha1,
 		coreClient:        coreClient,
 		runOutsideCluster: runOutsideCluster,
-		backupLister:      informers.ConsulBackupLister(),
-		serviceLister:     coreInformer.ServiceLister(),
 		secretLister:      coreInformer.SecretLister(),
 	}
-	b.ControllerBase = controllerutil.NewBase(
+	b.GenericControllerBase = controllerutil.NewGenericControllerBase[*consulv1alpha1.ConsulBackup](
 		"consul-backup-controller",
-		b,
+		b.newReconciler,
 		k8sClient,
 		[]cache.SharedIndexInformer{backupInformer},
 		[]cache.SharedIndexInformer{serviceInformer, secretInformer},
-		[]string{},
+		nil,
+		informers.ConsulBackupLister().Get,
+		apiClient.ConsulV1alpha1.PatchConsulBackup,
 	)
 
 	return b, nil
 }
 
-func (b *ConsulBackupController) ObjectToKeys(obj any) []string {
-	switch v := obj.(type) {
-	case *consulv1alpha1.ConsulBackup:
-		key, err := cache.MetaNamespaceKeyFunc(v)
-		if err != nil {
-			return nil
-		}
-		return []string{key}
-	default:
-		return nil
+func (b *ConsulBackupController) newReconciler() controllerutil.GenericReconciler[*consulv1alpha1.ConsulBackup] {
+	return &consulBackupReconciler{
+		client:            b.client,
+		coreClient:        b.coreClient,
+		secretLister:      b.secretLister,
+		runOutsideCluster: b.runOutsideCluster,
+		transport:         b.transport,
 	}
 }
 
-func (b *ConsulBackupController) GetObject(key string) (runtime.Object, error) {
-	namespace, name, err := cache.SplitMetaNamespaceKey(key)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
+type consulBackupReconciler struct {
+	client       *client.ConsulV1alpha1
+	coreClient   *k8sclient.Set
+	secretLister *k8sclient.CoreV1SecretLister
 
-	backup, err := b.backupLister.Get(namespace, name)
-	if err != nil && !apierrors.IsNotFound(err) {
-		return nil, xerrors.WithStack(err)
-	}
-	if apierrors.IsNotFound(err) {
-		return nil, nil
-	}
-
-	return backup, nil
+	runOutsideCluster bool
+	transport         http.RoundTripper
 }
 
-func (b *ConsulBackupController) UpdateObject(ctx context.Context, obj runtime.Object) (runtime.Object, error) {
-	backup, ok := obj.(*consulv1alpha1.ConsulBackup)
-	if !ok {
-		return nil, xerrors.Definef("unexpected object type: %T", obj).WithStack()
-	}
+var _ controllerutil.GenericReconciler[*consulv1alpha1.ConsulBackup] = (*consulBackupReconciler)(nil)
 
-	updatedBackup, err := b.client.UpdateConsulBackup(ctx, backup, metav1.UpdateOptions{})
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-
-	return updatedBackup, nil
-}
-
-func (b *ConsulBackupController) Reconcile(ctx context.Context, obj runtime.Object) error {
-	backup := obj.(*consulv1alpha1.ConsulBackup)
+func (b *consulBackupReconciler) Reconcile(ctx context.Context, backup *consulv1alpha1.ConsulBackup) error {
 	updated := backup.DeepCopy()
 	now := metav1.Now()
 
@@ -187,11 +157,11 @@ func (b *ConsulBackupController) Reconcile(ctx context.Context, obj runtime.Obje
 	return nil
 }
 
-func (b *ConsulBackupController) Finalize(ctx context.Context, obj runtime.Object) error {
-	panic("implement me")
+func (*consulBackupReconciler) Finalize(context.Context, *consulv1alpha1.ConsulBackup) error {
+	return nil
 }
 
-func (b *ConsulBackupController) storeBackupFile(
+func (b *consulBackupReconciler) storeBackupFile(
 	ctx context.Context,
 	backup *consulv1alpha1.ConsulBackup,
 	history *consulv1alpha1.ConsulBackupStatusHistory,
@@ -260,7 +230,7 @@ func (b *ConsulBackupController) storeBackupFile(
 	}
 }
 
-func (b *ConsulBackupController) rotateBackupFiles(ctx context.Context, backup *consulv1alpha1.ConsulBackup) error {
+func (b *consulBackupReconciler) rotateBackupFiles(ctx context.Context, backup *consulv1alpha1.ConsulBackup) error {
 	if backup.Spec.MaxBackups == 0 {
 		// In this case, we don't have to rotate a backup file.
 		return nil
