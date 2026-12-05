@@ -3546,8 +3546,9 @@ export declare type ResponseFinish = Message<"mono.codexel.ResponseFinish"> & {
   review?: Review;
 
   /**
-   * notified_agents are the agents which were told that the review is finished. The agents are found by the
-   * Agent and Agent-Session trailers of the changes. The sessions of the agents which are not running are resumed.
+   * notified_agents are the agents which were told that the review is finished or approved. The agents are found by
+   * the Agent and Agent-Session trailers of the changes. If the review is finished, the sessions of the agents which
+   * are not running are resumed. If the review is approved, only the running agents are told.
    *
    * @generated from field: repeated mono.codexel.Agent notified_agents = 2;
    */

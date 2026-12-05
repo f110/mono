@@ -292,8 +292,9 @@ func (h *ReviewHandler) ResolveComment(ctx context.Context, req *connect.Request
 	return connect.NewResponse(api.ResponseResolveComment_builder{Comment: toReviewComment(c)}.Build()), nil
 }
 
-// Finish tells the agents before finishing the review so that the user can retry if herdr fails. The agents are not told
-// if the review is approved because all comments are resolved.
+// Finish tells the agents before finishing the review so that the user can retry if herdr fails. If the review is
+// approved because all comments are resolved, only the running agents are told so that they can continue the work after
+// the review.
 func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.RequestFinish]) (*connect.Response[api.ResponseFinish], error) {
 	r, err := h.store.Get(ctx, req.Msg.GetReviewId())
 	if err != nil {
@@ -302,16 +303,13 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 	if r.State != review.StateOpen {
 		return nil, toReviewError(xerrors.WithMessagef(review.ErrInvalidState, "the review is %s", r.State))
 	}
-	var agents []*api.Agent
-	if r.Unresolved() {
-		repo, err := openedRepository(h.config, r.Repository)
-		if err != nil {
-			return nil, err
-		}
-		agents, err = h.notifyAgents(ctx, repo, r)
-		if err != nil {
-			return nil, err
-		}
+	repo, err := openedRepository(h.config, r.Repository)
+	if err != nil {
+		return nil, err
+	}
+	agents, err := h.notifyAgents(ctx, repo, r, r.Unresolved())
+	if err != nil {
+		return nil, err
 	}
 	r, err = h.store.Update(ctx, r.ID, func(r *review.Review) error { return r.Finish(h.now()) })
 	if err != nil {
@@ -321,9 +319,10 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 }
 
 // notifyAgents prompts the agents which created the changes of the latest round. The agents are found by the Agent and
-// Agent-Session trailers. The session of the agent which is not running is resumed in the new workspace of herdr whose
-// working directory is the repository of the review.
-func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Repository, r *review.Review) ([]*api.Agent, error) {
+// Agent-Session trailers. If unresolved is true, the session of the agent which is not running is resumed in the new
+// workspace of herdr whose working directory is the repository of the review. Otherwise the agents are told that the
+// review is approved and the agents which are not running are skipped.
+func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Repository, r *review.Review, unresolved bool) ([]*api.Agent, error) {
 	commits := make([]string, 0, len(r.Changes))
 	for _, v := range r.Changes {
 		if commit, ok := r.Commit(r.LatestRound(), v); ok {
@@ -337,33 +336,43 @@ func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Reposito
 	if err != nil {
 		return nil, toJujutsuError(err)
 	}
-	agents, err := h.herdr.ListAgents(ctx)
-	if err != nil {
-		return nil, toConnectError(err)
-	}
-
 	var sessions [][2]string
-	var notified []*herdr.Agent
 	for _, row := range rows {
 		i := slices.IndexFunc(row.Commit.Trailers, func(t jujutsu.Trailer) bool { return t.Key == jujutsu.TrailerAgent })
 		j := slices.IndexFunc(row.Commit.Trailers, func(t jujutsu.Trailer) bool { return t.Key == jujutsu.TrailerAgentSession })
 		if i == -1 || j == -1 {
 			continue
 		}
-		kind, sessionID := row.Commit.Trailers[i].Value, row.Commit.Trailers[j].Value
-		if slices.Contains(sessions, [2]string{kind, sessionID}) {
-			continue
+		if s := [2]string{row.Commit.Trailers[i].Value, row.Commit.Trailers[j].Value}; !slices.Contains(sessions, s) {
+			sessions = append(sessions, s)
 		}
-		sessions = append(sessions, [2]string{kind, sessionID})
+	}
+	if len(sessions) == 0 {
+		return nil, nil
+	}
+	agents, err := h.herdr.ListAgents(ctx)
+	if err != nil {
+		return nil, toConnectError(err)
+	}
 
+	prompt := approvedPrompt(r.ID)
+	if unresolved {
+		prompt = finishedPrompt(r.ID)
+	}
+	var notified []*herdr.Agent
+	for _, s := range sessions {
+		kind, sessionID := s[0], s[1]
 		if k := slices.IndexFunc(agents, func(v *herdr.Agent) bool {
 			a := toAgent(v, nil)
 			return a.GetKind() == kind && a.GetSessionId() == sessionID
 		}); k != -1 {
-			if err := h.herdr.PromptAgent(ctx, agents[k].PaneID, finishedPrompt(r.ID)); err != nil {
+			if err := h.herdr.PromptAgent(ctx, agents[k].PaneID, prompt); err != nil {
 				return nil, toConnectError(err)
 			}
 			notified = append(notified, agents[k])
+			continue
+		}
+		if !unresolved {
 			continue
 		}
 
@@ -377,7 +386,7 @@ func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Reposito
 		}
 		agent, err := startAgent(ctx, h.herdr, agentName(kind), kind, pane.PaneID, resume(sessionID))
 		if err == nil {
-			err = h.herdr.PromptAgent(ctx, agent.PaneID, finishedPrompt(r.ID))
+			err = h.herdr.PromptAgent(ctx, agent.PaneID, prompt)
 		}
 		if err != nil {
 			if closeErr := cleanup(context.WithoutCancel(ctx)); closeErr != nil {
@@ -406,6 +415,11 @@ func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Reposito
 func finishedPrompt(id string) string {
 	return "The code review " + id + " in Codexel is finished. Read the unresolved comments by the list_review_comments tool of the codexel MCP server. " +
 		"Address each comment, and reply to it or resolve it. Then call the start_next_round tool."
+}
+
+// approvedPrompt is the prompt to the agent when the review is approved.
+func approvedPrompt(id string) string {
+	return "The code review " + id + " in Codexel is approved. Continue the work which is instructed to do after the review if any."
 }
 
 func (h *ReviewHandler) Discard(ctx context.Context, req *connect.Request[api.RequestDiscard]) (*connect.Response[api.ResponseDiscard], error) {

@@ -346,11 +346,11 @@ export const ReviewPage = () => {
     () =>
       run(async () => {
         const res = await client.finish({ reviewId })
+        const names = res.notifiedAgents.map((a) => `${a.kind} (${a.workspaceLabel || a.paneId})`)
         if (res.review?.state === ReviewState.APPROVED) {
-          setMessage({ text: 'Approved', error: false })
+          setMessage({ text: names.length > 0 ? `Approved and notified ${names.join(', ')}` : 'Approved', error: false })
           return
         }
-        const names = res.notifiedAgents.map((a) => `${a.kind} (${a.workspaceLabel || a.paneId})`)
         setMessage({ text: names.length > 0 ? `Notified ${names.join(', ')}` : 'No agent created these changes', error: false })
       }).catch(() => {}),
     [reviewId, run],

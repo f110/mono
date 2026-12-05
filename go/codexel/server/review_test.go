@@ -67,17 +67,13 @@ func TestReviewHandler(t *testing.T) {
 	_, err = h.SetViewed(t.Context(), connect.NewRequest(api.RequestSetViewed_builder{ReviewId: new("01"), ChangeId: new("mmmm"), Path: new("a.go"), Viewed: new(true)}.Build()))
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 
-	// Finish approves the review without notifying the agents if all comments are resolved.
+	// The agents to notify are found by the commits of the repository which must be opened.
 	for _, id := range []string{"a", added.Msg.GetComment().GetId()} {
 		_, err = h.ResolveComment(t.Context(), connect.NewRequest(api.RequestResolveComment_builder{ReviewId: new("01"), CommentId: new(id), Resolved: new(true)}.Build()))
 		assertion.MustNoError(t, err)
 	}
-	approved, err := h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new("01")}.Build()))
-	assertion.MustNoError(t, err)
-	assertion.Equal(t, approved.Msg.GetReview().GetState(), api.ReviewState_REVIEW_STATE_APPROVED)
-	assertion.Len(t, approved.Msg.GetNotifiedAgents(), 0)
 	_, err = h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new("01")}.Build()))
-	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 
 	res, err := h.List(t.Context(), connect.NewRequest(api.RequestListReviews_builder{Path: new("/repo")}.Build()))
 	assertion.MustNoError(t, err)
@@ -245,7 +241,7 @@ func TestStartReviewAgent(t *testing.T) {
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 }
 
-func TestFinishResumesAgent(t *testing.T) {
+func TestFinishNotifiesAgents(t *testing.T) {
 	if *jjBinaryPath == "" {
 		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
 	}
@@ -266,12 +262,14 @@ func TestFinishResumesAgent(t *testing.T) {
 		"workspace.list":   {`"result":{"type":"workspace_list","workspaces":[{"workspace_id":"w1","label":"other"},{"workspace_id":"w2","label":"repo"}]}`},
 	})
 	h := NewReviewHandler(newConfig(t, repo), review.NewStore(newDatabase(t)), c)
-	finish := func(changeIDs ...string) (*api.Review, *connect.Response[api.ResponseFinish], error) {
+	finish := func(comment bool, changeIDs ...string) (*api.Review, *connect.Response[api.ResponseFinish], error) {
 		started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: changeIDs}.Build()))
 		assertion.MustNoError(t, err)
 		id := started.Msg.GetReview().GetId()
-		_, err = h.AddComment(t.Context(), connect.NewRequest(api.RequestAddComment_builder{ReviewId: new(id), Body: new("fix")}.Build()))
-		assertion.MustNoError(t, err)
+		if comment {
+			_, err = h.AddComment(t.Context(), connect.NewRequest(api.RequestAddComment_builder{ReviewId: new(id), Body: new("fix")}.Build()))
+			assertion.MustNoError(t, err)
+		}
 		res, err := h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new(id)}.Build()))
 		got, getErr := h.Get(t.Context(), connect.NewRequest(api.RequestGetReview_builder{Id: new(id)}.Build()))
 		assertion.MustNoError(t, getErr)
@@ -279,7 +277,7 @@ func TestFinishResumesAgent(t *testing.T) {
 	}
 
 	// The running agent is notified and the session of the exited agent is resumed in the new workspace of the repository.
-	r, res, err := finish(changes...)
+	r, res, err := finish(true, changes...)
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, r.GetState(), api.ReviewState_REVIEW_STATE_FINISHED)
 	reqs := received()
@@ -294,10 +292,23 @@ func TestFinishResumesAgent(t *testing.T) {
 	assertion.Equal(t, res.Msg.GetNotifiedAgents()[1].GetWorkspaceLabel(), "repo")
 
 	// The review stays open and the workspace is closed if the agent fails to start.
-	r, _, err = finish(changes[1])
+	r, _, err = finish(true, changes[1])
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeUnknown)
 	assertion.Equal(t, r.GetState(), api.ReviewState_REVIEW_STATE_OPEN)
 	assertion.Equal(t, methods(received()[len(reqs):]), []string{"agent.list", "workspace.create", "agent.start", "workspace.close"})
+
+	// Only the running agent is told that the review is approved. The session of the exited agent is not resumed.
+	reqs = received()
+	r, res, err = finish(false, changes...)
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, r.GetState(), api.ReviewState_REVIEW_STATE_APPROVED)
+	reqs = received()[len(reqs):]
+	assertion.Equal(t, methods(reqs), []string{"agent.list", "agent.prompt", "workspace.list"})
+	assertion.Equal(t, reqs[1].Params["target"], any("w1:p1"))
+	assertion.Contains(t, reqs[1].Params["text"].(string), r.GetId())
+	assertion.Contains(t, reqs[1].Params["text"].(string), "approved")
+	assertion.MustLen(t, res.Msg.GetNotifiedAgents(), 1)
+	assertion.Equal(t, res.Msg.GetNotifiedAgents()[0].GetPaneId(), "w1:p1")
 }
 
 func TestListUnreviewedCommits(t *testing.T) {
@@ -313,7 +324,8 @@ func TestListUnreviewedCommits(t *testing.T) {
 	runCommand(t, repo, "jj", "bookmark", "create", "feature", "--revision=@-")
 	approved := runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@---", "--template=change_id.short()")
 	conf := newConfig(t, repo)
-	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), nil)
+	c, _ := startHerdrWithSequence(t, map[string][]string{"agent.list": {`"result":{"type":"agent_list","agents":[]}`}})
+	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), c)
 	started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: []string{approved}}.Build()))
 	assertion.MustNoError(t, err)
 	_, err = h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new(started.Msg.GetReview().GetId())}.Build()))
