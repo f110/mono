@@ -16,6 +16,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/database/dao/daotest"
 	"go.f110.dev/mono/go/build/model"
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
 	"go.f110.dev/mono/go/testing/assertion"
 )
@@ -63,11 +64,13 @@ func TestExtractRepositoryFromPayload(t *testing.T) {
 
 type fakeBuilder struct {
 	Builder
-	job *config.JobV2
+	job          *config.JobV2
+	isMainBranch bool
 }
 
-func (b *fakeBuilder) Build(_ context.Context, _ *database.SourceRepository, job *config.JobV2, _, _, _ string, _, _ []string, _ string, _ bool) ([]*database.Task, error) {
+func (b *fakeBuilder) Build(_ context.Context, _ *database.SourceRepository, job *config.JobV2, _, _, _ string, _, _ []string, _ string, isMainBranch bool) ([]*database.Task, error) {
 	b.job = job
+	b.isMainBranch = isMainBranch
 	return []*database.Task{{Id: 1}}, nil
 }
 
@@ -126,6 +129,48 @@ func TestInvokeJob(t *testing.T) {
 			}
 			assertion.MustNoError(t, err)
 			assertion.Equal(t, tc.Args, builder.job.Args)
+		})
+	}
+}
+
+func TestInvokeJob_restartTask(t *testing.T) {
+	logger.Init()
+
+	job := &config.JobV2{
+		Name:      "test",
+		Command:   "test",
+		Targets:   []string{"//..."},
+		Platforms: []string{"linux_amd64"},
+	}
+	conf, err := config.MarshalJob(job)
+	assertion.MustNoError(t, err)
+
+	cases := []struct {
+		Name    string
+		IsTrunk bool
+	}{
+		{Name: "Trunk", IsTrunk: true},
+		{Name: "Not trunk", IsTrunk: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			taskDAO := daotest.NewTask()
+			taskDAO.RegisterSelect(1, &database.Task{
+				Id:                     1,
+				Repository:             &database.SourceRepository{Id: 1, Url: "https://github.com/f110/mono"},
+				RepositoryId:           1,
+				JobName:                job.Name,
+				ParsedJobConfiguration: conf,
+				Revision:               "abcdef",
+				IsTrunk:                tc.IsTrunk,
+			})
+			builder := &fakeBuilder{}
+			s := &apiService{builder: builder, dao: dao.Options{Task: taskDAO}}
+
+			_, err := s.InvokeJob(context.Background(), api.RequestInvokeJob_builder{TaskId: new(int32(1))}.Build())
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, builder.isMainBranch, tc.IsTrunk)
 		})
 	}
 }

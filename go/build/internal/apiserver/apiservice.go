@@ -266,7 +266,7 @@ func (s *apiService) InvokeJob(ctx context.Context, req *api.RequestInvokeJob) (
 			jobConfiguration.Targets,
 			jobConfiguration.Platforms,
 			"api",
-			false,
+			task.IsTrunk,
 		)
 		if err != nil {
 			logger.Log.Warn("Failed build job", logger.E(err))
