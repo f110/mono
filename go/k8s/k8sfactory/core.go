@@ -34,15 +34,20 @@ func Ready(v any) {
 	if !ok {
 		return
 	}
+	if p.Status == nil {
+		p.Status = &corev1.PodStatus{}
+	}
 	p.Status.Phase = corev1.PodPhaseRunning
 	containerStatus := make([]corev1.ContainerStatus, 0)
-	for _, v := range p.Spec.Containers {
-		containerStatus = append(containerStatus, corev1.ContainerStatus{
-			Name:    v.Name,
-			Ready:   true,
-			Image:   v.Image,
-			Started: true,
-		})
+	if p.Spec != nil {
+		for _, v := range p.Spec.Containers {
+			containerStatus = append(containerStatus, corev1.ContainerStatus{
+				Name:    v.Name,
+				Ready:   true,
+				Image:   v.Image,
+				Started: true,
+			})
+		}
 	}
 	p.Status.ContainerStatuses = containerStatus
 	p.Status.Conditions = append(p.Status.Conditions, corev1.PodCondition{
@@ -60,6 +65,9 @@ func NotReady(v any) {
 		return
 	}
 
+	if p.Status == nil {
+		p.Status = &corev1.PodStatus{}
+	}
 	p.Status.Phase = corev1.PodPhaseRunning
 	p.Status.Conditions = append(p.Status.Conditions, corev1.PodCondition{
 		Type:               corev1.PodConditionTypeReady,
@@ -67,13 +75,15 @@ func NotReady(v any) {
 		LastTransitionTime: new(metav1.Now()),
 	})
 	containerStatus := make([]corev1.ContainerStatus, 0)
-	for _, v := range p.Spec.Containers {
-		containerStatus = append(containerStatus, corev1.ContainerStatus{
-			Name:    v.Name,
-			Image:   v.Image,
-			Ready:   false,
-			Started: true,
-		})
+	if p.Spec != nil {
+		for _, v := range p.Spec.Containers {
+			containerStatus = append(containerStatus, corev1.ContainerStatus{
+				Name:    v.Name,
+				Image:   v.Image,
+				Ready:   false,
+				Started: true,
+			})
+		}
 	}
 	p.Status.ContainerStatuses = containerStatus
 }
@@ -83,6 +93,9 @@ func PodSucceeded(v any) {
 	if !ok {
 		return
 	}
+	if p.Status == nil {
+		p.Status = &corev1.PodStatus{}
+	}
 	p.Status.Phase = corev1.PodPhaseSucceeded
 }
 
@@ -90,6 +103,9 @@ func PodFailed(v any) {
 	p, ok := v.(*corev1.Pod)
 	if !ok {
 		return
+	}
+	if p.Status == nil {
+		p.Status = &corev1.PodStatus{}
 	}
 	p.Status.Phase = corev1.PodPhaseFailed
 }
