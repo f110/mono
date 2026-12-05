@@ -7,10 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
 	"go.f110.dev/kubeproto/go/apis/metav1"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	k8smetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -171,7 +176,9 @@ type restBackend struct {
 	client *rest.RESTClient
 }
 
-func (r *restBackend) Get(ctx context.Context, resourceName, namespace, name string, opts metav1.GetOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) Get(ctx context.Context, resourceName, namespace, name string, opts metav1.GetOptions, result runtime.Object) (_ runtime.Object, err error) {
+	ctx, span := startSpan(ctx, "get", resourceName, namespace, name)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Get().
 		Namespace(namespace).
 		Resource(resourceName).
@@ -181,7 +188,9 @@ func (r *restBackend) Get(ctx context.Context, resourceName, namespace, name str
 		Into(result)
 }
 
-func (r *restBackend) List(ctx context.Context, resourceName, namespace string, opts metav1.ListOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) List(ctx context.Context, resourceName, namespace string, opts metav1.ListOptions, result runtime.Object) (_ runtime.Object, err error) {
+	ctx, span := startSpan(ctx, "list", resourceName, namespace, "")
+	defer func() { endSpan(span, err) }()
 	var timeout time.Duration
 	if opts.TimeoutSeconds > 0 {
 		timeout = time.Duration(opts.TimeoutSeconds) * time.Second
@@ -195,12 +204,14 @@ func (r *restBackend) List(ctx context.Context, resourceName, namespace string, 
 		Into(result)
 }
 
-func (r *restBackend) Create(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.CreateOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) Create(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.CreateOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "create", resourceName, meta.Namespace, meta.Name)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Post().
 		Namespace(meta.Namespace).
 		Resource(resourceName).
@@ -210,12 +221,14 @@ func (r *restBackend) Create(ctx context.Context, resourceName string, obj runti
 		Into(result)
 }
 
-func (r *restBackend) Update(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) Update(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "update", resourceName, meta.Namespace, meta.Name)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Put().
 		Namespace(meta.Namespace).
 		Resource(resourceName).
@@ -226,12 +239,14 @@ func (r *restBackend) Update(ctx context.Context, resourceName string, obj runti
 		Into(result)
 }
 
-func (r *restBackend) UpdateStatus(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) UpdateStatus(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "update", resourceName, meta.Namespace, meta.Name, "status")
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Put().
 		Namespace(meta.Namespace).
 		Resource(resourceName).
@@ -243,12 +258,14 @@ func (r *restBackend) UpdateStatus(ctx context.Context, resourceName string, obj
 		Into(result)
 }
 
-func (r *restBackend) Apply(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) Apply(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "patch", resourceName, meta.Namespace, meta.Name)
+	defer func() { endSpan(span, err) }()
 	patch, err := encodeApplyPatch(obj)
 	if err != nil {
 		return nil, err
@@ -264,12 +281,14 @@ func (r *restBackend) Apply(ctx context.Context, resourceName string, obj runtim
 		Into(result)
 }
 
-func (r *restBackend) ApplyStatus(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) ApplyStatus(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "patch", resourceName, meta.Namespace, meta.Name, "status")
+	defer func() { endSpan(span, err) }()
 	patch, err := encodeApplyStatusPatch(obj)
 	if err != nil {
 		return nil, err
@@ -286,7 +305,9 @@ func (r *restBackend) ApplyStatus(ctx context.Context, resourceName string, obj 
 		Into(result)
 }
 
-func (r *restBackend) Patch(ctx context.Context, resourceName, namespace, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, result runtime.Object, subresources ...string) (runtime.Object, error) {
+func (r *restBackend) Patch(ctx context.Context, resourceName, namespace, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, result runtime.Object, subresources ...string) (_ runtime.Object, err error) {
+	ctx, span := startSpan(ctx, "patch", resourceName, namespace, name, subresources...)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Patch(pt).
 		Namespace(namespace).
 		Resource(resourceName).
@@ -298,7 +319,9 @@ func (r *restBackend) Patch(ctx context.Context, resourceName, namespace, name s
 		Into(result)
 }
 
-func (r *restBackend) Delete(ctx context.Context, gvr schema.GroupVersionResource, namespace, name string, opts metav1.DeleteOptions) error {
+func (r *restBackend) Delete(ctx context.Context, gvr schema.GroupVersionResource, namespace, name string, opts metav1.DeleteOptions) (err error) {
+	ctx, span := startSpan(ctx, "delete", gvr.Resource, namespace, name)
+	defer func() { endSpan(span, err) }()
 	return r.client.Delete().
 		Namespace(namespace).
 		Resource(gvr.Resource).
@@ -308,7 +331,9 @@ func (r *restBackend) Delete(ctx context.Context, gvr schema.GroupVersionResourc
 		Error()
 }
 
-func (r *restBackend) Watch(ctx context.Context, gvr schema.GroupVersionResource, namespace string, opts metav1.ListOptions) (watch.Interface, error) {
+func (r *restBackend) Watch(ctx context.Context, gvr schema.GroupVersionResource, namespace string, opts metav1.ListOptions) (_ watch.Interface, err error) {
+	ctx, span := startSpan(ctx, "watch", gvr.Resource, namespace, "")
+	defer func() { endSpan(span, err) }()
 	var timeout time.Duration
 	if opts.TimeoutSeconds > 0 {
 		timeout = time.Duration(opts.TimeoutSeconds) * time.Second
@@ -322,7 +347,9 @@ func (r *restBackend) Watch(ctx context.Context, gvr schema.GroupVersionResource
 		Watch(ctx)
 }
 
-func (r *restBackend) GetClusterScoped(ctx context.Context, resourceName, name string, opts metav1.GetOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) GetClusterScoped(ctx context.Context, resourceName, name string, opts metav1.GetOptions, result runtime.Object) (_ runtime.Object, err error) {
+	ctx, span := startSpan(ctx, "get", resourceName, "", name)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Get().
 		Resource(resourceName).
 		Name(name).
@@ -331,7 +358,9 @@ func (r *restBackend) GetClusterScoped(ctx context.Context, resourceName, name s
 		Into(result)
 }
 
-func (r *restBackend) ListClusterScoped(ctx context.Context, resourceName string, opts metav1.ListOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) ListClusterScoped(ctx context.Context, resourceName string, opts metav1.ListOptions, result runtime.Object) (_ runtime.Object, err error) {
+	ctx, span := startSpan(ctx, "list", resourceName, "", "")
+	defer func() { endSpan(span, err) }()
 	var timeout time.Duration
 	if opts.TimeoutSeconds > 0 {
 		timeout = time.Duration(opts.TimeoutSeconds) * time.Second
@@ -344,7 +373,13 @@ func (r *restBackend) ListClusterScoped(ctx context.Context, resourceName string
 		Into(result)
 }
 
-func (r *restBackend) CreateClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.CreateOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) CreateClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.CreateOptions, result runtime.Object) (_ runtime.Object, err error) {
+	m := obj.(metav1.Object)
+	if m == nil {
+		return nil, errors.New("obj is not implement metav1.Object")
+	}
+	ctx, span := startSpan(ctx, "create", resourceName, "", m.GetObjectMeta().Name)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Post().
 		Resource(resourceName).
 		VersionedParams(&opts, ParameterCodec).
@@ -353,12 +388,14 @@ func (r *restBackend) CreateClusterScoped(ctx context.Context, resourceName stri
 		Into(result)
 }
 
-func (r *restBackend) UpdateClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) UpdateClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "update", resourceName, "", meta.Name)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Put().
 		Resource(resourceName).
 		Name(meta.Name).
@@ -368,12 +405,14 @@ func (r *restBackend) UpdateClusterScoped(ctx context.Context, resourceName stri
 		Into(result)
 }
 
-func (r *restBackend) UpdateStatusClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) UpdateStatusClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.UpdateOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "update", resourceName, "", meta.Name, "status")
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Put().
 		Resource(resourceName).
 		Name(meta.Name).
@@ -384,12 +423,14 @@ func (r *restBackend) UpdateStatusClusterScoped(ctx context.Context, resourceNam
 		Into(result)
 }
 
-func (r *restBackend) ApplyClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) ApplyClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "patch", resourceName, "", meta.Name)
+	defer func() { endSpan(span, err) }()
 	patch, err := encodeApplyPatch(obj)
 	if err != nil {
 		return nil, err
@@ -404,12 +445,14 @@ func (r *restBackend) ApplyClusterScoped(ctx context.Context, resourceName strin
 		Into(result)
 }
 
-func (r *restBackend) ApplyStatusClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (runtime.Object, error) {
+func (r *restBackend) ApplyStatusClusterScoped(ctx context.Context, resourceName string, obj runtime.Object, opts metav1.ApplyOptions, result runtime.Object) (_ runtime.Object, err error) {
 	m := obj.(metav1.Object)
 	if m == nil {
 		return nil, errors.New("obj is not implement metav1.Object")
 	}
 	meta := m.GetObjectMeta()
+	ctx, span := startSpan(ctx, "patch", resourceName, "", meta.Name, "status")
+	defer func() { endSpan(span, err) }()
 	patch, err := encodeApplyStatusPatch(obj)
 	if err != nil {
 		return nil, err
@@ -425,7 +468,9 @@ func (r *restBackend) ApplyStatusClusterScoped(ctx context.Context, resourceName
 		Into(result)
 }
 
-func (r *restBackend) PatchClusterScoped(ctx context.Context, resourceName, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, result runtime.Object, subresources ...string) (runtime.Object, error) {
+func (r *restBackend) PatchClusterScoped(ctx context.Context, resourceName, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, result runtime.Object, subresources ...string) (_ runtime.Object, err error) {
+	ctx, span := startSpan(ctx, "patch", resourceName, "", name, subresources...)
+	defer func() { endSpan(span, err) }()
 	return result, r.client.Patch(pt).
 		Resource(resourceName).
 		Name(name).
@@ -472,7 +517,9 @@ func encodeApplyStatusPatch(obj runtime.Object) ([]byte, error) {
 	return json.Marshal(statusPatch)
 }
 
-func (r *restBackend) DeleteClusterScoped(ctx context.Context, gvr schema.GroupVersionResource, name string, opts metav1.DeleteOptions) error {
+func (r *restBackend) DeleteClusterScoped(ctx context.Context, gvr schema.GroupVersionResource, name string, opts metav1.DeleteOptions) (err error) {
+	ctx, span := startSpan(ctx, "delete", gvr.Resource, "", name)
+	defer func() { endSpan(span, err) }()
 	return r.client.Delete().
 		Resource(gvr.Resource).
 		Name(name).
@@ -481,7 +528,9 @@ func (r *restBackend) DeleteClusterScoped(ctx context.Context, gvr schema.GroupV
 		Error()
 }
 
-func (r *restBackend) WatchClusterScoped(ctx context.Context, gvr schema.GroupVersionResource, opts metav1.ListOptions) (watch.Interface, error) {
+func (r *restBackend) WatchClusterScoped(ctx context.Context, gvr schema.GroupVersionResource, opts metav1.ListOptions) (_ watch.Interface, err error) {
+	ctx, span := startSpan(ctx, "watch", gvr.Resource, "", "")
+	defer func() { endSpan(span, err) }()
 	var timeout time.Duration
 	if opts.TimeoutSeconds > 0 {
 		timeout = time.Duration(opts.TimeoutSeconds) * time.Second
@@ -496,6 +545,35 @@ func (r *restBackend) WatchClusterScoped(ctx context.Context, gvr schema.GroupVe
 
 func (r *restBackend) RESTClient() *rest.RESTClient {
 	return r.client
+}
+
+// startSpan starts the span of the request to the API server with the global TracerProvider.
+// verb is the verb of Kubernetes (get, list, watch, create, update, patch or delete). The apply request is "patch".
+// The attributes of the span are k8s.client.verb, k8s.client.resource, k8s.client.subresource, k8s.client.namespace and k8s.client.name.
+// The empty value is not set as the attribute.
+func startSpan(ctx context.Context, verb, resource, namespace, name string, subresources ...string) (context.Context, trace.Span) {
+	attrs := []attribute.KeyValue{
+		attribute.String("k8s.client.verb", verb),
+		attribute.String("k8s.client.resource", resource),
+	}
+	if len(subresources) > 0 {
+		attrs = append(attrs, attribute.String("k8s.client.subresource", strings.Join(subresources, "/")))
+	}
+	if namespace != "" {
+		attrs = append(attrs, attribute.String("k8s.client.namespace", namespace))
+	}
+	if name != "" {
+		attrs = append(attrs, attribute.String("k8s.client.name", name))
+	}
+	return otel.Tracer("go.f110.dev/kubeproto").Start(ctx, verb+" "+resource, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(attrs...))
+}
+
+func endSpan(span trace.Span, err error) {
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	span.End()
 }
 
 type ConsulV1alpha1 struct {

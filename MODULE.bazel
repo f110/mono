@@ -127,6 +127,8 @@ use_repo(
     "io_k8s_sigs_kind",
     "io_k8s_sigs_secrets_store_csi_driver",
     "io_k8s_sigs_structured_merge_diff_v6",
+    "io_opentelemetry_go_otel",
+    "io_opentelemetry_go_otel_trace",
     "land_oras_oras_go_v2",
     "net_starlark_go",
     "org_cuelang_go",
@@ -164,7 +166,7 @@ git_override(
 
 git_override(
     module_name = "dev_f110_kubeproto",
-    commit = "9f62221b3072193e7c7d5a05aa736e5ca44924c3",
+    commit = "5fdc944283cdbbd4693f59de11ec142ab2fc3c56",
     remote = "https://github.com/f110/kubeproto",
 )
 
