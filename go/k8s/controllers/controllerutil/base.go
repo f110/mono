@@ -6,11 +6,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"go.f110.dev/kubeproto/go/apis/metav1"
 	"go.f110.dev/xerrors"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
+	"go.opentelemetry.io/otel/trace"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -25,6 +33,12 @@ import (
 	"go.f110.dev/mono/go/k8s/client"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/parallel"
+)
+
+const (
+	tracerName          = "go.f110.dev/mono/go/k8s/controllers/controllerutil"
+	changedAttributeKey = attribute.Key("k8s.controller.changed")
+	clientVerbKey       = attribute.Key("k8s.client.verb")
 )
 
 type Controller interface {
@@ -277,6 +291,8 @@ type GenericReconciler[T runtime.Object] interface {
 }
 
 type GenericControllerBase[T runtime.Object] struct {
+	name          string
+	tracer        trace.Tracer
 	log           *slog.Logger
 	recorder      record.EventRecorder
 	queue         *WorkQueue
@@ -308,6 +324,8 @@ func NewGenericControllerBase[T runtime.Object](
 	recorder := eventBroadcaster.NewRecorder(client.Scheme, corev1.EventSource{Component: name})
 
 	return &GenericControllerBase[T]{
+		name:          name,
+		tracer:        otel.Tracer(tracerName),
 		log:           l,
 		recorder:      recorder,
 		queue:         NewWorkQueue(name),
@@ -391,7 +409,7 @@ func (b *GenericControllerBase[T]) worker(ctx context.Context) {
 	}
 }
 
-func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string) error {
+func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string) (err error) {
 	defer b.queue.Done(key)
 
 	namespace, name, err := cache.SplitMetaNamespaceKey(key)
@@ -414,11 +432,30 @@ func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string
 	if err != nil {
 		return err
 	}
+	spanName := "Reconcile"
+	if !objMeta.GetDeletionTimestamp().IsZero() {
+		spanName = "Finalize"
+	}
+	ctx, span := b.tracer.Start(ctx, spanName, trace.WithAttributes(
+		attribute.String("k8s.controller.name", b.name),
+		attribute.String("k8s.namespace.name", objMeta.GetNamespace()),
+		attribute.String("k8s.object.name", objMeta.GetName()),
+		attribute.String("k8s.object.resource_version", objMeta.GetResourceVersion()),
+		attribute.Int64("k8s.object.generation", objMeta.GetGeneration()),
+	))
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
 	if objMeta.GetDeletionTimestamp().IsZero() {
 		var updatedFinalizers bool
 		for _, finalizer := range b.finalizers {
 			if !containsString(objMeta.GetFinalizers(), finalizer) {
 				updatedFinalizers = true
+				span.AddEvent("AddFinalizer", trace.WithAttributes(attribute.String("k8s.object.finalizer", finalizer)))
 				objMeta.SetFinalizers(append(objMeta.GetFinalizers(), finalizer))
 			}
 		}
@@ -457,6 +494,7 @@ func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string
 	if err != nil {
 		if errors.Is(err, &RetryError{}) {
 			logger.Log.Debug("Retry queue", logger.E(err), slog.String("name", objMeta.GetName()), slog.String("namespace", objMeta.GetNamespace()))
+			span.AddEvent("Retry", trace.WithAttributes(attribute.String("error", err.Error())))
 			b.queue.AddRateLimited(obj)
 			return nil
 		}
@@ -491,6 +529,36 @@ func (b *GenericControllerBase[T]) onUpdate(old, cur any) {
 	}
 
 	b.enqueue(cur)
+
+	var statuses [2]string
+	for i, v := range []any{old, cur} {
+		u, err := runtime.DefaultUnstructuredConverter.ToUnstructured(v)
+		if err != nil {
+			return
+		}
+		status, ok := u["status"]
+		if !ok {
+			return
+		}
+		buf, err := json.Marshal(status)
+		if err != nil {
+			return
+		}
+		statuses[i] = string(buf)
+	}
+	if statuses[0] == statuses[1] {
+		return
+	}
+	_, span := b.tracer.Start(context.Background(), "StatusChanged", trace.WithAttributes(
+		attribute.String("k8s.controller.name", b.name),
+		attribute.String("k8s.namespace.name", curObj.GetNamespace()),
+		attribute.String("k8s.object.name", curObj.GetName()),
+		attribute.String("k8s.object.resource_version", curObj.GetResourceVersion()),
+		attribute.Int64("k8s.object.generation", curObj.GetGeneration()),
+		attribute.String("k8s.object.status.old", statuses[0]),
+		attribute.String("k8s.object.status.new", statuses[1]),
+	))
+	span.End()
 }
 
 func (b *GenericControllerBase[T]) onDelete(obj any) {
@@ -510,4 +578,79 @@ func (b *GenericControllerBase[T]) enqueue(obj any) {
 	}
 	b.Log().Debug("Enqueue", slog.String("key", key))
 	b.queue.Add(key)
+}
+
+// SpanProcessor buffers the spans of the reconciliation and passes them to the next processor
+// only when the reconciliation changed something or failed.
+type SpanProcessor struct {
+	next sdktrace.SpanProcessor
+
+	mu     sync.Mutex
+	traces map[trace.TraceID][]sdktrace.ReadOnlySpan
+}
+
+func NewSpanProcessor(next sdktrace.SpanProcessor) *SpanProcessor {
+	return &SpanProcessor{next: next, traces: make(map[trace.TraceID][]sdktrace.ReadOnlySpan)}
+}
+
+func (p *SpanProcessor) OnStart(parent context.Context, s sdktrace.ReadWriteSpan) {
+	if !s.Parent().IsValid() && s.InstrumentationScope().Name == tracerName && (s.Name() == "Reconcile" || s.Name() == "Finalize") {
+		p.mu.Lock()
+		p.traces[s.SpanContext().TraceID()] = nil
+		p.mu.Unlock()
+	}
+	p.next.OnStart(parent, s)
+}
+
+func (p *SpanProcessor) OnEnd(s sdktrace.ReadOnlySpan) {
+	traceID := s.SpanContext().TraceID()
+	p.mu.Lock()
+	spans, ok := p.traces[traceID]
+	if !ok {
+		p.mu.Unlock()
+		p.next.OnEnd(s)
+		return
+	}
+	spans = append(spans, s)
+	if s.Parent().IsValid() {
+		p.traces[traceID] = spans
+		p.mu.Unlock()
+		return
+	}
+	delete(p.traces, traceID)
+	p.mu.Unlock()
+
+	export := s.Status().Code == codes.Error
+	for _, span := range spans {
+		for _, kv := range span.Attributes() {
+			switch kv.Key {
+			case changedAttributeKey:
+				export = export || kv.Value.AsBool()
+			case clientVerbKey:
+				export = export || slices.Contains([]string{"create", "update", "patch", "delete"}, kv.Value.AsString())
+			case semconv.HTTPRequestMethodKey:
+				export = export || !slices.Contains([]string{http.MethodGet, http.MethodHead, http.MethodOptions}, kv.Value.AsString())
+			}
+		}
+	}
+	if !export {
+		return
+	}
+	for _, span := range spans {
+		p.next.OnEnd(span)
+	}
+}
+
+func (p *SpanProcessor) Shutdown(ctx context.Context) error {
+	return p.next.Shutdown(ctx)
+}
+
+func (p *SpanProcessor) ForceFlush(ctx context.Context) error {
+	return p.next.ForceFlush(ctx)
+}
+
+// MarkChanged records that the reconciliation changed the external resource.
+// The reconciler should call it when it calls the API which changes the resource without HTTP.
+func MarkChanged(ctx context.Context) {
+	trace.SpanFromContext(ctx).SetAttributes(changedAttributeKey.Bool(true))
 }

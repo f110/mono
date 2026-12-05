@@ -112,7 +112,7 @@ func (u *grafanaReconciler) Reconcile(ctx context.Context, obj *grafanav1alpha1.
 		return xerrors.WithStack(err)
 	}
 
-	if err := u.ensureUsers(app, users); err != nil {
+	if err := u.ensureUsers(ctx, app, users); err != nil {
 		return xerrors.WithStack(err)
 	}
 
@@ -131,7 +131,7 @@ func (u *grafanaReconciler) Finalize(ctx context.Context, obj *grafanav1alpha1.G
 	return nil
 }
 
-func (u *grafanaReconciler) ensureUsers(app *grafanav1alpha1.Grafana, users []*grafanav1alpha1.GrafanaUser) error {
+func (u *grafanaReconciler) ensureUsers(ctx context.Context, app *grafanav1alpha1.Grafana, users []*grafanav1alpha1.GrafanaUser) error {
 	u.logger.Debug("users", slog.Int("len", len(users)))
 	secret, err := u.secretLister.Get(app.Namespace, app.Spec.AdminPasswordSecret.Name)
 	if err != nil {
@@ -157,7 +157,7 @@ func (u *grafanaReconciler) ensureUsers(app *grafanav1alpha1.Grafana, users []*g
 		allUsers[v.Spec.Email] = v
 	}
 
-	currentUsers, err := grafanaClient.Users()
+	currentUsers, err := grafanaClient.Users(ctx)
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
@@ -181,7 +181,7 @@ func (u *grafanaReconciler) ensureUsers(app *grafanav1alpha1.Grafana, users []*g
 		s := strings.Split(grafanaUser.Spec.Email, "@")
 		name := s[0]
 		u.logger.Info("Add User", slog.String("email", grafanaUser.Spec.Email), slog.String("name", name))
-		if err := grafanaClient.AddUser(&grafana.User{Name: name, Login: name, Email: grafanaUser.Spec.Email, Password: stringsutil.RandomString(32)}); err != nil {
+		if err := grafanaClient.AddUser(ctx, &grafana.User{Name: name, Login: name, Email: grafanaUser.Spec.Email, Password: stringsutil.RandomString(32)}); err != nil {
 			u.logger.Warn("Failed add user", slog.String("email", email), logger.E(err))
 		}
 	}
@@ -194,12 +194,12 @@ func (u *grafanaReconciler) ensureUsers(app *grafanav1alpha1.Grafana, users []*g
 		}
 		grafanaUser := currentUsersMap[email]
 		u.logger.Info("Delete User", slog.Int("id", grafanaUser.Id))
-		if err := grafanaClient.DeleteUser(grafanaUser.Id); err != nil {
+		if err := grafanaClient.DeleteUser(ctx, grafanaUser.Id); err != nil {
 			u.logger.Warn("Failed delete user", slog.String("email", grafanaUser.Email), slog.Int("id", grafanaUser.Id), logger.E(err))
 		}
 	}
 
-	currentUsers, err = grafanaClient.Users()
+	currentUsers, err = grafanaClient.Users(ctx)
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
@@ -210,7 +210,7 @@ func (u *grafanaReconciler) ensureUsers(app *grafanav1alpha1.Grafana, users []*g
 		}
 		if grafanaUser.Spec.Admin != v.IsAdmin {
 			u.logger.Info("Change user permission", slog.Int("id", v.Id), slog.String("email", v.Email), slog.Bool("admin", grafanaUser.Spec.Admin))
-			if err := grafanaClient.ChangeUserPermission(v.Id, grafanaUser.Spec.Admin); err != nil {
+			if err := grafanaClient.ChangeUserPermission(ctx, v.Id, grafanaUser.Spec.Admin); err != nil {
 				u.logger.Warn("Failed change user permission", slog.String("email", v.Email), slog.Bool("admin", v.IsAdmin))
 			}
 		}

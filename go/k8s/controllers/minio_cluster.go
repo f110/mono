@@ -21,6 +21,7 @@ import (
 	"go.f110.dev/kubeproto/go/apis/metav1"
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/labels"
@@ -337,9 +338,14 @@ func (m *minIOClusterReconciler) ensureBuckets(ctx *reconcileContext) error {
 	}
 
 	creds := credentials.NewStaticV4(defaultMinIOClusterAdminUser, string(ctx.secret.Data["password"]), "")
+	transport, err := minio.DefaultTransport(false)
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
 	mc, err := minio.New(instanceEndpoint, &minio.Options{
-		Creds:  creds,
-		Secure: false,
+		Creds:     creds,
+		Secure:    false,
+		Transport: otelhttp.NewTransport(transport),
 	})
 	if err != nil {
 		return xerrors.WithStack(err)
@@ -432,7 +438,7 @@ func (m *minIOClusterReconciler) setupOIDC(ctx *reconcileContext) error {
 	}
 
 	creds := credentials.NewStaticV4(defaultMinIOClusterAdminUser, string(ctx.secret.Data["password"]), "")
-	adminClient, err := madmin.NewWithOptions(instanceEndpoint, &madmin.Options{Creds: creds, Secure: false})
+	adminClient, err := madmin.NewWithOptions(instanceEndpoint, &madmin.Options{Creds: creds, Secure: false, Transport: otelhttp.NewTransport(madmin.DefaultTransport(false))})
 	if err != nil {
 		return xerrors.WithStack(err)
 	}

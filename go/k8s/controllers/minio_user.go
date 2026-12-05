@@ -14,6 +14,7 @@ import (
 	"go.f110.dev/kubeproto/go/apis/metav1"
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
@@ -105,6 +106,10 @@ func NewMinIOUserController(
 }
 
 func (c *MinIOUserController) newReconciler() controllerutil.GenericReconciler[*miniov1alpha1.MinIOUser] {
+	transport := c.transport
+	if transport == nil {
+		transport = madmin.DefaultTransport(false)
+	}
 	return &minIOUserReconciler{
 		coreClient:        c.coreClient,
 		mClient:           c.mClient,
@@ -115,7 +120,7 @@ func (c *MinIOUserController) newReconciler() controllerutil.GenericReconciler[*
 		instanceLister:    c.instanceLister,
 		clusterLister:     c.clusterLister,
 		logger:            c.Log(),
-		transport:         c.transport,
+		transport:         otelhttp.NewTransport(transport),
 		runOutsideCluster: c.runOutsideCluster,
 	}
 }
@@ -220,11 +225,9 @@ func (u *minIOUserReconciler) makeUserForMinIOInstance(ctx context.Context, mini
 	}
 
 	opts := &madmin.Options{
-		Creds:  credentials.NewStaticV4(string(creds.Data["accesskey"]), string(creds.Data["secretkey"]), ""),
-		Secure: false,
-	}
-	if u.transport != nil {
-		opts.Transport = u.transport
+		Creds:     credentials.NewStaticV4(string(creds.Data["accesskey"]), string(creds.Data["secretkey"]), ""),
+		Secure:    false,
+		Transport: u.transport,
 	}
 	adminClient, err := madmin.NewWithOptions(instanceEndpoint, opts)
 	if err != nil {
@@ -265,10 +268,7 @@ func (u *minIOUserReconciler) makeUserForCluster(ctx context.Context, minioUser 
 		defer forwarder.Close()
 	}
 
-	opts := &madmin.Options{Creds: credentials.NewStaticV4(defaultMinIOClusterAdminUser, string(sc.Data["password"]), ""), Secure: false}
-	if u.transport != nil {
-		opts.Transport = u.transport
-	}
+	opts := &madmin.Options{Creds: credentials.NewStaticV4(defaultMinIOClusterAdminUser, string(sc.Data["password"]), ""), Secure: false, Transport: u.transport}
 	adminClient, err := madmin.NewWithOptions(instanceEndpoint, opts)
 	if err != nil {
 		return xerrors.WithStack(err)
@@ -467,6 +467,7 @@ func (u *minIOUserReconciler) deleteUserFromInstance(ctx context.Context, minioU
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
+	adminClient.SetCustomTransport(u.transport)
 
 	if err := adminClient.RemoveUser(ctx, string(secret.Data["accesskey"])); err != nil {
 		return xerrors.WithStack(err)
@@ -505,9 +506,7 @@ func (u *minIOUserReconciler) deleteUserFromCluster(ctx context.Context, minioUs
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	if u.transport != nil {
-		adminClient.SetCustomTransport(u.transport)
-	}
+	adminClient.SetCustomTransport(u.transport)
 
 	if err := adminClient.RemoveUser(ctx, string(accessKeySecret.Data["accesskey"])); err != nil {
 		return xerrors.WithStack(err)

@@ -11,6 +11,11 @@ import (
 	"github.com/google/uuid"
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes"
@@ -27,6 +32,7 @@ import (
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/k8s/client"
 	"go.f110.dev/mono/go/k8s/controllers"
+	"go.f110.dev/mono/go/k8s/controllers/controllerutil"
 	"go.f110.dev/mono/go/k8s/probe"
 	"go.f110.dev/mono/go/k8s/thirdpartyclient"
 	"go.f110.dev/mono/go/k8s/webhook"
@@ -231,6 +237,8 @@ type Controllers struct {
 	tpClient    *thirdpartyclient.Set
 	vaultClient *vault.Client
 
+	tracerProvider *sdktrace.TracerProvider
+
 	webhookServer *webhook.Server
 }
 
@@ -253,6 +261,9 @@ func New(args []string) *Controllers {
 		stateInit,
 		stateShutdown,
 	)
+	p.FSM.CloseContext = func() (context.Context, context.CancelFunc) {
+		return ctxutil.WithTimeout(context.Background(), 10*time.Second)
+	}
 
 	return p
 }
@@ -302,6 +313,18 @@ func (p *Controllers) init(ctx context.Context) (fsm.State, error) {
 	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfigPath)
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
+	}
+	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != "" {
+		exporter, err := otlptracehttp.New(ctx)
+		if err != nil {
+			return fsm.Error(xerrors.WithStack(err))
+		}
+		res, err := resource.New(ctx, resource.WithAttributes(semconv.ServiceName("controller-manager")), resource.WithFromEnv(), resource.WithTelemetrySDK())
+		if err != nil {
+			return fsm.Error(xerrors.WithStack(err))
+		}
+		p.tracerProvider = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(controllerutil.NewSpanProcessor(sdktrace.NewBatchSpanProcessor(exporter))), sdktrace.WithResource(res))
+		otel.SetTracerProvider(p.tracerProvider)
 	}
 	p.config = cfg
 
@@ -509,7 +532,7 @@ func (p *Controllers) startWorkers(ctx context.Context) (fsm.State, error) {
 	return fsm.Wait()
 }
 
-func (p *Controllers) shutdown(_ context.Context) (fsm.State, error) {
+func (p *Controllers) shutdown(ctx context.Context) (fsm.State, error) {
 	for _, v := range p.controllers {
 		v.Shutdown()
 	}
@@ -519,6 +542,11 @@ func (p *Controllers) shutdown(_ context.Context) (fsm.State, error) {
 			logger.Log.Warn("Failed to shutdown the webhook server", logger.E(err))
 		}
 		cancel()
+	}
+	if p.tracerProvider != nil {
+		if err := p.tracerProvider.Shutdown(ctx); err != nil {
+			logger.Log.Warn("Failed to shutdown the tracer provider", logger.E(err))
+		}
 	}
 
 	return fsm.Finish()

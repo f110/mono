@@ -30,6 +30,7 @@ go_library(
         "//go/fsm",
         "//go/k8s/client",
         "//go/k8s/controllers",
+        "//go/k8s/controllers/controllerutil",
         "//go/k8s/probe",
         "//go/k8s/thirdpartyclient",
         "//go/k8s/webhook",
@@ -46,6 +47,11 @@ go_library(
         "@io_k8s_client_go//tools/leaderelection",
         "@io_k8s_client_go//tools/leaderelection/resourcelock",
         "@io_k8s_component_base//metrics/legacyregistry",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//semconv/v1.40.0:v1_40_0",
+        "@io_opentelemetry_go_otel_exporters_otlp_otlptrace_otlptracehttp//:otlptracehttp",
+        "@io_opentelemetry_go_otel_sdk//resource",
+        "@io_opentelemetry_go_otel_sdk//trace",
     ],
 )
 

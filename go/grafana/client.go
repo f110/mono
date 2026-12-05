@@ -2,6 +2,7 @@ package grafana
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"go.f110.dev/xerrors"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -25,22 +27,21 @@ type Client struct {
 }
 
 func NewClient(host, user, password string, transport http.RoundTripper) *Client {
-	client := http.DefaultClient
-	if transport != nil {
-		client = &http.Client{Transport: transport}
+	if transport == nil {
+		transport = http.DefaultTransport
 	}
 
-	return &Client{host: host, user: user, password: password, client: client}
+	return &Client{host: host, user: user, password: password, client: &http.Client{Transport: otelhttp.NewTransport(transport)}}
 }
 
-func (c *Client) Users() ([]*User, error) {
+func (c *Client) Users(ctx context.Context) ([]*User, error) {
 	u, err := url.Parse(c.host)
 	if err != nil {
 		return nil, xerrors.WithStack(err)
 	}
 	u.Path = "/api/users"
 
-	req, err := c.newRequest(http.MethodGet, u.String(), nil)
+	req, err := c.newRequest(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, xerrors.WithStack(err)
 	}
@@ -57,7 +58,7 @@ func (c *Client) Users() ([]*User, error) {
 	return users, nil
 }
 
-func (c *Client) AddUser(user *User) error {
+func (c *Client) AddUser(ctx context.Context, user *User) error {
 	u, err := url.Parse(c.host)
 	if err != nil {
 		return err
@@ -68,7 +69,7 @@ func (c *Client) AddUser(user *User) error {
 	if err := json.NewEncoder(buf).Encode(user); err != nil {
 		return err
 	}
-	req, err := c.newRequest(http.MethodPost, u.String(), buf)
+	req, err := c.newRequest(ctx, http.MethodPost, u.String(), buf)
 	if err != nil {
 		return err
 	}
@@ -85,14 +86,14 @@ func (c *Client) AddUser(user *User) error {
 	return nil
 }
 
-func (c *Client) DeleteUser(id int) error {
+func (c *Client) DeleteUser(ctx context.Context, id int) error {
 	u, err := url.Parse(c.host)
 	if err != nil {
 		return err
 	}
 	u.Path = fmt.Sprintf("/api/admin/users/%d", id)
 
-	req, err := c.newRequest(http.MethodDelete, u.String(), nil)
+	req, err := c.newRequest(ctx, http.MethodDelete, u.String(), nil)
 	if err != nil {
 		return err
 	}
@@ -108,7 +109,7 @@ func (c *Client) DeleteUser(id int) error {
 	return nil
 }
 
-func (c *Client) ChangeUserPermission(id int, admin bool) error {
+func (c *Client) ChangeUserPermission(ctx context.Context, id int, admin bool) error {
 	u, err := url.Parse(c.host)
 	if err != nil {
 		return err
@@ -119,7 +120,7 @@ func (c *Client) ChangeUserPermission(id int, admin bool) error {
 	if err := json.NewEncoder(buf).Encode(UserPermission{admin}); err != nil {
 		return err
 	}
-	req, err := c.newRequest(http.MethodPut, u.String(), buf)
+	req, err := c.newRequest(ctx, http.MethodPut, u.String(), buf)
 	if err != nil {
 		return err
 	}
@@ -135,8 +136,8 @@ func (c *Client) ChangeUserPermission(id int, admin bool) error {
 	return nil
 }
 
-func (c *Client) newRequest(method, url string, body io.Reader) (*http.Request, error) {
-	req, err := http.NewRequest(method, url, body)
+func (c *Client) newRequest(ctx context.Context, method, url string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
 	}

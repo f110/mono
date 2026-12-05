@@ -5,5 +5,8 @@ go_library(
     srcs = ["client.go"],
     importpath = "go.f110.dev/mono/go/grafana",
     visibility = ["//visibility:public"],
-    deps = ["@dev_f110_go_xerrors//:xerrors"],
+    deps = [
+        "@dev_f110_go_xerrors//:xerrors",
+        "@io_opentelemetry_go_contrib_instrumentation_net_http_otelhttp//:otelhttp",
+    ],
 )

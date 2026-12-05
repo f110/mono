@@ -132,9 +132,11 @@ func (r *natsJetStreamReconciler) Reconcile(ctx context.Context, obj *natsv1alph
 	_, err := r.js.Stream(ctx, cfg.Name)
 	switch {
 	case errors.Is(err, jetstream.ErrStreamNotFound):
+		controllerutil.MarkChanged(ctx)
 		_, err = r.js.CreateStream(ctx, cfg)
 	case err != nil:
 	case obj.Status.Phase != natsv1alpha1.JetStreamPhaseReady || obj.Status.ObservedGeneration != obj.Generation:
+		controllerutil.MarkChanged(ctx)
 		_, err = r.js.UpdateStream(ctx, cfg)
 	}
 
@@ -160,6 +162,7 @@ func (r *natsJetStreamReconciler) Reconcile(ctx context.Context, obj *natsv1alph
 
 func (r *natsJetStreamReconciler) Finalize(ctx context.Context, obj *natsv1alpha1.JetStream) error {
 	if obj.Spec.FinalizePolicy == natsv1alpha1.FinalizePolicyDelete {
+		controllerutil.MarkChanged(ctx)
 		if err := r.js.DeleteStream(ctx, obj.Name); err != nil && !errors.Is(err, jetstream.ErrStreamNotFound) {
 			return xerrors.WithStack(err)
 		}

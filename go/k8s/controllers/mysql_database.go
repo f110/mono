@@ -181,6 +181,7 @@ func (r *mysqlDatabaseReconciler) Finalize(ctx context.Context, obj *mysqlv1alph
 				return err
 			}
 		}
+		controllerutil.MarkChanged(ctx)
 		if _, err := db.ExecContext(ctx, "DROP DATABASE IF EXISTS "+quoteIdentifier(obj.Spec.Database.Name)); err != nil {
 			return xerrors.WithStack(err)
 		}
@@ -207,6 +208,7 @@ func (r *mysqlDatabaseReconciler) apply(ctx context.Context, obj *mysqlv1alpha1.
 	defer db.Close()
 
 	name := obj.Spec.Database.Name
+	controllerutil.MarkChanged(ctx)
 	if _, err := db.ExecContext(ctx, "CREATE DATABASE IF NOT EXISTS "+quoteIdentifier(name)); err != nil {
 		return applied, xerrors.WithStack(err)
 	}
@@ -231,6 +233,7 @@ func (r *mysqlDatabaseReconciler) apply(ctx context.Context, obj *mysqlv1alpha1.
 			continue
 		}
 		query := fmt.Sprintf("GRANT %s ON %s.* TO ?@'%%'", strings.Join(g.Privileges, ", "), quoteGrantDatabase(name))
+		controllerutil.MarkChanged(ctx)
 		if _, err := db.ExecContext(ctx, query, g.User); err != nil {
 			return applied, xerrors.WithStack(err)
 		}
@@ -294,6 +297,7 @@ func validateGrants(grants []mysqlv1alpha1.Grant) error {
 
 func revoke(ctx context.Context, db sqlExecutor, database string, g mysqlv1alpha1.Grant) error {
 	query := fmt.Sprintf("REVOKE %s ON %s.* FROM ?@'%%'", strings.Join(g.Privileges, ", "), quoteGrantDatabase(database))
+	controllerutil.MarkChanged(ctx)
 	_, err := db.ExecContext(ctx, query, g.User)
 	var mysqlErr *mysql.MySQLError
 	if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlErrorNonexistingGrant {
