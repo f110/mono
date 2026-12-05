@@ -1,0 +1,11 @@
+{
+  "model": "sonnet",
+  "permissions": {
+    "allow": [
+      "Bash(herdr workspace list)",
+      "Bash(herdr agent list)",
+      "Bash(herdr agent read *)",
+      "Bash(jj workspace list)"
+    ]
+  }
+}
