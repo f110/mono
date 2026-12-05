@@ -32,7 +32,6 @@ func vaultClientSample() error {
 					return nil
 				}
 			}
-			return nil
 		},
 	}
 	cmd.Flags().String("addr", "").Var(&vaultAddr)
