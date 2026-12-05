@@ -68,7 +68,7 @@ func Wait() (State, error) {
 // SignalHandling handles specifying signal.
 // Deprecated.
 func (f *FSM) SignalHandling(signals ...os.Signal) {
-	signalCh := make(chan os.Signal)
+	signalCh := make(chan os.Signal, 1)
 	signal.Notify(signalCh, signals...)
 
 	go func() {
