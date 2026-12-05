@@ -108,5 +108,6 @@ go_test(
         "@io_k8s_api//admission/v1:admission",
         "@io_k8s_apimachinery//pkg/apis/meta/v1:meta",
         "@io_k8s_apimachinery//pkg/runtime",
+        "@io_k8s_apimachinery//pkg/util/intstr",
     ],
 )

@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -56,6 +58,7 @@ type MinIOClusterController struct {
 	serviceLister *k8sclient.CoreV1ServiceLister
 	secretLister  *k8sclient.CoreV1SecretLister
 
+	transport         http.RoundTripper
 	runOutsideCluster bool
 }
 
@@ -110,6 +113,7 @@ func (c *MinIOClusterController) newReconciler() controllerutil.GenericReconcile
 		pvcLister:         c.pvcLister,
 		serviceLister:     c.serviceLister,
 		secretLister:      c.secretLister,
+		transport:         c.transport,
 		runOutsideCluster: c.runOutsideCluster,
 		logger:            c.Log(),
 		recorder:          c.EventRecorder(),
@@ -127,6 +131,7 @@ type minIOClusterReconciler struct {
 
 	logger            *slog.Logger
 	recorder          record.EventRecorder
+	transport         http.RoundTripper
 	runOutsideCluster bool
 
 	changed bool
@@ -195,9 +200,14 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 			if _, err := m.coreClient.CoreV1.CreateService(ctx, svc, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
-		} else if !reflect.DeepEqual(svc, oldSvc) {
+		} else if m.serviceChanged(oldSvc, svc) {
+			newSvc := oldSvc.DeepCopy()
+			newSvc.Labels = svc.Labels
+			newSvc.Spec.Selector = svc.Spec.Selector
+			newSvc.Spec.PublishNotReadyAddresses = svc.Spec.PublishNotReadyAddresses
+			newSvc.Spec.Ports = svc.Spec.Ports
 			m.changed = true
-			if _, err := m.coreClient.CoreV1.UpdateService(ctx, svc, metav1.UpdateOptions{}); err != nil {
+			if _, err := m.coreClient.CoreV1.UpdateService(ctx, newSvc, metav1.UpdateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
 		}
@@ -338,14 +348,18 @@ func (m *minIOClusterReconciler) ensureBuckets(ctx *reconcileContext) error {
 	}
 
 	creds := credentials.NewStaticV4(defaultMinIOClusterAdminUser, string(ctx.secret.Data["password"]), "")
-	transport, err := minio.DefaultTransport(false)
-	if err != nil {
-		return xerrors.WithStack(err)
+	transport := m.transport
+	if transport == nil {
+		t, err := minio.DefaultTransport(false)
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		transport = otelhttp.NewTransport(t)
 	}
 	mc, err := minio.New(instanceEndpoint, &minio.Options{
 		Creds:     creds,
 		Secure:    false,
-		Transport: otelhttp.NewTransport(transport),
+		Transport: transport,
 	})
 	if err != nil {
 		return xerrors.WithStack(err)
@@ -377,9 +391,11 @@ func (m *minIOClusterReconciler) ensureBuckets(ctx *reconcileContext) error {
 		}
 		switch bucket.Policy {
 		case "", miniov1alpha1.BucketPolicyPrivate:
-			m.logger.Debug("Set bucket policy to private", slog.String("bucket", bucket.Name), slog.String("name", ctx.Obj.Name), slog.String("namespace", ctx.Obj.Namespace))
-			if err := mc.SetBucketPolicy(ctx, bucket.Name, ""); err != nil {
-				return xerrors.WithStack(err)
+			if currentPolicy != nil {
+				m.logger.Debug("Set bucket policy to private", slog.String("bucket", bucket.Name), slog.String("name", ctx.Obj.Name), slog.String("namespace", ctx.Obj.Namespace))
+				if err := mc.SetBucketPolicy(ctx, bucket.Name, ""); err != nil {
+					return xerrors.WithStack(err)
+				}
 			}
 		case miniov1alpha1.BucketPolicyPublic:
 			p.Statements = policy.SetPolicy(nil, policy.BucketPolicyReadWrite, bucket.Name, "*")
@@ -716,6 +732,16 @@ func (m *minIOClusterReconciler) services(obj *miniov1alpha1.MinIOCluster) []*co
 		services = append(services, s)
 	}
 	return services
+}
+
+// serviceChanged reports whether the fields of the Service managed by the controller differ between current and desired.
+func (*minIOClusterReconciler) serviceChanged(current, desired *corev1.Service) bool {
+	return !reflect.DeepEqual(current.Labels, desired.Labels) ||
+		!reflect.DeepEqual(current.Spec.Selector, desired.Spec.Selector) ||
+		current.Spec.PublishNotReadyAddresses != desired.Spec.PublishNotReadyAddresses ||
+		!slices.EqualFunc(current.Spec.Ports, desired.Spec.Ports, func(a, b corev1.ServicePort) bool {
+			return a.Name == b.Name && a.Protocol == b.Protocol && a.Port == b.Port
+		})
 }
 
 type reconcileContext struct {
