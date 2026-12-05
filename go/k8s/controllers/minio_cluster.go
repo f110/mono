@@ -178,12 +178,12 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 			if _, err := m.coreClient.CoreV1.CreatePod(ctx, pod, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
-		} else if reflect.DeepEqual(existPod.Spec, pod.Spec) {
+		} else if m.podChanged(existPod, pod) {
 			m.changed = true
 			if err := m.coreClient.CoreV1.DeletePod(ctx, existPod.Namespace, existPod.Name, metav1.DeleteOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
-			if _, err := m.coreClient.CoreV1.CreatePod(ctx, existPod, metav1.CreateOptions{}); err != nil {
+			if _, err := m.coreClient.CoreV1.CreatePod(ctx, pod, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
 		}
@@ -732,6 +732,17 @@ func (m *minIOClusterReconciler) services(obj *miniov1alpha1.MinIOCluster) []*co
 		services = append(services, s)
 	}
 	return services
+}
+
+// podChanged reports whether the fields of the Pod managed by the controller differ between current and desired.
+func (*minIOClusterReconciler) podChanged(current, desired *corev1.Pod) bool {
+	return !reflect.DeepEqual(current.Labels, desired.Labels) ||
+		current.Spec.Subdomain != desired.Spec.Subdomain ||
+		current.Spec.Hostname != desired.Spec.Hostname ||
+		!reflect.DeepEqual(current.Spec.Affinity, desired.Spec.Affinity) ||
+		!slices.EqualFunc(current.Spec.Containers, desired.Spec.Containers, func(a, b corev1.Container) bool {
+			return a.Name == b.Name && a.Image == b.Image && slices.Equal(a.Args, b.Args) && reflect.DeepEqual(a.Env, b.Env)
+		})
 }
 
 // serviceChanged reports whether the fields of the Service managed by the controller differ between current and desired.

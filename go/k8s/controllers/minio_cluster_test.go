@@ -92,6 +92,44 @@ func TestMinIOClusterController_ReconcileUnchanged(t *testing.T) {
 	assert.Zero(t, mockTransport.GetCallCountInfo()[`DELETE =~/bucket1/\?policy=$`])
 }
 
+func TestMinIOClusterController_ReconcilePodChanged(t *testing.T) {
+	runner := controllertest.NewGenericTestRunner[*miniov1alpha1.MinIOCluster]()
+	controller := NewMinIOClusterController(
+		&runner.CoreClient.Set,
+		runner.K8sClient,
+		&runner.Client.Set,
+		runner.CoreSharedInformerFactory,
+		runner.Factory,
+		nil,
+		false,
+	)
+
+	target := minioClusterFixture()
+	target.Namespace = "default"
+	target.Spec.Image = "minio:new"
+	r := controller.newReconciler().(*minIOClusterReconciler)
+	pod := r.pod(target, 1)
+	pod.Spec.NodeName = "node1"
+	pod.Spec.Containers[0].Image = "minio:old"
+	pod.Status = &corev1.PodStatus{}
+	svc := r.services(target)[0]
+	svc.ResourceVersion = "1"
+	runner.RegisterFixture(r.pvc(target, 1), pod, svc, r.secret(target))
+
+	err := runner.Reconcile(r, target)
+	require.NoError(t, err)
+
+	runner.AssertDeleteAction(t, pod)
+	runner.AssertCreateAction(t, pod)
+	runner.AssertUpdateAction(t, "status", target)
+	runner.AssertNoUnexpectedAction(t)
+	for _, v := range runner.Actions {
+		if p, ok := v.Object.(*corev1.Pod); ok && v.Verb == controllertest.ActionCreate {
+			assert.Equal(t, "minio:new", p.Spec.Containers[0].Image)
+		}
+	}
+}
+
 func minioClusterFixture() *miniov1alpha1.MinIOCluster {
 	return k8sfactory.MinIOClusterFactory(nil,
 		k8sfactory.Name("test"),
