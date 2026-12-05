@@ -127,7 +127,7 @@ func (r *PushReconciler) Reconcile(ctx context.Context, ev *ghwebhook.Event, eve
 		status.ConfigFetchedAt = new(time.Now())
 	}
 
-	if repo != nil && status.ExternalReconciledAt == nil {
+	if status.ExternalReconciledAt == nil {
 		if err := reconcileExternalReleaseTriggers(ctx, r.dao, repo, conf.Jobs); err != nil {
 			// External release reconcile errors are non-fatal in the legacy
 			// flow — they were logged and skipped. Mirror that here so
@@ -138,7 +138,7 @@ func (r *PushReconciler) Reconcile(ctx context.Context, ev *ghwebhook.Event, eve
 		}
 	}
 
-	if repo != nil && status.JobsReconciledAt == nil {
+	if status.JobsReconciledAt == nil {
 		if err := reconcileJobs(ctx, r.dao, repo, conf.Jobs); err != nil {
 			// Failing to refresh the manual-job cache is non-fatal: InvokeJob
 			// can still fall back to reading from GitHub. Log and continue
