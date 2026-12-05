@@ -148,6 +148,16 @@ func WorkspaceRoot(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// RepositoryRoot returns the root of the workspace which has the repository of dir. The secondary workspaces are
+// resolved to the workspace which has the repository.
+func RepositoryRoot(ctx context.Context, dir string) (string, error) {
+	root, err := WorkspaceRoot(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	return NewRepository(root).RepositoryRoot()
+}
+
 // ShortChangeID returns the change ID in the same form as Commit.ChangeID, which is the first 12 characters by
 // change_id.short() of jj.
 func ShortChangeID(changeID string) string {
@@ -188,23 +198,42 @@ func (r *Repository) Show(ctx context.Context, rev string) (*Commit, error) {
 // OperationHeadsDir returns the directory of the heads of the operations. The name of the file in the directory is the
 // ID of the operation and jj replaces the file on every operation.
 func (r *Repository) OperationHeadsDir() (string, error) {
+	repo, err := r.repositoryDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(repo, "op_heads", "heads"), nil
+}
+
+// RepositoryRoot returns the root of the workspace which has the repository. The secondary workspaces share the
+// repository of it.
+func (r *Repository) RepositoryRoot() (string, error) {
+	repo, err := r.repositoryDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Dir(filepath.Dir(repo)), nil
+}
+
+func (r *Repository) repositoryDir() (string, error) {
 	repo := filepath.Join(r.root, ".jj", "repo")
 	fi, err := os.Stat(repo)
 	if err != nil {
 		return "", xerrors.WithStack(err)
 	}
 	// .jj/repo of the secondary workspace is the file which has the path to the repository.
-	if !fi.IsDir() {
-		buf, err := os.ReadFile(repo)
-		if err != nil {
-			return "", xerrors.WithStack(err)
-		}
-		repo = strings.TrimSpace(string(buf))
-		if !filepath.IsAbs(repo) {
-			repo = filepath.Join(r.root, ".jj", repo)
-		}
+	if fi.IsDir() {
+		return repo, nil
 	}
-	return filepath.Join(repo, "op_heads", "heads"), nil
+	buf, err := os.ReadFile(repo)
+	if err != nil {
+		return "", xerrors.WithStack(err)
+	}
+	repo = strings.TrimSpace(string(buf))
+	if !filepath.IsAbs(repo) {
+		repo = filepath.Join(r.root, ".jj", repo)
+	}
+	return filepath.Clean(repo), nil
 }
 
 // OperationID returns the ID of the current operation.

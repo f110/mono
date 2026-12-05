@@ -69,6 +69,9 @@ func TestOperationHeadsDir(t *testing.T) {
 			id, err := r.OperationID(t.Context())
 			assertion.MustNoError(t, err)
 			assertion.Equal(t, id, "abc")
+			root, err := r.RepositoryRoot()
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, root, filepath.Join(dir, "main"))
 		})
 	}
 }
