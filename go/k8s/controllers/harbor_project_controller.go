@@ -13,9 +13,7 @@ import (
 	"go.f110.dev/kubeproto/go/k8sclient"
 	"go.f110.dev/xerrors"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/portforward"
 
@@ -31,12 +29,10 @@ const (
 )
 
 type HarborProjectController struct {
-	*controllerutil.ControllerBase
+	*controllerutil.GenericControllerBase[*harborv1alpha1.HarborProject]
 
-	config     *rest.Config
 	coreClient *k8sclient.Set
 	hpClient   *client.HarborV1alpha1
-	hpLister   *client.HarborV1alpha1HarborProjectLister
 
 	harborService     *corev1.Service
 	adminPassword     string
@@ -44,8 +40,6 @@ type HarborProjectController struct {
 	transport         http.RoundTripper
 	runOutsideCluster bool
 }
-
-var _ controllerutil.Controller = &HarborProjectController{}
 
 func NewHarborProjectController(
 	ctx context.Context,
@@ -82,26 +76,51 @@ func NewHarborProjectController(
 	c := &HarborProjectController{
 		coreClient:        coreClient,
 		hpClient:          apiClient.HarborV1alpha1,
-		hpLister:          informers.HarborProjectLister(),
 		harborService:     svc,
 		adminPassword:     string(adminSecret.Data["HARBOR_ADMIN_PASSWORD"]),
 		registryName:      registryUrl.Hostname(),
 		runOutsideCluster: runOutsideCluster,
 	}
-	c.ControllerBase = controllerutil.NewBase(
+	c.GenericControllerBase = controllerutil.NewGenericControllerBase[*harborv1alpha1.HarborProject](
 		"harbor-project-controller",
-		c,
+		c.newReconciler,
 		k8sClient,
 		[]cache.SharedIndexInformer{hpInformer},
-		[]cache.SharedIndexInformer{hpInformer},
+		nil,
 		[]string{harborProjectControllerFinalizerName},
+		informers.HarborProjectLister().Get,
+		apiClient.HarborV1alpha1.PatchHarborProject,
 	)
 
 	return c, nil
 }
 
-func (c *HarborProjectController) Reconcile(ctx context.Context, obj runtime.Object) error {
-	currentHP := obj.(*harborv1alpha1.HarborProject)
+func (c *HarborProjectController) newReconciler() controllerutil.GenericReconciler[*harborv1alpha1.HarborProject] {
+	return &harborProjectReconciler{
+		coreClient:        c.coreClient,
+		hpClient:          c.hpClient,
+		harborService:     c.harborService,
+		adminPassword:     c.adminPassword,
+		registryName:      c.registryName,
+		transport:         c.transport,
+		runOutsideCluster: c.runOutsideCluster,
+	}
+}
+
+type harborProjectReconciler struct {
+	coreClient *k8sclient.Set
+	hpClient   *client.HarborV1alpha1
+
+	harborService     *corev1.Service
+	adminPassword     string
+	registryName      string
+	transport         http.RoundTripper
+	runOutsideCluster bool
+}
+
+var _ controllerutil.GenericReconciler[*harborv1alpha1.HarborProject] = (*harborProjectReconciler)(nil)
+
+func (c *harborProjectReconciler) Reconcile(ctx context.Context, currentHP *harborv1alpha1.HarborProject) error {
 	harborProject := currentHP.DeepCopy()
 
 	harborClient, err := c.harborClient(ctx)
@@ -141,7 +160,7 @@ func (c *HarborProjectController) Reconcile(ctx context.Context, obj runtime.Obj
 	return nil
 }
 
-func (c *HarborProjectController) harborClient(ctx context.Context) (*harbor.Harbor, error) {
+func (c *harborProjectReconciler) harborClient(ctx context.Context) (*harbor.Harbor, error) {
 	harborHost := fmt.Sprintf("http://%s.%s.svc", c.harborService.Name, c.harborService.Namespace)
 	if c.runOutsideCluster {
 		pf, err := c.portForward(ctx, c.harborService, 8080)
@@ -164,7 +183,7 @@ func (c *HarborProjectController) harborClient(ctx context.Context) (*harbor.Har
 	return harborClient, nil
 }
 
-func (c *HarborProjectController) createProject(currentHP *harborv1alpha1.HarborProject, client *harbor.Harbor) error {
+func (*harborProjectReconciler) createProject(currentHP *harborv1alpha1.HarborProject, client *harbor.Harbor) error {
 	newProject := &harbor.NewProjectRequest{ProjectName: currentHP.Name}
 	if currentHP.Spec.Public {
 		newProject.Metadata.Public = "true"
@@ -176,9 +195,7 @@ func (c *HarborProjectController) createProject(currentHP *harborv1alpha1.Harbor
 	return nil
 }
 
-func (c *HarborProjectController) Finalize(ctx context.Context, obj runtime.Object) error {
-	hp := obj.(*harborv1alpha1.HarborProject)
-
+func (c *harborProjectReconciler) Finalize(ctx context.Context, hp *harborv1alpha1.HarborProject) error {
 	harborClient, err := c.harborClient(ctx)
 	if err != nil {
 		return xerrors.WithStack(err)
@@ -193,7 +210,7 @@ func (c *HarborProjectController) Finalize(ctx context.Context, obj runtime.Obje
 	return xerrors.WithStack(err)
 }
 
-func (c *HarborProjectController) portForward(ctx context.Context, svc *corev1.Service, port int) (*portforward.PortForwarder, error) {
+func (c *harborProjectReconciler) portForward(ctx context.Context, svc *corev1.Service, port int) (*portforward.PortForwarder, error) {
 	selector := labels.SelectorFromSet(svc.Spec.Selector)
 	podList, err := c.coreClient.CoreV1.ListPod(ctx, svc.Namespace, metav1.ListOptions{LabelSelector: selector.String()})
 	if err != nil {
@@ -215,40 +232,4 @@ func (c *HarborProjectController) portForward(ctx context.Context, svc *corev1.S
 		return nil, err
 	}
 	return pf, nil
-}
-
-func (c *HarborProjectController) ObjectToKeys(obj any) []string {
-	hp, ok := obj.(*harborv1alpha1.HarborProject)
-	if !ok {
-		return nil
-	}
-	key, err := cache.MetaNamespaceKeyFunc(hp)
-	if err != nil {
-		return nil
-	}
-
-	return []string{key}
-}
-
-func (c *HarborProjectController) GetObject(key string) (runtime.Object, error) {
-	namespace, name, err := cache.SplitMetaNamespaceKey(key)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-
-	hp, err := c.hpLister.Get(namespace, name)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-	return hp, nil
-}
-
-func (c *HarborProjectController) UpdateObject(ctx context.Context, obj runtime.Object) (runtime.Object, error) {
-	hp := obj.(*harborv1alpha1.HarborProject)
-
-	hp, err := c.hpClient.UpdateHarborProject(ctx, hp, metav1.UpdateOptions{})
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-	return hp, nil
 }

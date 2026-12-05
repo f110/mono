@@ -12,6 +12,7 @@ import (
 
 	"go.f110.dev/mono/go/api/consulv1alpha1"
 	"go.f110.dev/mono/go/api/grafanav1alpha1"
+	"go.f110.dev/mono/go/api/harborv1alpha1"
 	"go.f110.dev/mono/go/api/miniov1alpha1"
 	"go.f110.dev/mono/go/k8s/controllers/controllertest"
 	"go.f110.dev/mono/go/k8s/k8sfactory"
@@ -99,8 +100,8 @@ func newGrafanaUserController(t *testing.T) (*controllertest.GenericTestRunner[*
 	return runner, controller
 }
 
-func newHarborProjectController(t *testing.T) (*controllertest.TestRunner, *HarborProjectController) {
-	runner := controllertest.NewTestRunner()
+func newHarborProjectController(t *testing.T) (*controllertest.GenericTestRunner[*harborv1alpha1.HarborProject], *HarborProjectController) {
+	runner := controllertest.NewGenericTestRunner[*harborv1alpha1.HarborProject]()
 	secret := k8sfactory.SecretFactory(nil,
 		k8sfactory.Name("admin"),
 		k8sfactory.DefaultNamespace,

@@ -39,7 +39,7 @@ func TestHarborProjectController(t *testing.T) {
 		}),
 	)
 
-	err := runner.Reconcile(controller, target)
+	err := runner.Reconcile(controller.newReconciler(), target)
 	require.NoError(t, err)
 
 	expect := k8sfactory.HarborProjectFactory(target,
