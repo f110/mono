@@ -21,8 +21,13 @@
     - ある場合: `herdr tab create --workspace <id> --cwd <jj workspaceのパス> --label <repo>-<N> --no-focus`
     - ない場合: `herdr workspace create --cwd <jj workspaceのパス> --label <repo> --no-focus`
 4. 返ってきた root pane で claude を起動する: `herdr agent start t<N> --kind claude --pane <pane id>`
-5. プロンプトを送る: `herdr agent prompt t<N> "#<N> に対応してください。" --wait --timeout 60000`
+5. プロンプトを送る: `herdr agent prompt t<N> "#<N> に対応してください。コミットとIN_REVIEWへの変更後も終了せず、Codexelのレビューが完了するまで対応を続けてください。返答が必要なコメントのないレビューが完了したら終了してください。" --wait --timeout 60000`
 6. 人間に、どのチケットをどの workspace のどのエージェントに振ったかを短く報告する
+
+## レビュー
+
+- Codexel のレビューは実装したエージェントが担当する。
+- 人間からのレビューへの指示 (squash など) も同じエージェントに伝える
 
 ## 進捗の確認
 
@@ -33,5 +38,8 @@
 ## やらないこと
 
 - コードを読む・書く・ビルドする・テストする
+- jj でコミットを書き換える (squash など)・コメントやレビューに返信する。これらは担当のエージェントに依頼する
+- Agent ツールでサブエージェントを起動して作業させる。作業は herdr のエージェントに振る
+- コマンドやスキルの手順がこのファイルと食い違う場合に、黙って片方を選ぶ。止まって人間に確認する
 - エージェントの作業に対する判断を人間の代わりにする
 - 自分が作っていない jj workspace や herdr の workspace / tab / pane を閉じる・消す
