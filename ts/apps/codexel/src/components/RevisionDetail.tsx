@@ -97,6 +97,7 @@ export const RevisionDetail = ({
   split,
   preview,
   reviews,
+  onOpenFile,
   onHistory,
   onRestore,
   onResolveDivergence,
@@ -110,6 +111,7 @@ export const RevisionDetail = ({
   // reviews is the reviews of the change. They are not shown if it is undefined or empty.
   reviews?: Review[]
   // The operations are not shown if the handlers are undefined.
+  onOpenFile?: (commit: Commit, file: string) => void
   onHistory?: (file: string) => void
   onRestore?: (commit: Commit, file: string) => void
   onResolveDivergence?: (commit: Commit) => void
@@ -185,6 +187,7 @@ export const RevisionDetail = ({
           repoPath={path}
           revision={commit.commitId}
           oldRevision={commit.parents.length === 1 ? commit.parents[0] : undefined}
+          onOpenFile={onOpenFile && ((file) => onOpenFile(commit, file))}
           onHistory={onHistory}
           onRestore={commit.immutable || !onRestore ? undefined : (file) => onRestore(commit, file)}
         />

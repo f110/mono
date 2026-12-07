@@ -21,7 +21,7 @@ import {
   ToggleButton,
   Typography,
 } from '@mui/material'
-import { useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { ChangedFiles } from '../components/ChangedFiles.tsx'
 import { DiffControls } from '../components/DiffControls.tsx'
 import { FileDiffView, type LineAnnotation } from '../components/FileDiffView.tsx'
@@ -30,6 +30,7 @@ import { StartAgentDialog } from '../components/StartAgentDialog.tsx'
 import { DiffSide, ReviewService, ReviewState, type Review, type ReviewComment } from '../connect/codexel_pb.js'
 import { useDiffNavigation } from '../hooks/useDiffNavigation.ts'
 import { lineSide, type LineSide } from '../lib/diffLines.ts'
+import { withFileLocation } from '../lib/fileTree.ts'
 import { ignoreKey } from '../lib/keys.ts'
 import { stateChip } from '../lib/review.ts'
 import { transport } from '../providers/AppProvider.tsx'
@@ -94,6 +95,7 @@ const ChangeReview = ({
   actions: Actions
 }) => {
   const { data, error } = useQuery(ReviewService.method.roundDiff, { reviewId: review.id, changeId, fromRound, toRound }, { staleTime: Infinity })
+  const navigate = useNavigate()
   const ref = useRef<HTMLDivElement>(null)
   const [fileComposer, setFileComposer] = useState<string>()
   // opened is the files opened or closed explicitly. It overrides the default of the viewed and the generated files.
@@ -193,6 +195,15 @@ const ChangeReview = ({
             repoPath={review.repository}
             revision={commit?.commitId ?? ''}
             oldRevision={commit?.parents.length === 1 ? commit.parents[0] : undefined}
+            onOpenFile={
+              commit &&
+              ((file) =>
+                navigate({
+                  to: '/repositories',
+                  search: { path: review.repository },
+                  state: withFileLocation({}, { repoPath: review.repository, revision: { commitId: commit.commitId, changeId }, file, scrollTop: 0 }),
+                }))
+            }
             annotation={annotation}
             collapsed={collapsed}
             actions={

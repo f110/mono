@@ -423,17 +423,16 @@ export const RepositoryView = ({
       setSidebar(true)
     }
   }, [view])
-  // openSidebarFile opens the file selected in the sidebar in the file browser of the working copy.
-  const openSidebarFile = useCallback(
-    (file: string) => {
-      if (!workingCopy) {
-        return
-      }
-      browseFiles(workingCopy)
+  // openFile opens the file in the file browser of the revision.
+  const openFile = useCallback(
+    (c: Commit, file: string) => {
+      browseFiles(c)
       setFileRequest((r) => ({ file, seq: (r?.seq ?? 0) + 1 }))
     },
-    [workingCopy, browseFiles],
+    [browseFiles],
   )
+  // openSidebarFile opens the file selected in the sidebar in the file browser of the working copy.
+  const openSidebarFile = useCallback((file: string) => workingCopy && openFile(workingCopy, file), [workingCopy, openFile])
   const files = useFileBrowser({
     repoPath: path,
     revision: treeTarget,
@@ -1059,6 +1058,7 @@ export const RepositoryView = ({
                   split={split}
                   preview={preview}
                   reviews={reviews.get(selectedCommit.changeId)}
+                  onOpenFile={openFile}
                   onHistory={showHistory}
                   onRestore={(commit, file) => setRestoringFile({ commit, file })}
                   onResolveDivergence={setDivergent}

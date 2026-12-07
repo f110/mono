@@ -211,6 +211,7 @@ export const FileDiffView = ({
   repoPath,
   revision,
   oldRevision,
+  onOpenFile,
   onHistory,
   onRestore,
   title,
@@ -225,6 +226,8 @@ export const FileDiffView = ({
   repoPath: string
   revision: string
   oldRevision: string | undefined
+  // onOpenFile opens the file at revision in the file browser. It is undefined if the file browser can't be opened.
+  onOpenFile?: (file: string) => void
   // onHistory shows the history of the file. It is undefined if the history can't be shown.
   onHistory?: (file: string) => void
   // onRestore discards the changes of the file. It is undefined if the revision can't be rewritten.
@@ -426,6 +429,11 @@ export const FileDiffView = ({
         <Typography variant="caption" sx={{ color: 'error.main' }}>
           -{file.removed}
         </Typography>
+        {onOpenFile && title === undefined && file.status !== FileStatus.DELETED && (
+          <Button size="small" sx={{ minWidth: 0, py: 0 }} onClick={() => onOpenFile(file.path)}>
+            Open in Files
+          </Button>
+        )}
         {onHistory && (
           <Button size="small" sx={{ minWidth: 0, py: 0 }} onClick={() => onHistory(file.path)}>
             History
