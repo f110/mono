@@ -41,7 +41,7 @@ import { useDiffNavigation } from '../hooks/useDiffNavigation.ts'
 import { useOperation } from '../hooks/useOperation.ts'
 import { usePullRequests } from '../hooks/usePullRequests.ts'
 import { useReviews } from '../hooks/useReviews.ts'
-import { fileLocation, fileRevset, type FileRevision } from '../lib/fileTree.ts'
+import { fileBrowserState, fileLocation, fileRevset, type FileRevision } from '../lib/fileTree.ts'
 import { ignoreKey, isInputSubmitKey, pressKey } from '../lib/keys.ts'
 import { computeSlide } from '../lib/slide.ts'
 import { transport } from '../providers/AppProvider.tsx'
@@ -149,14 +149,16 @@ export const RepositoryView = ({
   const [abandoning, setAbandoning] = useState<Commit[]>()
   const [mode, setMode] = useState<Mode>()
   const { history } = useRouter()
-  const [treeTarget, setTreeTarget] = useState<FileRevision | undefined>(() => fileLocation(history.location.state, path)?.revision)
+  const [treeTarget, setTreeTarget] = useState<FileRevision | undefined>(
+    () => fileLocation(history.location.state, path)?.revision ?? fileBrowserState(path)?.revision,
+  )
   // The evolog is not restored because the target revision is not kept in the history.
   const [view, setView] = useState<View>(() => {
     const v = (history.location.state as { [viewKey]?: { repoPath: string; view: View } })[viewKey]
     if (v?.repoPath === path && v.view !== 'evolog' && (v.view !== 'files' || treeTarget)) {
       return v.view
     }
-    return treeTarget ? 'files' : 'log'
+    return fileLocation(history.location.state, path) ? 'files' : 'log'
   })
   useEffect(() => {
     const { href, state } = history.location
@@ -223,6 +225,27 @@ export const RepositoryView = ({
     setView('files')
   }, [])
   const closeFiles = useCallback(() => setView('log'), [])
+  // The file browser follows the revision to the latest commit of the change when the repository changes. The commit is
+  // kept if the change is divergent or abandoned because the change ID doesn't resolve to the commit.
+  const treeChangeId = treeTarget?.changeId
+  useEffect(() => {
+    if (!operation || !treeChangeId) {
+      return
+    }
+    let canceled = false
+    repositoryClient.log({ path, revset: treeChangeId }).then(
+      (res) => {
+        const c = res.rows[0]?.commit
+        if (!canceled && c) {
+          setTreeTarget((t) => (t?.changeId === c.changeId && t.commitId !== c.commitId ? { commitId: c.commitId, changeId: c.changeId } : t))
+        }
+      },
+      () => {},
+    )
+    return () => {
+      canceled = true
+    }
+  }, [operation, path, treeChangeId])
 
   // showHistory shows the revisions which change the file in the log.
   const showHistory = useCallback((file: string) => {

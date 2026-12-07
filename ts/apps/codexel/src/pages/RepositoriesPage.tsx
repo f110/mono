@@ -6,6 +6,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { OpenRepositoryDialog } from '../components/OpenRepositoryDialog.tsx'
 import { RepositoryView } from '../components/RepositoryView.tsx'
 import { useAgents } from '../hooks/useAgents.ts'
+import { forgetFileBrowserState } from '../lib/fileTree.ts'
 import { RepositoryService } from '../connect/codexel_pb.js'
 
 // repositoriesRefreshInterval is the interval to read the list of the repositories again. The tabs of the repositories
@@ -29,6 +30,7 @@ export const RepositoriesPage = () => {
       { path: p },
       {
         onSuccess: () => {
+          forgetFileBrowserState(p)
           refetch()
           if (p === current) {
             select(undefined)

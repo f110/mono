@@ -65,3 +65,17 @@ export const fileLocation = (state: unknown, repoPath: string): FileLocation | u
 
 // withFileLocation returns the state of the history which has the position in the file browser.
 export const withFileLocation = (state: object, location: FileLocation): object => ({ ...state, [fileLocationKey]: location })
+
+// FileBrowserState is the state of the file browser of the repository which is kept while the repository is not shown.
+// scrolls is the scroll positions of the files.
+export type FileBrowserState = { revision: FileRevision; tabs: string[]; file?: string; scrolls: Map<string, number> }
+
+const fileBrowserStates = new Map<string, FileBrowserState>()
+
+// fileBrowserState returns the state of the file browser of the repository kept by saveFileBrowserState.
+export const fileBrowserState = (repoPath: string): FileBrowserState | undefined => fileBrowserStates.get(repoPath)
+
+export const saveFileBrowserState = (repoPath: string, state: FileBrowserState) => fileBrowserStates.set(repoPath, state)
+
+// forgetFileBrowserState discards the state of the file browser of the closed repository.
+export const forgetFileBrowserState = (repoPath: string) => fileBrowserStates.delete(repoPath)

@@ -6,7 +6,16 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { LocationKind, RepositoryService, type SourceLocation } from '../connect/codexel_pb.js'
-import { fileLocation, parentDirs, visibleNodes, withFileLocation, type FileRevision, type TreeNode } from '../lib/fileTree.ts'
+import {
+  fileBrowserState,
+  fileLocation,
+  parentDirs,
+  saveFileBrowserState,
+  visibleNodes,
+  withFileLocation,
+  type FileRevision,
+  type TreeNode,
+} from '../lib/fileTree.ts'
 import { useTokenizer, type Token } from '../lib/highlight.ts'
 import { FileIcon, FolderIcon } from './FileIcon.tsx'
 import { ignoreKey, isInputSubmitKey } from '../lib/keys.ts'
@@ -436,7 +445,8 @@ export type FileBrowser = { tree: ReactNode; tabs: ReactNode; content: ReactNode
 // the preview of Markdown are kept while it is hidden. Markdown is previewed by default, and m toggles it to the source.
 // request opens the file every time its seq changes. Nothing is shown until revision is given.
 // The tree shows the files of revision while it is not hidden, and the files of workingCopy while it is hidden. The file
-// selected in the tree of workingCopy is passed to onOpenWorkingCopy.
+// selected in the tree of workingCopy is passed to onOpenWorkingCopy. The revision, the tabs, the active file and the
+// scroll positions are kept by saveFileBrowserState and restored when the repository is shown again.
 export const useFileBrowser = ({
   repoPath,
   revision,
@@ -460,18 +470,25 @@ export const useFileBrowser = ({
 }): FileBrowser => {
   const { history } = useRouter()
   const initial = useMemo(() => fileLocation(history.location.state, repoPath), [history, repoPath])
-  const [tabs, setTabs] = useState<string[]>(() => (initial ? [initial.file] : []))
-  const [active, setActive] = useState<ActiveFile | undefined>(() =>
-    initial ? { file: initial.file, commitId: initial.revision.commitId, scrollTop: initial.scrollTop, line: initial.line, seq: 0 } : undefined,
-  )
-  const [selectedPath, setSelectedPath] = useState<string | undefined>(initial?.file)
+  const saved = useMemo(() => fileBrowserState(repoPath), [repoPath])
+  const [tabs, setTabs] = useState<string[]>(() => {
+    const t = saved?.tabs ?? []
+    return initial && !t.includes(initial.file) ? [...t, initial.file] : t
+  })
+  const [active, setActive] = useState<ActiveFile | undefined>(() => {
+    if (initial) {
+      return { file: initial.file, commitId: initial.revision.commitId, scrollTop: initial.scrollTop, line: initial.line, seq: 0 }
+    }
+    return saved?.file ? { file: saved.file, commitId: saved.revision.commitId, scrollTop: saved.scrolls.get(saved.file) ?? 0, seq: 0 } : undefined
+  })
+  const [selectedPath, setSelectedPath] = useState<string | undefined>(active?.file)
   const [preview, setPreview] = useState(true)
   const [symbol, setSymbol] = useState<SelectedSymbol>()
   const treeRevision = hidden ? workingCopy : revision
-  const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, initial ? parentDirs(initial.file) : [])
+  const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, active ? parentDirs(active.file) : [])
   const filterRef = useRef<HTMLInputElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const scrolls = useRef(new Map<string, number>())
+  const scrolls = useRef(saved?.scrolls ?? new Map<string, number>())
   const seq = useRef(1)
   const requested = useRef<number>(undefined)
   const selected = Math.max(
@@ -529,6 +546,26 @@ export const useFileBrowser = ({
     },
     [tabs, active, open],
   )
+
+  const closeAll = useCallback(() => {
+    setTabs([])
+    setActive(undefined)
+    setSymbol(undefined)
+  }, [])
+
+  useEffect(() => {
+    if (revision) {
+      saveFileBrowserState(repoPath, { revision, tabs, file: active?.file, scrolls: scrolls.current })
+    }
+  }, [repoPath, revision, tabs, active])
+
+  // The active file is shown at the current scroll position when the revision changes, e.g. it is rewritten.
+  const commitId = revision?.commitId
+  useEffect(() => {
+    setActive((a) =>
+      a && commitId && a.commitId !== commitId ? { ...a, commitId, scrollTop: scrolls.current.get(a.file) ?? a.scrollTop, line: undefined } : a,
+    )
+  }, [commitId])
 
   useEffect(() => {
     if (request && request.seq !== requested.current) {
@@ -651,32 +688,37 @@ export const useFileBrowser = ({
   )
 
   const tabBar = tabs.length > 0 && (
-    <Tabs value={active?.file ?? false} onChange={(_, v) => open(v)} variant="scrollable" sx={{ borderBottom: 1, borderColor: 'divider' }}>
-      {tabs.map((t) => (
-        <Tab
-          key={t}
-          value={t}
-          title={t}
-          sx={{ fontFamily: 'monospace' }}
-          label={
-            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <span>{t.split('/').pop()}</span>
-              <IconButton
-                component="span"
-                size="small"
-                sx={{ p: 0 }}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  close(t)
-                }}
-              >
-                <CloseIcon fontSize="inherit" />
-              </IconButton>
-            </Stack>
-          }
-        />
-      ))}
-    </Tabs>
+    <Stack direction="row" sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
+      <Tabs value={active?.file ?? false} onChange={(_, v) => open(v)} variant="scrollable" sx={{ flex: 1 }}>
+        {tabs.map((t) => (
+          <Tab
+            key={t}
+            value={t}
+            title={t}
+            sx={{ fontFamily: 'monospace' }}
+            label={
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                <span>{t.split('/').pop()}</span>
+                <IconButton
+                  component="span"
+                  size="small"
+                  sx={{ p: 0 }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    close(t)
+                  }}
+                >
+                  <CloseIcon fontSize="inherit" />
+                </IconButton>
+              </Stack>
+            }
+          />
+        ))}
+      </Tabs>
+      <Button size="small" sx={{ mx: 1, flexShrink: 0 }} onClick={closeAll}>
+        Close all
+      </Button>
+    </Stack>
   )
 
   const content = (
