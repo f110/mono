@@ -5,9 +5,9 @@ import { Box, Button, IconButton, Stack, Tab, Tabs, TextField, ToggleButton, Typ
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { RepositoryService } from '../connect/codexel_pb.js'
+import { LocationKind, RepositoryService, type SourceLocation } from '../connect/codexel_pb.js'
 import { fileLocation, parentDirs, visibleNodes, withFileLocation, type FileRevision, type TreeNode } from '../lib/fileTree.ts'
-import { languageOf, tokenize } from '../lib/highlight.ts'
+import { languageOf, tokenize, type Token } from '../lib/highlight.ts'
 import { FileIcon, FolderIcon } from './FileIcon.tsx'
 import { ignoreKey, isInputSubmitKey } from '../lib/keys.ts'
 import { isMarkdown } from './FileDiffView.tsx'
@@ -94,26 +94,37 @@ export const FileTreePanel = ({
 
 const decoder = new TextDecoder()
 
+// SymbolRange is the identifier in the line. line is from 1, and start and end are the offsets in the line counted in
+// UTF-16 code units.
+type SymbolRange = { line: number; start: number; end: number }
+
 // FileView shows the content of the file at the revision with the syntax highlighting. Markdown is rendered while preview
-// is on. scrollRef is scrolled to scrollTop after the content is loaded.
+// is on. scrollRef is scrolled to line if it is given, and to scrollTop otherwise after the content is loaded. symbol is
+// highlighted, and the identifier clicked in the code is passed to onClickSymbol.
 export const FileView = ({
   repoPath,
   revision,
   file,
   scrollRef,
   scrollTop,
+  line,
+  symbol,
   preview,
   onTogglePreview,
   onHistory,
+  onClickSymbol,
 }: {
   repoPath: string
   revision: string
   file: string
   scrollRef: RefObject<HTMLElement | null>
   scrollTop: number
+  line?: number
+  symbol?: SymbolRange
   preview: boolean
   onTogglePreview: () => void
   onHistory: () => void
+  onClickSymbol?: (symbol: SymbolRange & { name: string }) => void
 }) => {
   const { data, error } = useQuery(RepositoryService.method.getFile, { path: repoPath, revision, file }, { staleTime: Infinity })
   const lang = languageOf(file)
@@ -121,11 +132,18 @@ export const FileView = ({
   const lines = useMemo(() => text?.split('\n') ?? [], [text])
   const binary = useMemo(() => data?.content.slice(0, 8000).includes(0) ?? false, [data])
   const markdown = isMarkdown(file)
+  const codeRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (data && scrollRef.current) {
+    if (!data || !scrollRef.current) {
+      return
+    }
+    const target = line !== undefined ? codeRef.current?.children[line - 1] : undefined
+    if (target) {
+      target.scrollIntoView({ block: 'center' })
+    } else {
       scrollRef.current.scrollTop = scrollTop
     }
-  }, [data, scrollRef, scrollTop])
+  }, [data, scrollRef, scrollTop, line])
 
   return (
     <Box sx={{ p: 2 }}>
@@ -150,22 +168,201 @@ export const FileView = ({
           {text !== undefined && <Markdown text={text} />}
         </Box>
       ) : (
-        <Box sx={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.5, border: 1, borderColor: 'divider', borderRadius: 1, overflowX: 'auto' }}>
+        <Box
+          ref={codeRef}
+          sx={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.5, border: 1, borderColor: 'divider', borderRadius: 1, overflowX: 'auto' }}
+        >
           {lines.map((l, i) => (
-            <Stack key={i} direction="row">
+            <Stack key={i} direction="row" sx={{ bgcolor: i + 1 === line ? 'action.selected' : undefined }}>
               <Box component="span" sx={{ width: 48, flexShrink: 0, textAlign: 'right', pr: 1, color: 'text.disabled', userSelect: 'none' }}>
                 {i + 1}
               </Box>
-              <Box component="span" sx={{ whiteSpace: 'pre' }}>
-                {tokenize(l, lang).map((t, j) => (
-                  <span key={j} className={t.className}>
-                    {t.text}
-                  </span>
-                ))}
+              <Box
+                component="span"
+                sx={{ whiteSpace: 'pre' }}
+                onClick={(e) => {
+                  if (!onClickSymbol || !window.getSelection()?.isCollapsed) {
+                    return
+                  }
+                  const offset = caretOffset(e.currentTarget, e.clientX, e.clientY)
+                  const r = offset !== undefined ? identifierAt(l, offset) : undefined
+                  if (r) {
+                    onClickSymbol({ line: i + 1, ...r, name: l.slice(r.start, r.end) })
+                  }
+                }}
+              >
+                {markRange(tokenize(l, lang), symbol?.line === i + 1 ? symbol : undefined).map((t, j) =>
+                  t.marked ? (
+                    <Box key={j} component="span" className={t.className} sx={{ bgcolor: 'action.focus' }}>
+                      {t.text}
+                    </Box>
+                  ) : (
+                    <span key={j} className={t.className}>
+                      {t.text}
+                    </span>
+                  ),
+                )}
               </Box>
             </Stack>
           ))}
         </Box>
+      )}
+    </Box>
+  )
+}
+
+// markRange splits the tokens at the range and marks the tokens in it.
+const markRange = (tokens: Token[], range: { start: number; end: number } | undefined): (Token & { marked?: boolean })[] => {
+  if (!range) {
+    return tokens
+  }
+  const marked: (Token & { marked?: boolean })[] = []
+  let pos = 0
+  for (const t of tokens) {
+    const start = pos
+    pos += t.text.length
+    const from = Math.max(start, range.start) - start
+    const to = Math.min(pos, range.end) - start
+    if (from >= to) {
+      marked.push(t)
+      continue
+    }
+    if (from > 0) marked.push({ ...t, text: t.text.slice(0, from) })
+    marked.push({ ...t, text: t.text.slice(from, to), marked: true })
+    if (to < t.text.length) marked.push({ ...t, text: t.text.slice(to) })
+  }
+  return marked
+}
+
+// caretOffset returns the offset in the text of el of the caret at the point.
+const caretOffset = (el: HTMLElement, x: number, y: number): number | undefined => {
+  let node: Node | undefined
+  let offset = 0
+  if (typeof document.caretPositionFromPoint === 'function') {
+    const p = document.caretPositionFromPoint(x, y)
+    node = p?.offsetNode
+    offset = p?.offset ?? 0
+  } else {
+    const r = document.caretRangeFromPoint(x, y)
+    node = r?.startContainer
+    offset = r?.startOffset ?? 0
+  }
+  if (!node || !el.contains(node)) {
+    return undefined
+  }
+  const range = document.createRange()
+  range.setStart(el, 0)
+  range.setEnd(node, offset)
+  return range.toString().length
+}
+
+const identifierChar = /[\p{L}\p{N}_]/u
+
+// identifierAt returns the range of the identifier at the caret offset in the text. The caret is between the
+// characters, so the identifier on either side is returned.
+const identifierAt = (text: string, offset: number): { start: number; end: number } | undefined => {
+  let start = offset
+  let end = offset
+  while (start > 0 && identifierChar.test(text[start - 1])) start--
+  while (end < text.length && identifierChar.test(text[end])) end++
+  if (start === end || /\p{N}/u.test(text[start])) {
+    return undefined
+  }
+  return { start, end }
+}
+
+// SelectedSymbol is the identifier clicked in the file at the revision.
+type SelectedSymbol = SymbolRange & { file: string; commitId: string; name: string }
+
+const locationKinds = [
+  { kind: LocationKind.DEFINITION, label: 'Definition' },
+  { kind: LocationKind.REFERENCE, label: 'References' },
+  { kind: LocationKind.IMPLEMENTATION, label: 'Implementations' },
+]
+
+// SymbolPanel shows the definitions, the references and the implementations of the symbol. The code navigation is
+// available only while navigable is true because gopls analyzes the files of the working copy.
+const SymbolPanel = ({
+  repoPath,
+  symbol,
+  navigable,
+  onJump,
+  onClose,
+}: {
+  repoPath: string
+  symbol: SelectedSymbol
+  navigable: boolean
+  onJump: (location: SourceLocation) => void
+  onClose: () => void
+}) => (
+  <Box sx={{ width: 400, flexShrink: 0, overflow: 'auto', borderLeft: 1, borderColor: 'divider' }}>
+    <Stack direction="row" sx={{ alignItems: 'center', px: 1, pt: 1 }}>
+      <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 'bold', flex: 1 }}>
+        {symbol.name}
+      </Typography>
+      <IconButton size="small" onClick={onClose}>
+        <CloseIcon fontSize="small" />
+      </IconButton>
+    </Stack>
+    {navigable ? (
+      locationKinds.map((k) => <LocationList key={k.kind} repoPath={repoPath} symbol={symbol} kind={k.kind} label={k.label} onJump={onJump} />)
+    ) : (
+      <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
+        The code navigation is available only at the working copy (@). Open the file from the tree of @.
+      </Typography>
+    )}
+  </Box>
+)
+
+const LocationList = ({
+  repoPath,
+  symbol,
+  kind,
+  label,
+  onJump,
+}: {
+  repoPath: string
+  symbol: SelectedSymbol
+  kind: LocationKind
+  label: string
+  onJump: (location: SourceLocation) => void
+}) => {
+  const { data, error } = useQuery(
+    RepositoryService.method.findLocations,
+    { path: repoPath, revision: symbol.commitId, file: symbol.file, line: symbol.line, character: symbol.start, kind },
+    { staleTime: Infinity, retry: false },
+  )
+  return (
+    <Box sx={{ py: 1 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ px: 1, fontWeight: 'bold' }}>
+        {label}
+        {data && ` (${data.locations.length})`}
+      </Typography>
+      {error ? (
+        <Typography variant="body2" color="error" sx={{ px: 1 }}>
+          {error.message}
+        </Typography>
+      ) : !data ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+          Loading...
+        </Typography>
+      ) : data.locations.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+          Not found in the repository
+        </Typography>
+      ) : (
+        data.locations.map((l, i) => (
+          <Box key={i} onClick={() => onJump(l)} sx={{ px: 1, py: 0.5, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+              {l.file}:{l.line}
+            </Typography>
+            <Box sx={{ fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {l.text.slice(0, l.startCharacter).trimStart()}
+              <b>{l.text.slice(l.startCharacter, l.endCharacter)}</b>
+              {l.text.slice(l.endCharacter)}
+            </Box>
+          </Box>
+        ))
       )}
     </Box>
   )
@@ -204,8 +401,8 @@ const useFileTree = (repoPath: string, commitId: string | undefined, initialExpa
 }
 
 // ActiveFile is the file shown in the file browser and the commit ID of the revision it is opened at. seq changes every
-// time the file is shown to restore scrollTop.
-type ActiveFile = { file: string; commitId: string; scrollTop: number; seq: number }
+// time the file is shown to restore scrollTop. line is the line jumped to from the code navigation.
+type ActiveFile = { file: string; commitId: string; scrollTop: number; line?: number; seq: number }
 
 // OpenRequest asks the file browser to open the file. seq changes every time the file is requested.
 export type OpenRequest = { file: string; seq: number }
@@ -246,10 +443,11 @@ export const useFileBrowser = ({
   const initial = useMemo(() => fileLocation(history.location.state, repoPath), [history, repoPath])
   const [tabs, setTabs] = useState<string[]>(() => (initial ? [initial.file] : []))
   const [active, setActive] = useState<ActiveFile | undefined>(() =>
-    initial ? { file: initial.file, commitId: initial.revision.commitId, scrollTop: initial.scrollTop, seq: 0 } : undefined,
+    initial ? { file: initial.file, commitId: initial.revision.commitId, scrollTop: initial.scrollTop, line: initial.line, seq: 0 } : undefined,
   )
   const [selectedPath, setSelectedPath] = useState<string | undefined>(initial?.file)
   const [preview, setPreview] = useState(true)
+  const [symbol, setSymbol] = useState<SelectedSymbol>()
   const treeRevision = hidden ? workingCopy : revision
   const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, initial ? parentDirs(initial.file) : [])
   const filterRef = useRef<HTMLInputElement>(null)
@@ -262,34 +460,35 @@ export const useFileBrowser = ({
     nodes.findIndex((n) => n.path === selectedPath),
   )
 
-  // show shows the file in the tab and the tree, and scrolls to scrollTop.
+  // show shows the file in the tab and the tree, and scrolls to line if it is given and to scrollTop otherwise.
   const show = useCallback(
-    (file: string, commitId: string, scrollTop: number) => {
+    (file: string, commitId: string, scrollTop: number, line?: number) => {
       setTabs((t) => (t.includes(file) ? t : [...t, file]))
       expand(parentDirs(file))
       setSelectedPath(file)
-      setActive({ file, commitId, scrollTop, seq: seq.current++ })
+      setActive({ file, commitId, scrollTop, line, seq: seq.current++ })
     },
     [expand],
   )
 
   // open shows the file and pushes the position to the history. The position of the file shown before is kept in the
   // current entry of the history. Opening the file shown at another revision replaces the revision of the current entry.
+  // Jumping to line pushes the position even in the same file so that the browser back returns to the position before.
   const open = useCallback(
-    (file: string) => {
-      if (!revision || (active?.file === file && active.commitId === revision.commitId)) {
+    (file: string, line?: number) => {
+      if (!revision || (line === undefined && active?.file === file && active.commitId === revision.commitId)) {
         return
       }
-      const scrollTop = scrolls.current.get(file) ?? 0
+      const scrollTop = line === undefined ? (scrolls.current.get(file) ?? 0) : 0
       const { href, state } = history.location
-      if (active && active.file !== file) {
+      if (active && (active.file !== file || line !== undefined)) {
         history.replace(href, withFileLocation(state, { repoPath, revision, file: active.file, scrollTop: scrolls.current.get(active.file) ?? 0 }))
         history.flush()
-        history.push(href, withFileLocation({}, { repoPath, revision, file, scrollTop }))
+        history.push(href, withFileLocation({}, { repoPath, revision, file, scrollTop, line }))
       } else {
         history.replace(href, withFileLocation(state, { repoPath, revision, file, scrollTop }))
       }
-      show(file, revision.commitId, scrollTop)
+      show(file, revision.commitId, scrollTop, line)
     },
     [active, history, repoPath, revision, show],
   )
@@ -327,7 +526,7 @@ export const useFileBrowser = ({
         const l = fileLocation(location.state, repoPath)
         if (l) {
           onRestore(l.revision)
-          show(l.file, l.revision.commitId, l.scrollTop)
+          show(l.file, l.revision.commitId, l.scrollTop, l.line)
         }
       }),
     [history, repoPath, onRestore, show],
@@ -335,7 +534,7 @@ export const useFileBrowser = ({
 
   useEffect(() => {
     if (!hidden) {
-      setActive((a) => a && { ...a, scrollTop: scrolls.current.get(a.file) ?? a.scrollTop, seq: seq.current++ })
+      setActive((a) => a && { ...a, scrollTop: scrolls.current.get(a.file) ?? a.scrollTop, line: undefined, seq: seq.current++ })
     }
   }, [hidden])
 
@@ -459,33 +658,47 @@ export const useFileBrowser = ({
   )
 
   const content = (
-    <Box
-      ref={contentRef}
-      onScroll={(e) => {
-        if (active && !hidden) {
-          scrolls.current.set(active.file, e.currentTarget.scrollTop)
-        }
-      }}
-      sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}
-    >
-      {revision && active ? (
-        <FileView
-          key={`${revision.commitId}:${active.file}:${active.seq}`}
+    <Stack direction="row" sx={{ flex: 1, minHeight: 0 }}>
+      <Box
+        ref={contentRef}
+        onScroll={(e) => {
+          if (active && !hidden) {
+            scrolls.current.set(active.file, e.currentTarget.scrollTop)
+          }
+        }}
+        sx={{ flex: 1, minWidth: 0, overflow: 'auto' }}
+      >
+        {revision && active ? (
+          <FileView
+            key={`${revision.commitId}:${active.file}:${active.seq}`}
+            repoPath={repoPath}
+            revision={revision.commitId}
+            file={active.file}
+            scrollRef={contentRef}
+            scrollTop={active.scrollTop}
+            line={active.line}
+            symbol={symbol?.file === active.file && symbol.commitId === revision.commitId ? symbol : undefined}
+            preview={preview}
+            onTogglePreview={() => setPreview((p) => !p)}
+            onHistory={() => onHistory(active.file)}
+            onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
+          />
+        ) : (
+          <Typography color="text.secondary" sx={{ p: 2 }}>
+            Select the file from the tree
+          </Typography>
+        )}
+      </Box>
+      {symbol && symbol.commitId === revision?.commitId && (
+        <SymbolPanel
           repoPath={repoPath}
-          revision={revision.commitId}
-          file={active.file}
-          scrollRef={contentRef}
-          scrollTop={active.scrollTop}
-          preview={preview}
-          onTogglePreview={() => setPreview((p) => !p)}
-          onHistory={() => onHistory(active.file)}
+          symbol={symbol}
+          navigable={symbol.commitId === workingCopy?.commitId}
+          onJump={(l) => open(l.file, l.line)}
+          onClose={() => setSymbol(undefined)}
         />
-      ) : (
-        <Typography color="text.secondary" sx={{ p: 2 }}>
-          Select the file from the tree
-        </Typography>
       )}
-    </Box>
+    </Stack>
   )
 
   return { tree, tabs: tabBar, content }

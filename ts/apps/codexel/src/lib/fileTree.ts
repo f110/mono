@@ -51,8 +51,9 @@ export const parentDirs = (path: string): string[] => {
 // FileRevision is the revision shown in the file browser.
 export type FileRevision = { commitId: string; changeId: string }
 
-// FileLocation is the position in the file browser which is kept in the state of the history.
-export type FileLocation = { repoPath: string; revision: FileRevision; file: string; scrollTop: number }
+// FileLocation is the position in the file browser which is kept in the state of the history. line is the line jumped
+// to from the code navigation, and it is shown instead of scrollTop.
+export type FileLocation = { repoPath: string; revision: FileRevision; file: string; scrollTop: number; line?: number }
 
 const fileLocationKey = 'codexelFile'
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"go.f110.dev/mono/go/codexel/api"
 	"go.f110.dev/mono/go/codexel/config"
 	"go.f110.dev/mono/go/jujutsu"
+	"go.f110.dev/mono/go/lsp"
 	"go.f110.dev/mono/go/testing/assertion"
 )
 
@@ -283,4 +285,154 @@ func TestSetLocalMerge(t *testing.T) {
 
 	_, err = h.SetLocalMerge(t.Context(), connect.NewRequest(api.RequestSetLocalMerge_builder{Path: new("/src/ops"), LocalMerge: new(true)}.Build()))
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
+}
+
+func TestFindLocationsRejectsUnsupportedFile(t *testing.T) {
+	h := NewRepositoryHandler(newConfig(t, "/src/mono"))
+
+	cases := []struct {
+		file    string
+		message string
+	}{
+		{file: "../ops/main.go", message: "outside of the repository"},
+		{file: "/etc/main.go", message: "outside of the repository"},
+		{file: "README.md", message: "only the Go files"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.file, func(t *testing.T) {
+			req := api.RequestFindLocations_builder{
+				Path:     new("/src/mono"),
+				Revision: new("abc"),
+				File:     new(tc.file),
+				Line:     new(int32(1)),
+				Kind:     new(api.LocationKind_LOCATION_KIND_DEFINITION),
+			}.Build()
+			_, err := h.FindLocations(t.Context(), connect.NewRequest(req))
+			assertion.MustError(t, err)
+			connectErr, ok := errors.AsType[*connect.Error](err)
+			assertion.True(t, ok)
+			assertion.Equal(t, connectErr.Code(), connect.CodeInvalidArgument)
+			assertion.Contains(t, connectErr.Message(), tc.message)
+		})
+	}
+}
+
+func TestFindLocations(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+	if _, err := exec.LookPath("gopls"); err != nil {
+		t.Skipf("Skip %s because gopls is not found", t.Name())
+	}
+
+	repo, _ := newStackRepository(t)
+	writeFile := func(name, content string) {
+		assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, name), []byte(content), 0644))
+	}
+	writeFile("go.mod", "module example.com/x\n\ngo 1.21\n")
+	writeFile("a.go", "package x\n\ntype Greeter interface {\n\tGreet() string\n}\n\ntype english struct{}\n\n"+
+		"func (english) Greet() string { return \"hello\" }\n\nfunc Hello() string { return english{}.Greet() }\n")
+	writeFile("b.go", "package x\n\nfunc Use() string { return Hello() }\n")
+	h := NewRepositoryHandler(newConfig(t, repo))
+	t.Cleanup(func() {
+		for _, v := range h.languageServers {
+			_ = v.client.Close()
+		}
+	})
+	workingCopy := func() string {
+		return runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@", "--template=commit_id.short()")
+	}
+	find := func(revision, file string, line, character int32, kind api.LocationKind) ([]*api.SourceLocation, error) {
+		req := api.RequestFindLocations_builder{
+			Path:      new(repo),
+			Revision:  new(revision),
+			File:      new(file),
+			Line:      new(line),
+			Character: new(character),
+			Kind:      new(kind),
+		}.Build()
+		res, err := h.FindLocations(t.Context(), connect.NewRequest(req))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg.GetLocations(), nil
+	}
+	type location struct {
+		File       string
+		Line       int32
+		Start, End int32
+		Text       string
+	}
+	toLocations := func(l []*api.SourceLocation) []location {
+		var v []location
+		for _, x := range l {
+			v = append(v, location{File: x.GetFile(), Line: x.GetLine(), Start: x.GetStartCharacter(), End: x.GetEndCharacter(), Text: x.GetText()})
+		}
+		return v
+	}
+
+	wc := workingCopy()
+	got, err := find(wc, "b.go", 3, 27, api.LocationKind_LOCATION_KIND_DEFINITION)
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, toLocations(got), []location{{File: "a.go", Line: 11, Start: 5, End: 10, Text: "func Hello() string { return english{}.Greet() }"}})
+
+	got, err = find(wc, "a.go", 3, 5, api.LocationKind_LOCATION_KIND_IMPLEMENTATION)
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, toLocations(got), []location{{File: "a.go", Line: 7, Start: 5, End: 12, Text: "type english struct{}"}})
+
+	got, err = find(wc, "a.go", 11, 5, api.LocationKind_LOCATION_KIND_REFERENCE)
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, toLocations(got), []location{{File: "b.go", Line: 3, Start: 27, End: 32, Text: "func Use() string { return Hello() }"}})
+
+	writeFile("c.go", "package x\n\nvar greeting = Hello()\n")
+	newWorkingCopy := workingCopy()
+	_, err = find(wc, "a.go", 11, 5, api.LocationKind_LOCATION_KIND_REFERENCE)
+	assertion.MustError(t, err)
+	connectErr, ok := errors.AsType[*connect.Error](err)
+	assertion.True(t, ok)
+	assertion.Equal(t, connectErr.Code(), connect.CodeFailedPrecondition)
+
+	got, err = find(newWorkingCopy, "a.go", 11, 5, api.LocationKind_LOCATION_KIND_REFERENCE)
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, toLocations(got), []location{
+		{File: "b.go", Line: 3, Start: 27, End: 32, Text: "func Use() string { return Hello() }"},
+		{File: "c.go", Line: 3, Start: 15, End: 20, Text: "var greeting = Hello()"},
+	})
+}
+
+func TestFileEvents(t *testing.T) {
+	diffs := []*jujutsu.FileDiff{
+		{Path: "a.go", Status: jujutsu.FileStatusModified},
+		{Path: "b.go", Status: jujutsu.FileStatusAdded},
+		{Path: "c.go", Status: jujutsu.FileStatusDeleted},
+		{Path: "e.go", OldPath: "d.go", Status: jujutsu.FileStatusRenamed},
+	}
+
+	assertion.Equal(t, fileEvents("/src/mono", diffs), []lsp.FileEvent{
+		{Path: "/src/mono/a.go", Type: lsp.FileChanged},
+		{Path: "/src/mono/b.go", Type: lsp.FileCreated},
+		{Path: "/src/mono/c.go", Type: lsp.FileDeleted},
+		{Path: "/src/mono/d.go", Type: lsp.FileDeleted},
+		{Path: "/src/mono/e.go", Type: lsp.FileCreated},
+	})
+}
+
+func TestToSourceLocationsExcludesOutsideOfRepository(t *testing.T) {
+	root := t.TempDir()
+	assertion.MustNoError(t, os.MkdirAll(filepath.Join(root, "pkg"), 0755))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(root, "pkg", "a.go"), []byte("package pkg\r\n\r\nfunc 日本語() {}\r\n"), 0644))
+
+	got, err := toSourceLocations(root, []lsp.Location{
+		{Path: filepath.Join(root, "pkg", "a.go"), StartLine: 2, StartCharacter: 5, EndLine: 2, EndCharacter: 8},
+		{Path: filepath.Join(root, "pkg", "a.go"), StartLine: 2, StartCharacter: 0, EndLine: 3, EndCharacter: 0},
+		{Path: "/usr/local/go/src/fmt/print.go", StartLine: 1, StartCharacter: 0, EndLine: 1, EndCharacter: 1},
+	})
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, got, 2)
+	assertion.Equal(t, got[0].GetFile(), "pkg/a.go")
+	assertion.Equal(t, got[0].GetLine(), int32(3))
+	assertion.Equal(t, got[0].GetStartCharacter(), int32(5))
+	assertion.Equal(t, got[0].GetEndCharacter(), int32(8))
+	assertion.Equal(t, got[0].GetText(), "func 日本語() {}")
+	assertion.Equal(t, got[1].GetEndCharacter(), int32(13))
 }

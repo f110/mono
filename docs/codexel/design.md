@@ -15,7 +15,7 @@ Refs: #121, #122
 - jj-pr の PR 作成を UI から実行できる
 
 ソフトウェアは 1 バイナリで、フロントエンドを embed し、起動するだけで完全に動作する。lightjj・crit・jj-pr のバイナリには依存しない。
-外部コマンドとして依存するのは `jj` と `gh` (トークン取得のみ) で、herdr にはソケット API で接続する。
+外部コマンドとして依存するのは `jj` と `gh` (トークン取得のみ) で、herdr にはソケット API で接続する。コードナビゲーション (§4.5) は `gopls` があれば使える。
 
 スコープ外: 認証。
 
@@ -51,6 +51,7 @@ Refs: #121, #122
 | `go/codexel/database` | SQLite のスキーマ (protoc-ddl) と DAO、DB を開く時のマイグレーション |
 | `go/herdr` | herdr ソケット API のクライアント。Codexel 以外からも使える汎用クライアントにする |
 | `go/claudecode` | Claude Code のトランスクリプトのリーダー。形式に依存するコードはここだけに置く |
+| `go/lsp` | 標準入出力で通信する言語サーバーのクライアント。コードナビゲーション (§4.5) で gopls に使う |
 | `go/jujutsu` | jj のコマンドビルダーと出力パーサー (log / diff / bookmark / op log ...) と、`go/cmd/jj-pr` から切り出した PR 作成ロジック (§7.1)。純粋関数と Runner に分ける |
 | `proto/codexel` | API 定義 |
 | `ts/apps/codexel` | フロントエンド (React + MUI + Connect、`ts/apps/issue` と同じ構成) |
@@ -241,7 +242,7 @@ lightjj と同じく jj の operation ID で変更を検知する。
 ### 4.5 ファイルブラウザ (#150)
 
 §4.2 のファイル (`F`) を、リポジトリ内のファイルを読むためのビュワーにする。ファイルツリーはサイドバー (後述) に出し、タブで開いたファイルを Files のタブに表示する。
-定義へのジャンプなどファイルの構造を解析したナビゲーションは持たない (§4.3 の `rg` による定義ジャンプと同じ扱い)。
+Go のファイルは gopls で定義・参照・実装へジャンプできる (後述のコードナビゲーション)。
 
 - ファイルブラウザはリビジョングラフなどと同じく左ペイン上部の Files のタブで表示する。表示を切り替えた時にリポジトリ画面のタブのバーを置き換えないため
     - Files のタブにはファイルツリーを置かず、開いたファイルのタブと内容だけを置く
@@ -283,6 +284,24 @@ lightjj と同じく jj の operation ID で変更を検知する。
 - `@` の commit ID は op ID が変わるたびに取り直す (§4.4)。working copy の変更は自動で反映される
 - 開閉は `T` と revset 入力の左のトグルボタンで行い、開閉の状態は差分の split 表示と同じくローカルストレージに保存する。
   キーは表示を切り替える他のキー (`F`, `O`, `E`) と同じく大文字にし、Tree の頭文字にする
+
+#### コードナビゲーション
+
+Go のファイルでは識別子の定義・参照・実装へジャンプできる。GitHub のコードナビゲーションと同じく、ファイルの内容の識別子をクリックすると
+右にパネルを出して定義・参照・実装の一覧を表示し、一覧の項目を選ぶとその位置にジャンプする。
+
+- 解析は gopls で行う。定義・参照・インターフェースの実装をすべて引けるのは言語サーバーのため。対象は Go のファイルだけにする
+- gopls はディスク上のファイルを解析するので、使えるのはファイルブラウザが working copy (`@`) を表示している時だけにする。
+  他のリビジョンではパネルにその旨を表示する。`FindLocations` は `@` の commit ID と違うリビジョンを拒否する
+- gopls はリポジトリごとに 1 つ、最初のリクエストで起動する。リポジトリを閉じた時と、Codexel が終了して標準入力が閉じた時に終わる
+- gopls はファイルの変更を監視しないので、前のリクエストからの `@` の差分 (`jj diff --from --to`) にあるファイルを `workspace/didChangeWatchedFiles` で伝える。
+  差分が取れなければ gopls を起動し直す
+- 参照には定義を含めない (GitHub と同じ)。リポジトリの外 (標準ライブラリ、モジュールキャッシュ) の位置はファイルブラウザで開けないので含めない
+- 一覧には位置の行の内容を出す。gopls と同じくディスクから読む
+- ジャンプはファイルを開く操作と同じく履歴に push する。同じファイルの中のジャンプも push し、ブラウザバックでジャンプ前の位置に戻る。
+  ジャンプ先の行は中央に表示して背景色を付ける
+- 識別子はクリックで選び、キーは割り当てない。ファイルの表示にはキーで動かすカーソルがないため
+- gopls は必須の依存にしない。PATH になければパネルにエラーを表示する
 
 ## 5. コードレビュー (#126, #128)
 
@@ -574,7 +593,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 | サービス | 主な RPC |
 |---|---|
 | `AgentService` | `List`, `Watch` (stream), `ReadOutput`, `SendPrompt`, `SendKeys`, `Focus`, `ListWorkspaces`, `Start`, `Stop`, `WatchTranscript` (stream) |
-| `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
+| `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, `FindLocations`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
 | `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `RoundDiff`, `SetViewed` |
 | `PullRequestService` | `List`, `ListTemplates`, `Validate`, `Submit` |
 | `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、`--issue-url`) |

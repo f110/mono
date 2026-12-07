@@ -5,9 +5,13 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"time"
+	"unicode/utf16"
 
 	"connectrpc.com/connect"
 	"github.com/fsnotify/fsnotify"
@@ -17,6 +21,7 @@ import (
 	"go.f110.dev/mono/go/codexel/config"
 	"go.f110.dev/mono/go/jujutsu"
 	"go.f110.dev/mono/go/logger"
+	"go.f110.dev/mono/go/lsp"
 )
 
 // snapshotInterval is the interval to snapshot the working copy while the repository is watched. The changes of the
@@ -25,12 +30,17 @@ const snapshotInterval = 5 * time.Second
 
 type RepositoryHandler struct {
 	config *config.File
+
+	mu sync.Mutex
+	// languageServers is gopls of the repositories. gopls is started by the first request of the repository and
+	// stopped when the repository is closed.
+	languageServers map[string]*languageServer
 }
 
 var _ api.RepositoryServiceHandler = (*RepositoryHandler)(nil)
 
 func NewRepositoryHandler(conf *config.File) *RepositoryHandler {
-	return &RepositoryHandler{config: conf}
+	return &RepositoryHandler{config: conf, languageServers: make(map[string]*languageServer)}
 }
 
 func (h *RepositoryHandler) List(ctx context.Context, _ *connect.Request[api.RequestListRepositories]) (*connect.Response[api.ResponseListRepositories], error) {
@@ -84,6 +94,13 @@ func (h *RepositoryHandler) Close(_ context.Context, req *connect.Request[api.Re
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	h.mu.Lock()
+	s := h.languageServers[req.Msg.GetPath()]
+	delete(h.languageServers, req.Msg.GetPath())
+	h.mu.Unlock()
+	if s != nil {
+		_ = s.client.Close()
 	}
 	return connect.NewResponse(&api.ResponseCloseRepository{}), nil
 }
@@ -619,6 +636,60 @@ func (h *RepositoryHandler) ListFiles(ctx context.Context, req *connect.Request[
 	return connect.NewResponse(api.ResponseListFiles_builder{Files: files}.Build()), nil
 }
 
+func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Request[api.RequestFindLocations]) (*connect.Response[api.ResponseFindLocations], error) {
+	if req.Msg.GetRevision() == "" || req.Msg.GetFile() == "" || req.Msg.GetLine() < 1 || req.Msg.GetCharacter() < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("revision, file, line and character are required"))
+	}
+	if !filepath.IsLocal(req.Msg.GetFile()) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("the file is outside of the repository: %s", req.Msg.GetFile()))
+	}
+	if filepath.Ext(req.Msg.GetFile()) != ".go" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("only the Go files are supported: %s", req.Msg.GetFile()))
+	}
+	repo, err := openedRepository(h.config, req.Msg.GetPath())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := repo.Log(ctx, "@", 1)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	if len(rows) != 1 || rows[0].Commit.CommitID != req.Msg.GetRevision() {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("only the current working copy is supported"))
+	}
+	client, err := h.languageServer(ctx, repo, req.Msg.GetPath(), req.Msg.GetRevision())
+	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("gopls is not found in PATH"))
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	file := filepath.Join(req.Msg.GetPath(), req.Msg.GetFile())
+	line, character := int(req.Msg.GetLine())-1, int(req.Msg.GetCharacter())
+	var locations []lsp.Location
+	switch req.Msg.GetKind() {
+	case api.LocationKind_LOCATION_KIND_DEFINITION:
+		locations, err = client.Definition(ctx, file, line, character)
+	case api.LocationKind_LOCATION_KIND_REFERENCE:
+		locations, err = client.References(ctx, file, line, character)
+	case api.LocationKind_LOCATION_KIND_IMPLEMENTATION:
+		locations, err = client.Implementation(ctx, file, line, character)
+	default:
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("kind is required"))
+	}
+	if resErr, ok := errors.AsType[*lsp.ResponseError](err); ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(resErr.Message))
+	} else if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	res, err := toSourceLocations(req.Msg.GetPath(), locations)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(api.ResponseFindLocations_builder{Locations: res}.Build()), nil
+}
+
 func (h *RepositoryHandler) ListWorkspaces(ctx context.Context, req *connect.Request[api.RequestListRepositoryWorkspaces]) (*connect.Response[api.ResponseListRepositoryWorkspaces], error) {
 	repo, err := openedRepository(h.config, req.Msg.GetPath())
 	if err != nil {
@@ -716,6 +787,46 @@ func (h *RepositoryHandler) mutate(path string, fn func(*jujutsu.Repository) (st
 	return mutate(h.config, path, fn)
 }
 
+// languageServer returns gopls of the repository whose working copy is commitID. gopls is notified of the files changed
+// since the previous request because it doesn't watch the files by itself. gopls is restarted if it exited or the
+// changes can't be found.
+func (h *RepositoryHandler) languageServer(ctx context.Context, repo *jujutsu.Repository, path, commitID string) (*lsp.Client, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	s := h.languageServers[path]
+	if s != nil {
+		select {
+		case <-s.client.Done():
+			s = nil
+		default:
+		}
+	}
+	if s != nil && s.commitID != commitID {
+		diffs, err := repo.DiffRange(ctx, s.commitID, commitID)
+		if err == nil {
+			err = s.client.DidChangeWatchedFiles(fileEvents(path, diffs))
+		}
+		if err != nil {
+			logger.Log.Info("Restart gopls because it can't be notified of the changes", slog.String("path", path), logger.E(err))
+			_ = s.client.Close()
+			s = nil
+		} else {
+			s.commitID = commitID
+		}
+	}
+	if s == nil {
+		c, err := lsp.Start(ctx, path, "gopls")
+		if err != nil {
+			delete(h.languageServers, path)
+			return nil, err
+		}
+		s = &languageServer{client: c, commitID: commitID}
+		h.languageServers[path] = s
+	}
+	return s.client, nil
+}
+
 var rebaseSources = map[api.RebaseSource]jujutsu.RebaseSource{
 	api.RebaseSource_REBASE_SOURCE_REVISIONS:   jujutsu.RebaseRevisions,
 	api.RebaseSource_REBASE_SOURCE_DESCENDANTS: jujutsu.RebaseSourceDescendants,
@@ -740,6 +851,12 @@ var diffLineKinds = map[jujutsu.DiffLineKind]api.DiffLineKind{
 	jujutsu.DiffLineContext: api.DiffLineKind_DIFF_LINE_KIND_CONTEXT,
 	jujutsu.DiffLineAdded:   api.DiffLineKind_DIFF_LINE_KIND_ADDED,
 	jujutsu.DiffLineRemoved: api.DiffLineKind_DIFF_LINE_KIND_REMOVED,
+}
+
+// languageServer is gopls of the repository. commitID is the working copy which gopls is notified of.
+type languageServer struct {
+	client   *lsp.Client
+	commitID string
 }
 
 // openAgentRepositories opens the repositories where the agents work. The home directory is excluded because the agent
@@ -874,6 +991,82 @@ func toFileDiff(f *jujutsu.FileDiff) *api.FileDiff {
 		Added:   new(int32(f.Added)),
 		Removed: new(int32(f.Removed)),
 	}.Build()
+}
+
+// fileEvents returns the changes of the files in root for the language server.
+func fileEvents(root string, diffs []*jujutsu.FileDiff) []lsp.FileEvent {
+	var events []lsp.FileEvent
+	for _, v := range diffs {
+		path := filepath.Join(root, filepath.FromSlash(v.Path))
+		switch v.Status {
+		case jujutsu.FileStatusAdded, jujutsu.FileStatusCopied:
+			events = append(events, lsp.FileEvent{Path: path, Type: lsp.FileCreated})
+		case jujutsu.FileStatusDeleted:
+			events = append(events, lsp.FileEvent{Path: path, Type: lsp.FileDeleted})
+		case jujutsu.FileStatusRenamed:
+			events = append(events,
+				lsp.FileEvent{Path: filepath.Join(root, filepath.FromSlash(v.OldPath)), Type: lsp.FileDeleted},
+				lsp.FileEvent{Path: path, Type: lsp.FileCreated},
+			)
+		default:
+			events = append(events, lsp.FileEvent{Path: path, Type: lsp.FileChanged})
+		}
+	}
+	return events
+}
+
+// toSourceLocations returns the locations in root with the content of the lines. The locations outside of root (e.g.
+// the standard library) are excluded because the file browser can't show them.
+func toSourceLocations(root string, locations []lsp.Location) ([]*api.SourceLocation, error) {
+	roots := []string{root}
+	if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != root {
+		roots = append(roots, resolved)
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	defer r.Close()
+
+	files := make(map[string][]string)
+	res := make([]*api.SourceLocation, 0, len(locations))
+	for _, v := range locations {
+		var file string
+		for _, d := range roots {
+			if rel, err := filepath.Rel(d, v.Path); err == nil && filepath.IsLocal(rel) {
+				file = rel
+				break
+			}
+		}
+		if file == "" {
+			continue
+		}
+		lines, ok := files[file]
+		if !ok {
+			b, err := r.ReadFile(file)
+			if err != nil {
+				return nil, xerrors.WithStack(err)
+			}
+			lines = strings.Split(string(b), "\n")
+			files[file] = lines
+		}
+		var text string
+		if v.StartLine < len(lines) {
+			text = strings.TrimSuffix(lines[v.StartLine], "\r")
+		}
+		end := v.EndCharacter
+		if v.EndLine != v.StartLine {
+			end = len(utf16.Encode([]rune(text)))
+		}
+		res = append(res, api.SourceLocation_builder{
+			File:           new(filepath.ToSlash(file)),
+			Line:           new(int32(v.StartLine + 1)),
+			StartCharacter: new(int32(v.StartCharacter)),
+			EndCharacter:   new(int32(end)),
+			Text:           new(text),
+		}.Build())
+	}
+	return res, nil
 }
 
 // openedRepository returns the repository only if it is opened. It prevents running jj in any directory.

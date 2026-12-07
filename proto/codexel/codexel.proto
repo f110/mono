@@ -100,6 +100,10 @@ service RepositoryService {
   rpc GetFile(RequestGetFile) returns (ResponseGetFile);
   // ListFiles returns the paths of all files at the revision.
   rpc ListFiles(RequestListFiles) returns (ResponseListFiles);
+  // FindLocations returns the locations of the definitions, the references or the implementations of the symbol at
+  // the position by gopls. Only the Go files at the working copy of the repository are supported because gopls
+  // analyzes the files in the directory. The locations outside of the repository are not included.
+  rpc FindLocations(RequestFindLocations) returns (ResponseFindLocations);
 
   // ListWorkspaces returns the workspaces of jj.
   rpc ListWorkspaces(RequestListRepositoryWorkspaces) returns (ResponseListRepositoryWorkspaces);
@@ -733,6 +737,39 @@ message RequestListFiles {
 
 message ResponseListFiles {
   repeated string files = 1;
+}
+
+enum LocationKind {
+  LOCATION_KIND_UNSPECIFIED    = 0;
+  LOCATION_KIND_DEFINITION     = 1;
+  LOCATION_KIND_REFERENCE      = 2;
+  LOCATION_KIND_IMPLEMENTATION = 3;
+}
+
+message RequestFindLocations {
+  string path = 1;
+  // revision is the commit ID of the working copy.
+  string revision = 2;
+  // file is the path of the file relative to the root of the workspace.
+  string file = 3;
+  // line is the line number from 1. character is the offset in the line counted in UTF-16 code units from 0.
+  int32        line      = 4;
+  int32        character = 5;
+  LocationKind kind      = 6;
+}
+
+message ResponseFindLocations {
+  repeated SourceLocation locations = 1;
+}
+
+// SourceLocation is the symbol in the file. line is the line number from 1. start_character and end_character are the
+// offsets of the symbol in the line counted in UTF-16 code units from 0. text is the content of the line.
+message SourceLocation {
+  string file            = 1;
+  int32  line            = 2;
+  int32  start_character = 3;
+  int32  end_character   = 4;
+  string text            = 5;
 }
 
 message ConflictedFile {

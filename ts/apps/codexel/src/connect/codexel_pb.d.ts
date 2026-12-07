@@ -2097,6 +2097,108 @@ export declare type ResponseListFiles = Message<"mono.codexel.ResponseListFiles"
 export declare const ResponseListFilesSchema: GenMessage<ResponseListFiles>;
 
 /**
+ * @generated from message mono.codexel.RequestFindLocations
+ */
+export declare type RequestFindLocations = Message<"mono.codexel.RequestFindLocations"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * revision is the commit ID of the working copy.
+   *
+   * @generated from field: string revision = 2;
+   */
+  revision: string;
+
+  /**
+   * file is the path of the file relative to the root of the workspace.
+   *
+   * @generated from field: string file = 3;
+   */
+  file: string;
+
+  /**
+   * line is the line number from 1. character is the offset in the line counted in UTF-16 code units from 0.
+   *
+   * @generated from field: int32 line = 4;
+   */
+  line: number;
+
+  /**
+   * @generated from field: int32 character = 5;
+   */
+  character: number;
+
+  /**
+   * @generated from field: mono.codexel.LocationKind kind = 6;
+   */
+  kind: LocationKind;
+};
+
+/**
+ * Describes the message mono.codexel.RequestFindLocations.
+ * Use `create(RequestFindLocationsSchema)` to create a new message.
+ */
+export declare const RequestFindLocationsSchema: GenMessage<RequestFindLocations>;
+
+/**
+ * @generated from message mono.codexel.ResponseFindLocations
+ */
+export declare type ResponseFindLocations = Message<"mono.codexel.ResponseFindLocations"> & {
+  /**
+   * @generated from field: repeated mono.codexel.SourceLocation locations = 1;
+   */
+  locations: SourceLocation[];
+};
+
+/**
+ * Describes the message mono.codexel.ResponseFindLocations.
+ * Use `create(ResponseFindLocationsSchema)` to create a new message.
+ */
+export declare const ResponseFindLocationsSchema: GenMessage<ResponseFindLocations>;
+
+/**
+ * SourceLocation is the symbol in the file. line is the line number from 1. start_character and end_character are the
+ * offsets of the symbol in the line counted in UTF-16 code units from 0. text is the content of the line.
+ *
+ * @generated from message mono.codexel.SourceLocation
+ */
+export declare type SourceLocation = Message<"mono.codexel.SourceLocation"> & {
+  /**
+   * @generated from field: string file = 1;
+   */
+  file: string;
+
+  /**
+   * @generated from field: int32 line = 2;
+   */
+  line: number;
+
+  /**
+   * @generated from field: int32 start_character = 3;
+   */
+  startCharacter: number;
+
+  /**
+   * @generated from field: int32 end_character = 4;
+   */
+  endCharacter: number;
+
+  /**
+   * @generated from field: string text = 5;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message mono.codexel.SourceLocation.
+ * Use `create(SourceLocationSchema)` to create a new message.
+ */
+export declare const SourceLocationSchema: GenMessage<SourceLocation>;
+
+/**
  * @generated from message mono.codexel.ConflictedFile
  */
 export declare type ConflictedFile = Message<"mono.codexel.ConflictedFile"> & {
@@ -4189,6 +4291,36 @@ export enum RebaseTarget {
 export declare const RebaseTargetSchema: GenEnum<RebaseTarget>;
 
 /**
+ * @generated from enum mono.codexel.LocationKind
+ */
+export enum LocationKind {
+  /**
+   * @generated from enum value: LOCATION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: LOCATION_KIND_DEFINITION = 1;
+   */
+  DEFINITION = 1,
+
+  /**
+   * @generated from enum value: LOCATION_KIND_REFERENCE = 2;
+   */
+  REFERENCE = 2,
+
+  /**
+   * @generated from enum value: LOCATION_KIND_IMPLEMENTATION = 3;
+   */
+  IMPLEMENTATION = 3,
+}
+
+/**
+ * Describes the enum mono.codexel.LocationKind.
+ */
+export declare const LocationKindSchema: GenEnum<LocationKind>;
+
+/**
  * @generated from enum mono.codexel.TranscriptEntryKind
  */
 export enum TranscriptEntryKind {
@@ -4750,6 +4882,18 @@ export declare const RepositoryService: GenService<{
     methodKind: "unary";
     input: typeof RequestListFilesSchema;
     output: typeof ResponseListFilesSchema;
+  },
+  /**
+   * FindLocations returns the locations of the definitions, the references or the implementations of the symbol at
+   * the position by gopls. Only the Go files at the working copy of the repository are supported because gopls
+   * analyzes the files in the directory. The locations outside of the repository are not included.
+   *
+   * @generated from rpc mono.codexel.RepositoryService.FindLocations
+   */
+  findLocations: {
+    methodKind: "unary";
+    input: typeof RequestFindLocationsSchema;
+    output: typeof ResponseFindLocationsSchema;
   },
   /**
    * ListWorkspaces returns the workspaces of jj.
