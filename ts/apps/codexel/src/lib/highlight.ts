@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createHighlighterCore, getTokenStyleObject, type HighlighterCore, type LanguageInput } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { bundledThemesInfo } from 'shiki/themes'
@@ -144,10 +144,11 @@ export const useHighlightTheme = (): string =>
 
 export type Token = { text: string; style?: CSSProperties }
 
-// useTokenizer returns the function which highlights the line of the file at path with the selected theme. The lines
-// are not highlighted until the grammar of the language is loaded. The lines are highlighted separately, so the
-// constructs over the lines (e.g. the block comment) are not recognized.
-export const useTokenizer = (path: string): ((text: string) => Token[]) => {
+// useTokenizer returns the function which highlights the text of the file at path with the selected theme and returns
+// the tokens of each line. The text is not highlighted until the grammar of the language is loaded. The constructs over
+// the lines (e.g. the block comment) are recognized only within the text, so the text should be the whole file if it is
+// available. The function is changed only when the grammar is loaded or the theme is changed.
+export const useTokenizer = (path: string): ((text: string) => Token[][]) => {
   const name = path.split('/').pop() ?? ''
   const lang: Language | undefined = fileNames[name] ?? languages[name.split('.').pop() ?? '']
   const theme = useHighlightTheme()
@@ -169,16 +170,21 @@ export const useTokenizer = (path: string): ((text: string) => Token[]) => {
     }
   }, [lang, h])
 
-  return (text) => {
-    if (!h || !lang || text === '') {
-      return [{ text }]
-    }
-    return h.codeToTokensBase(text, { lang, theme })[0].map((t) => {
-      const s = getTokenStyleObject(t)
-      return {
-        text: t.content,
-        style: { color: s.color, fontStyle: s['font-style'], fontWeight: s['font-weight'], textDecoration: s['text-decoration'] },
+  return useCallback(
+    (text) => {
+      if (!h || !lang) {
+        return text.split('\n').map((l) => [{ text: l }])
       }
-    })
-  }
+      return h.codeToTokensBase(text, { lang, theme }).map((line) =>
+        line.map((t) => {
+          const s = getTokenStyleObject(t)
+          return {
+            text: t.content,
+            style: { color: s.color, fontStyle: s['font-style'], fontWeight: s['font-weight'], textDecoration: s['text-decoration'] },
+          }
+        }),
+      )
+    },
+    [h, lang, theme],
+  )
 }

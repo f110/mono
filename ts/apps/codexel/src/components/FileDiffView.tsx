@@ -75,13 +75,13 @@ const LineContent = ({
   emphasis,
 }: {
   line: DiffLine
-  tokenize: (text: string) => Token[]
+  tokenize: (text: string) => Token[][]
   ranges: Range[] | undefined
   emphasis: string
 }) => {
   const segments: { text: string; style?: CSSProperties; changed: boolean }[] = []
   let pos = 0
-  for (const token of tokenize(line.text)) {
+  for (const token of tokenize(line.text)[0]) {
     let offset = 0
     while (offset < token.text.length) {
       const at = pos + offset

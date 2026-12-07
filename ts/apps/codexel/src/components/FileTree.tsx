@@ -131,6 +131,7 @@ export const FileView = ({
   const text = useMemo(() => (data ? decoder.decode(data.content) : undefined), [data])
   const lines = useMemo(() => text?.split('\n') ?? [], [text])
   const binary = useMemo(() => data?.content.slice(0, 8000).includes(0) ?? false, [data])
+  const tokens = useMemo(() => (text !== undefined && !binary ? tokenize(text) : []), [text, binary, tokenize])
   const markdown = isMarkdown(file)
   const codeRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -191,7 +192,7 @@ export const FileView = ({
                   }
                 }}
               >
-                {markRange(tokenize(l), symbol?.line === i + 1 ? symbol : undefined).map((t, j) =>
+                {markRange(tokens[i] ?? [{ text: l }], symbol?.line === i + 1 ? symbol : undefined).map((t, j) =>
                   t.marked ? (
                     <Box key={j} component="span" style={t.style} sx={{ bgcolor: 'action.focus' }}>
                       {t.text}
