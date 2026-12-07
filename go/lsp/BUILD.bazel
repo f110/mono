@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "lsp",
+    srcs = ["lsp.go"],
+    importpath = "go.f110.dev/mono/go/lsp",
+    visibility = ["//visibility:public"],
+    deps = ["@dev_f110_go_xerrors//:xerrors"],
+)
+
+go_test(
+    name = "lsp_test",
+    srcs = ["lsp_test.go"],
+    embed = [":lsp"],
+    deps = ["//go/testing/assertion"],
+)
