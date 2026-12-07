@@ -32,6 +32,18 @@ const shutdownTimeout = 5 * time.Second
 // ErrExited is returned when the language server exits before it responds.
 var ErrExited = errors.New("the language server exited")
 
+// semanticTokenTypes and semanticTokenModifiers are the names of the semantic tokens which the client understands. They
+// are the ones predefined by the protocol.
+var (
+	semanticTokenTypes = []string{
+		"namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember",
+		"event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator", "label",
+	}
+	semanticTokenModifiers = []string{
+		"declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary",
+	}
+)
+
 // Client is the connection to the language server. The positions are the lines and the characters counted in UTF-16
 // code units from 0, which is the default of the protocol.
 type Client struct {
@@ -45,11 +57,15 @@ type Client struct {
 	nextID  int64
 	pending map[int64]chan *message
 	exited  bool
+
+	// legend is the names of the types and the modifiers of the semantic tokens. It is set by initialize.
+	legend semanticTokensLegend
 }
 
-// Start starts the language server in dir and initializes it with dir as the root of the workspace. The language
-// server keeps running after ctx is done, and exits when Close is called or the standard input is closed.
-func Start(ctx context.Context, dir, name string, args ...string) (*Client, error) {
+// Start starts the language server in dir and initializes it with dir as the root of the workspace. options are the
+// initialization options which are specific to the language server. The language server keeps running after ctx is
+// done, and exits when Close is called or the standard input is closed.
+func Start(ctx context.Context, dir string, options map[string]any, name string, args ...string) (*Client, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	stdin, err := cmd.StdinPipe()
@@ -65,7 +81,7 @@ func Start(ctx context.Context, dir, name string, args ...string) (*Client, erro
 	}
 	c := newClient(stdout, stdin, func() { _ = cmd.Wait() })
 	c.cmd = cmd
-	if err := c.initialize(ctx, dir); err != nil {
+	if err := c.initialize(ctx, dir, options); err != nil {
 		_ = cmd.Process.Kill()
 		<-c.done
 		return nil, err
@@ -106,6 +122,21 @@ func (c *Client) Implementation(ctx context.Context, path string, line, characte
 	return c.locations(ctx, "textDocument/implementation", textDocumentPosition(path, line, character))
 }
 
+// SemanticTokens returns the tokens of the whole file classified by the language server. The tokens are sorted by the
+// position.
+func (c *Client) SemanticTokens(ctx context.Context, path string) ([]SemanticToken, error) {
+	var res *struct {
+		Data []int `json:"data"`
+	}
+	if err := c.call(ctx, "textDocument/semanticTokens/full", map[string]any{"textDocument": textDocumentIdentifier{URI: fileURI(path)}}, &res); err != nil {
+		return nil, err
+	}
+	if res == nil {
+		return nil, nil
+	}
+	return decodeSemanticTokens(res.Data, c.legend), nil
+}
+
 // DidChangeWatchedFiles notifies the language server of the changes of the files which are not opened.
 func (c *Client) DidChangeWatchedFiles(events []FileEvent) error {
 	type fileEvent struct {
@@ -138,21 +169,40 @@ func (c *Client) Close() error {
 	return nil
 }
 
-func (c *Client) initialize(ctx context.Context, dir string) error {
+func (c *Client) initialize(ctx context.Context, dir string, options map[string]any) error {
 	root := fileURI(dir)
 	params := map[string]any{
-		"processId":        os.Getpid(),
-		"rootUri":          root,
-		"workspaceFolders": []map[string]string{{"uri": root, "name": filepath.Base(dir)}},
+		"processId":             os.Getpid(),
+		"rootUri":               root,
+		"workspaceFolders":      []map[string]string{{"uri": root, "name": filepath.Base(dir)}},
+		"initializationOptions": options,
 		"capabilities": map[string]any{
 			"workspace": map[string]any{
 				"workspaceFolders":      true,
 				"didChangeWatchedFiles": map[string]bool{"dynamicRegistration": true},
 			},
+			"textDocument": map[string]any{
+				"semanticTokens": map[string]any{
+					"requests":       map[string]bool{"full": true},
+					"tokenTypes":     semanticTokenTypes,
+					"tokenModifiers": semanticTokenModifiers,
+					"formats":        []string{"relative"},
+				},
+			},
 		},
 	}
-	if err := c.call(ctx, "initialize", params, nil); err != nil {
+	var res struct {
+		Capabilities struct {
+			SemanticTokensProvider *struct {
+				Legend semanticTokensLegend `json:"legend"`
+			} `json:"semanticTokensProvider"`
+		} `json:"capabilities"`
+	}
+	if err := c.call(ctx, "initialize", params, &res); err != nil {
 		return err
+	}
+	if p := res.Capabilities.SemanticTokensProvider; p != nil {
+		c.legend = p.Legend
 	}
 	return c.notify("initialized", struct{}{})
 }
@@ -288,6 +338,16 @@ type FileEvent struct {
 	Type FileChangeType
 }
 
+// SemanticToken is the token in the file. Line and Character are counted from 0, and Character and Length are counted in
+// UTF-16 code units. Type and Modifiers are the names defined by the protocol (e.g. namespace, variable and readonly).
+type SemanticToken struct {
+	Line      int
+	Character int
+	Length    int
+	Type      string
+	Modifiers []string
+}
+
 // ResponseError is the error returned by the language server for the request.
 type ResponseError struct {
 	Code    int    `json:"code"`
@@ -317,11 +377,18 @@ type lspRange struct {
 	End   position `json:"end"`
 }
 
+type textDocumentIdentifier struct {
+	URI string `json:"uri"`
+}
+
 type textDocumentPositionParams struct {
-	TextDocument struct {
-		URI string `json:"uri"`
-	} `json:"textDocument"`
-	Position position `json:"position"`
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Position     position               `json:"position"`
+}
+
+type semanticTokensLegend struct {
+	TokenTypes     []string `json:"tokenTypes"`
+	TokenModifiers []string `json:"tokenModifiers"`
 }
 
 type referenceContext struct {
@@ -412,12 +479,33 @@ func parseLocations(raw json.RawMessage) ([]Location, error) {
 }
 
 func textDocumentPosition(path string, line, character int) textDocumentPositionParams {
-	var p textDocumentPositionParams
-	p.TextDocument.URI = fileURI(path)
-	p.Position = position{Line: line, Character: character}
-	return p
+	return textDocumentPositionParams{TextDocument: textDocumentIdentifier{URI: fileURI(path)}, Position: position{Line: line, Character: character}}
 }
 
 func fileURI(path string) string {
 	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+}
+
+// decodeSemanticTokens decodes data whose tokens are the 5 integers relative to the previous token.
+func decodeSemanticTokens(data []int, legend semanticTokensLegend) []SemanticToken {
+	tokens := make([]SemanticToken, 0, len(data)/5)
+	var line, character int
+	for i := 0; i+5 <= len(data); i += 5 {
+		if data[i] > 0 {
+			line += data[i]
+			character = 0
+		}
+		character += data[i+1]
+		t := SemanticToken{Line: line, Character: character, Length: data[i+2]}
+		if data[i+3] < len(legend.TokenTypes) {
+			t.Type = legend.TokenTypes[data[i+3]]
+		}
+		for j, m := range legend.TokenModifiers {
+			if data[i+4]&(1<<j) != 0 {
+				t.Modifiers = append(t.Modifiers, m)
+			}
+		}
+		tokens = append(tokens, t)
+	}
+	return tokens
 }

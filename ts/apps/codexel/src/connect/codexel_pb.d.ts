@@ -2199,6 +2199,92 @@ export declare type SourceLocation = Message<"mono.codexel.SourceLocation"> & {
 export declare const SourceLocationSchema: GenMessage<SourceLocation>;
 
 /**
+ * @generated from message mono.codexel.RequestGetSemanticTokens
+ */
+export declare type RequestGetSemanticTokens = Message<"mono.codexel.RequestGetSemanticTokens"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * revision is the commit ID of the working copy.
+   *
+   * @generated from field: string revision = 2;
+   */
+  revision: string;
+
+  /**
+   * file is the path of the file relative to the root of the workspace.
+   *
+   * @generated from field: string file = 3;
+   */
+  file: string;
+};
+
+/**
+ * Describes the message mono.codexel.RequestGetSemanticTokens.
+ * Use `create(RequestGetSemanticTokensSchema)` to create a new message.
+ */
+export declare const RequestGetSemanticTokensSchema: GenMessage<RequestGetSemanticTokens>;
+
+/**
+ * @generated from message mono.codexel.ResponseGetSemanticTokens
+ */
+export declare type ResponseGetSemanticTokens = Message<"mono.codexel.ResponseGetSemanticTokens"> & {
+  /**
+   * @generated from field: repeated mono.codexel.SemanticToken tokens = 1;
+   */
+  tokens: SemanticToken[];
+};
+
+/**
+ * Describes the message mono.codexel.ResponseGetSemanticTokens.
+ * Use `create(ResponseGetSemanticTokensSchema)` to create a new message.
+ */
+export declare const ResponseGetSemanticTokensSchema: GenMessage<ResponseGetSemanticTokens>;
+
+/**
+ * SemanticToken is the token in the line. line is the line number from 1. start_character and end_character are the
+ * offsets in the line counted in UTF-16 code units from 0. type and modifiers are the names defined by gopls (e.g.
+ * namespace, variable and readonly).
+ *
+ * @generated from message mono.codexel.SemanticToken
+ */
+export declare type SemanticToken = Message<"mono.codexel.SemanticToken"> & {
+  /**
+   * @generated from field: int32 line = 1;
+   */
+  line: number;
+
+  /**
+   * @generated from field: int32 start_character = 2;
+   */
+  startCharacter: number;
+
+  /**
+   * @generated from field: int32 end_character = 3;
+   */
+  endCharacter: number;
+
+  /**
+   * @generated from field: string type = 4;
+   */
+  type: string;
+
+  /**
+   * @generated from field: repeated string modifiers = 5;
+   */
+  modifiers: string[];
+};
+
+/**
+ * Describes the message mono.codexel.SemanticToken.
+ * Use `create(SemanticTokenSchema)` to create a new message.
+ */
+export declare const SemanticTokenSchema: GenMessage<SemanticToken>;
+
+/**
  * @generated from message mono.codexel.ConflictedFile
  */
 export declare type ConflictedFile = Message<"mono.codexel.ConflictedFile"> & {
@@ -4894,6 +4980,17 @@ export declare const RepositoryService: GenService<{
     methodKind: "unary";
     input: typeof RequestFindLocationsSchema;
     output: typeof ResponseFindLocationsSchema;
+  },
+  /**
+   * GetSemanticTokens returns the tokens of the file classified by gopls. The constraints of the file are the same as
+   * FindLocations.
+   *
+   * @generated from rpc mono.codexel.RepositoryService.GetSemanticTokens
+   */
+  getSemanticTokens: {
+    methodKind: "unary";
+    input: typeof RequestGetSemanticTokensSchema;
+    output: typeof ResponseGetSemanticTokensSchema;
   },
   /**
    * ListWorkspaces returns the workspaces of jj.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -397,6 +398,48 @@ func TestFindLocations(t *testing.T) {
 	assertion.Equal(t, toLocations(got), []location{
 		{File: "b.go", Line: 3, Start: 27, End: 32, Text: "func Use() string { return Hello() }"},
 		{File: "c.go", Line: 3, Start: 15, End: 20, Text: "var greeting = Hello()"},
+	})
+}
+
+func TestGetSemanticTokens(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+	if _, err := exec.LookPath("gopls"); err != nil {
+		t.Skipf("Skip %s because gopls is not found", t.Name())
+	}
+
+	repo, _ := newStackRepository(t)
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/x\n\ngo 1.21\n"), 0644))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "a.go"),
+		[]byte("package x\n\nimport \"strings\"\n\nfunc Upper(s string) string { v := strings.ToUpper(s); return v }\n"), 0644))
+	h := NewRepositoryHandler(newConfig(t, repo))
+	t.Cleanup(func() {
+		for _, v := range h.languageServers {
+			_ = v.client.Close()
+		}
+	})
+	wc := runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@", "--template=commit_id.short()")
+
+	req := api.RequestGetSemanticTokens_builder{Path: new(repo), Revision: new(wc), File: new("a.go")}.Build()
+	res, err := h.GetSemanticTokens(t.Context(), connect.NewRequest(req))
+	assertion.MustNoError(t, err)
+	type token struct {
+		Start, End int32
+		Type       string
+	}
+	var got []token
+	for _, v := range res.Msg.GetTokens() {
+		if v.GetLine() == 5 && slices.Contains([]string{"namespace", "parameter", "variable"}, v.GetType()) {
+			got = append(got, token{Start: v.GetStartCharacter(), End: v.GetEndCharacter(), Type: v.GetType()})
+		}
+	}
+	assertion.Equal(t, got, []token{
+		{Start: 11, End: 12, Type: "parameter"},
+		{Start: 30, End: 31, Type: "variable"},
+		{Start: 35, End: 42, Type: "namespace"},
+		{Start: 51, End: 52, Type: "parameter"},
+		{Start: 62, End: 63, Type: "variable"},
 	})
 }
 

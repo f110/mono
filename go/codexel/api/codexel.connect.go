@@ -156,6 +156,9 @@ const (
 	// RepositoryServiceFindLocationsProcedure is the fully-qualified name of the RepositoryService's
 	// FindLocations RPC.
 	RepositoryServiceFindLocationsProcedure = "/mono.codexel.RepositoryService/FindLocations"
+	// RepositoryServiceGetSemanticTokensProcedure is the fully-qualified name of the
+	// RepositoryService's GetSemanticTokens RPC.
+	RepositoryServiceGetSemanticTokensProcedure = "/mono.codexel.RepositoryService/GetSemanticTokens"
 	// RepositoryServiceListWorkspacesProcedure is the fully-qualified name of the RepositoryService's
 	// ListWorkspaces RPC.
 	RepositoryServiceListWorkspacesProcedure = "/mono.codexel.RepositoryService/ListWorkspaces"
@@ -575,6 +578,7 @@ type RepositoryServiceClient interface {
 	GetFile(context.Context, *connect.Request[RequestGetFile]) (*connect.Response[ResponseGetFile], error)
 	ListFiles(context.Context, *connect.Request[RequestListFiles]) (*connect.Response[ResponseListFiles], error)
 	FindLocations(context.Context, *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error)
+	GetSemanticTokens(context.Context, *connect.Request[RequestGetSemanticTokens]) (*connect.Response[ResponseGetSemanticTokens], error)
 	ListWorkspaces(context.Context, *connect.Request[RequestListRepositoryWorkspaces]) (*connect.Response[ResponseListRepositoryWorkspaces], error)
 	AddWorkspace(context.Context, *connect.Request[RequestAddRepositoryWorkspace]) (*connect.Response[ResponseAddRepositoryWorkspace], error)
 	ForgetWorkspace(context.Context, *connect.Request[RequestForgetRepositoryWorkspace]) (*connect.Response[ResponseForgetRepositoryWorkspace], error)
@@ -806,6 +810,12 @@ func NewRepositoryServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(repositoryServiceMethods.ByName("FindLocations")),
 			connect.WithClientOptions(opts...),
 		),
+		getSemanticTokens: connect.NewClient[RequestGetSemanticTokens, ResponseGetSemanticTokens](
+			httpClient,
+			baseURL+RepositoryServiceGetSemanticTokensProcedure,
+			connect.WithSchema(repositoryServiceMethods.ByName("GetSemanticTokens")),
+			connect.WithClientOptions(opts...),
+		),
 		listWorkspaces: connect.NewClient[RequestListRepositoryWorkspaces, ResponseListRepositoryWorkspaces](
 			httpClient,
 			baseURL+RepositoryServiceListWorkspacesProcedure,
@@ -859,49 +869,50 @@ func NewRepositoryServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // repositoryServiceClient implements RepositoryServiceClient.
 type repositoryServiceClient struct {
-	list             *connect.Client[RequestListRepositories, ResponseListRepositories]
-	open             *connect.Client[RequestOpenRepository, ResponseOpenRepository]
-	close            *connect.Client[RequestCloseRepository, ResponseCloseRepository]
-	setLocalMerge    *connect.Client[RequestSetLocalMerge, ResponseSetLocalMerge]
-	watch            *connect.Client[RequestWatchRepository, ResponseWatchRepository]
-	log              *connect.Client[RequestLog, ResponseLog]
-	getRevision      *connect.Client[RequestGetRevision, ResponseGetRevision]
-	new              *connect.Client[RequestNew, ResponseNew]
-	edit             *connect.Client[RequestEdit, ResponseEdit]
-	abandon          *connect.Client[RequestAbandon, ResponseAbandon]
-	describe         *connect.Client[RequestDescribe, ResponseDescribe]
-	commit           *connect.Client[RequestCommit, ResponseCommit]
-	undo             *connect.Client[RequestUndo, ResponseUndo]
-	rebase           *connect.Client[RequestRebase, ResponseRebase]
-	squash           *connect.Client[RequestSquash, ResponseSquash]
-	evolog           *connect.Client[RequestEvolog, ResponseEvolog]
-	split            *connect.Client[RequestSplit, ResponseSplit]
-	restore          *connect.Client[RequestRestore, ResponseRestore]
-	diffRange        *connect.Client[RequestDiffRange, ResponseDiffRange]
-	listAgentCommits *connect.Client[RequestListAgentCommits, ResponseListAgentCommits]
-	listBookmarks    *connect.Client[RequestListBookmarks, ResponseListBookmarks]
-	setBookmark      *connect.Client[RequestSetBookmark, ResponseSetBookmark]
-	moveBookmark     *connect.Client[RequestMoveBookmark, ResponseMoveBookmark]
-	deleteBookmark   *connect.Client[RequestDeleteBookmark, ResponseDeleteBookmark]
-	forgetBookmark   *connect.Client[RequestForgetBookmark, ResponseForgetBookmark]
-	trackBookmark    *connect.Client[RequestTrackBookmark, ResponseTrackBookmark]
-	untrackBookmark  *connect.Client[RequestUntrackBookmark, ResponseUntrackBookmark]
-	fetch            *connect.Client[RequestFetch, ResponseFetch]
-	push             *connect.Client[RequestPush, ResponsePush]
-	listOperations   *connect.Client[RequestListOperations, ResponseListOperations]
-	revertOperation  *connect.Client[RequestRevertOperation, ResponseRevertOperation]
-	restoreOperation *connect.Client[RequestRestoreOperation, ResponseRestoreOperation]
-	getFile          *connect.Client[RequestGetFile, ResponseGetFile]
-	listFiles        *connect.Client[RequestListFiles, ResponseListFiles]
-	findLocations    *connect.Client[RequestFindLocations, ResponseFindLocations]
-	listWorkspaces   *connect.Client[RequestListRepositoryWorkspaces, ResponseListRepositoryWorkspaces]
-	addWorkspace     *connect.Client[RequestAddRepositoryWorkspace, ResponseAddRepositoryWorkspace]
-	forgetWorkspace  *connect.Client[RequestForgetRepositoryWorkspace, ResponseForgetRepositoryWorkspace]
-	removeWorkspace  *connect.Client[RequestRemoveRepositoryWorkspace, ResponseRemoveRepositoryWorkspace]
-	renameWorkspace  *connect.Client[RequestRenameRepositoryWorkspace, ResponseRenameRepositoryWorkspace]
-	updateStale      *connect.Client[RequestUpdateStale, ResponseUpdateStale]
-	listAliases      *connect.Client[RequestListAliases, ResponseListAliases]
-	runAlias         *connect.Client[RequestRunAlias, ResponseRunAlias]
+	list              *connect.Client[RequestListRepositories, ResponseListRepositories]
+	open              *connect.Client[RequestOpenRepository, ResponseOpenRepository]
+	close             *connect.Client[RequestCloseRepository, ResponseCloseRepository]
+	setLocalMerge     *connect.Client[RequestSetLocalMerge, ResponseSetLocalMerge]
+	watch             *connect.Client[RequestWatchRepository, ResponseWatchRepository]
+	log               *connect.Client[RequestLog, ResponseLog]
+	getRevision       *connect.Client[RequestGetRevision, ResponseGetRevision]
+	new               *connect.Client[RequestNew, ResponseNew]
+	edit              *connect.Client[RequestEdit, ResponseEdit]
+	abandon           *connect.Client[RequestAbandon, ResponseAbandon]
+	describe          *connect.Client[RequestDescribe, ResponseDescribe]
+	commit            *connect.Client[RequestCommit, ResponseCommit]
+	undo              *connect.Client[RequestUndo, ResponseUndo]
+	rebase            *connect.Client[RequestRebase, ResponseRebase]
+	squash            *connect.Client[RequestSquash, ResponseSquash]
+	evolog            *connect.Client[RequestEvolog, ResponseEvolog]
+	split             *connect.Client[RequestSplit, ResponseSplit]
+	restore           *connect.Client[RequestRestore, ResponseRestore]
+	diffRange         *connect.Client[RequestDiffRange, ResponseDiffRange]
+	listAgentCommits  *connect.Client[RequestListAgentCommits, ResponseListAgentCommits]
+	listBookmarks     *connect.Client[RequestListBookmarks, ResponseListBookmarks]
+	setBookmark       *connect.Client[RequestSetBookmark, ResponseSetBookmark]
+	moveBookmark      *connect.Client[RequestMoveBookmark, ResponseMoveBookmark]
+	deleteBookmark    *connect.Client[RequestDeleteBookmark, ResponseDeleteBookmark]
+	forgetBookmark    *connect.Client[RequestForgetBookmark, ResponseForgetBookmark]
+	trackBookmark     *connect.Client[RequestTrackBookmark, ResponseTrackBookmark]
+	untrackBookmark   *connect.Client[RequestUntrackBookmark, ResponseUntrackBookmark]
+	fetch             *connect.Client[RequestFetch, ResponseFetch]
+	push              *connect.Client[RequestPush, ResponsePush]
+	listOperations    *connect.Client[RequestListOperations, ResponseListOperations]
+	revertOperation   *connect.Client[RequestRevertOperation, ResponseRevertOperation]
+	restoreOperation  *connect.Client[RequestRestoreOperation, ResponseRestoreOperation]
+	getFile           *connect.Client[RequestGetFile, ResponseGetFile]
+	listFiles         *connect.Client[RequestListFiles, ResponseListFiles]
+	findLocations     *connect.Client[RequestFindLocations, ResponseFindLocations]
+	getSemanticTokens *connect.Client[RequestGetSemanticTokens, ResponseGetSemanticTokens]
+	listWorkspaces    *connect.Client[RequestListRepositoryWorkspaces, ResponseListRepositoryWorkspaces]
+	addWorkspace      *connect.Client[RequestAddRepositoryWorkspace, ResponseAddRepositoryWorkspace]
+	forgetWorkspace   *connect.Client[RequestForgetRepositoryWorkspace, ResponseForgetRepositoryWorkspace]
+	removeWorkspace   *connect.Client[RequestRemoveRepositoryWorkspace, ResponseRemoveRepositoryWorkspace]
+	renameWorkspace   *connect.Client[RequestRenameRepositoryWorkspace, ResponseRenameRepositoryWorkspace]
+	updateStale       *connect.Client[RequestUpdateStale, ResponseUpdateStale]
+	listAliases       *connect.Client[RequestListAliases, ResponseListAliases]
+	runAlias          *connect.Client[RequestRunAlias, ResponseRunAlias]
 }
 
 // List calls mono.codexel.RepositoryService.List.
@@ -1079,6 +1090,11 @@ func (c *repositoryServiceClient) FindLocations(ctx context.Context, req *connec
 	return c.findLocations.CallUnary(ctx, req)
 }
 
+// GetSemanticTokens calls mono.codexel.RepositoryService.GetSemanticTokens.
+func (c *repositoryServiceClient) GetSemanticTokens(ctx context.Context, req *connect.Request[RequestGetSemanticTokens]) (*connect.Response[ResponseGetSemanticTokens], error) {
+	return c.getSemanticTokens.CallUnary(ctx, req)
+}
+
 // ListWorkspaces calls mono.codexel.RepositoryService.ListWorkspaces.
 func (c *repositoryServiceClient) ListWorkspaces(ctx context.Context, req *connect.Request[RequestListRepositoryWorkspaces]) (*connect.Response[ResponseListRepositoryWorkspaces], error) {
 	return c.listWorkspaces.CallUnary(ctx, req)
@@ -1156,6 +1172,7 @@ type RepositoryServiceHandler interface {
 	GetFile(context.Context, *connect.Request[RequestGetFile]) (*connect.Response[ResponseGetFile], error)
 	ListFiles(context.Context, *connect.Request[RequestListFiles]) (*connect.Response[ResponseListFiles], error)
 	FindLocations(context.Context, *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error)
+	GetSemanticTokens(context.Context, *connect.Request[RequestGetSemanticTokens]) (*connect.Response[ResponseGetSemanticTokens], error)
 	ListWorkspaces(context.Context, *connect.Request[RequestListRepositoryWorkspaces]) (*connect.Response[ResponseListRepositoryWorkspaces], error)
 	AddWorkspace(context.Context, *connect.Request[RequestAddRepositoryWorkspace]) (*connect.Response[ResponseAddRepositoryWorkspace], error)
 	ForgetWorkspace(context.Context, *connect.Request[RequestForgetRepositoryWorkspace]) (*connect.Response[ResponseForgetRepositoryWorkspace], error)
@@ -1383,6 +1400,12 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 		connect.WithSchema(repositoryServiceMethods.ByName("FindLocations")),
 		connect.WithHandlerOptions(opts...),
 	)
+	repositoryServiceGetSemanticTokensHandler := connect.NewUnaryHandler(
+		RepositoryServiceGetSemanticTokensProcedure,
+		svc.GetSemanticTokens,
+		connect.WithSchema(repositoryServiceMethods.ByName("GetSemanticTokens")),
+		connect.WithHandlerOptions(opts...),
+	)
 	repositoryServiceListWorkspacesHandler := connect.NewUnaryHandler(
 		RepositoryServiceListWorkspacesProcedure,
 		svc.ListWorkspaces,
@@ -1503,6 +1526,8 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 			repositoryServiceListFilesHandler.ServeHTTP(w, r)
 		case RepositoryServiceFindLocationsProcedure:
 			repositoryServiceFindLocationsHandler.ServeHTTP(w, r)
+		case RepositoryServiceGetSemanticTokensProcedure:
+			repositoryServiceGetSemanticTokensHandler.ServeHTTP(w, r)
 		case RepositoryServiceListWorkspacesProcedure:
 			repositoryServiceListWorkspacesHandler.ServeHTTP(w, r)
 		case RepositoryServiceAddWorkspaceProcedure:
@@ -1666,6 +1691,10 @@ func (UnimplementedRepositoryServiceHandler) ListFiles(context.Context, *connect
 
 func (UnimplementedRepositoryServiceHandler) FindLocations(context.Context, *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.RepositoryService.FindLocations is not implemented"))
+}
+
+func (UnimplementedRepositoryServiceHandler) GetSemanticTokens(context.Context, *connect.Request[RequestGetSemanticTokens]) (*connect.Response[ResponseGetSemanticTokens], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.RepositoryService.GetSemanticTokens is not implemented"))
 }
 
 func (UnimplementedRepositoryServiceHandler) ListWorkspaces(context.Context, *connect.Request[RequestListRepositoryWorkspaces]) (*connect.Response[ResponseListRepositoryWorkspaces], error) {

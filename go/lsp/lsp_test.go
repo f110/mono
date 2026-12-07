@@ -168,6 +168,34 @@ func TestDidChangeWatchedFiles(t *testing.T) {
 	}})
 }
 
+func TestSemanticTokens(t *testing.T) {
+	c, s := newFakeClient(t)
+	c.legend = semanticTokensLegend{TokenTypes: []string{"namespace", "variable"}, TokenModifiers: []string{"definition", "readonly"}}
+
+	type result struct {
+		tokens []SemanticToken
+		err    error
+	}
+	done := make(chan result)
+	go func() {
+		tokens, err := c.SemanticTokens(t.Context(), "/src/mono/main.go")
+		done <- result{tokens, err}
+	}()
+
+	req := s.read(t)
+	assertion.Equal[any](t, req["method"], "textDocument/semanticTokens/full")
+	assertion.Equal[any](t, req["params"], map[string]any{"textDocument": map[string]any{"uri": "file:///src/mono/main.go"}})
+	s.write(t, map[string]any{"jsonrpc": "2.0", "id": req["id"], "result": map[string]any{"data": []int{1, 2, 3, 0, 0, 0, 5, 4, 1, 3, 2, 0, 1, 0, 0}}})
+
+	res := <-done
+	assertion.MustNoError(t, res.err)
+	assertion.Equal(t, res.tokens, []SemanticToken{
+		{Line: 1, Character: 2, Length: 3, Type: "namespace"},
+		{Line: 1, Character: 7, Length: 4, Type: "variable", Modifiers: []string{"definition", "readonly"}},
+		{Line: 3, Character: 0, Length: 1, Type: "namespace"},
+	})
+}
+
 func TestParseLocations(t *testing.T) {
 	cases := []struct {
 		name string

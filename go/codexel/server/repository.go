@@ -637,32 +637,12 @@ func (h *RepositoryHandler) ListFiles(ctx context.Context, req *connect.Request[
 }
 
 func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Request[api.RequestFindLocations]) (*connect.Response[api.ResponseFindLocations], error) {
-	if req.Msg.GetRevision() == "" || req.Msg.GetFile() == "" || req.Msg.GetLine() < 1 || req.Msg.GetCharacter() < 0 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("revision, file, line and character are required"))
+	if req.Msg.GetLine() < 1 || req.Msg.GetCharacter() < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("line and character are required"))
 	}
-	if !filepath.IsLocal(req.Msg.GetFile()) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("the file is outside of the repository: %s", req.Msg.GetFile()))
-	}
-	if filepath.Ext(req.Msg.GetFile()) != ".go" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("only the Go files are supported: %s", req.Msg.GetFile()))
-	}
-	repo, err := openedRepository(h.config, req.Msg.GetPath())
+	client, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
 	if err != nil {
 		return nil, err
-	}
-	rows, err := repo.Log(ctx, "@", 1)
-	if err != nil {
-		return nil, toJujutsuError(err)
-	}
-	if len(rows) != 1 || rows[0].Commit.CommitID != req.Msg.GetRevision() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("only the current working copy is supported"))
-	}
-	client, err := h.languageServer(ctx, repo, req.Msg.GetPath(), req.Msg.GetRevision())
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("gopls is not found in PATH"))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
 	file := filepath.Join(req.Msg.GetPath(), req.Msg.GetFile())
@@ -688,6 +668,30 @@ func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Requ
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return connect.NewResponse(api.ResponseFindLocations_builder{Locations: res}.Build()), nil
+}
+
+func (h *RepositoryHandler) GetSemanticTokens(ctx context.Context, req *connect.Request[api.RequestGetSemanticTokens]) (*connect.Response[api.ResponseGetSemanticTokens], error) {
+	client, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
+	if err != nil {
+		return nil, err
+	}
+	tokens, err := client.SemanticTokens(ctx, filepath.Join(req.Msg.GetPath(), req.Msg.GetFile()))
+	if resErr, ok := errors.AsType[*lsp.ResponseError](err); ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(resErr.Message))
+	} else if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	res := make([]*api.SemanticToken, 0, len(tokens))
+	for _, v := range tokens {
+		res = append(res, api.SemanticToken_builder{
+			Line:           new(int32(v.Line + 1)),
+			StartCharacter: new(int32(v.Character)),
+			EndCharacter:   new(int32(v.Character + v.Length)),
+			Type:           new(v.Type),
+			Modifiers:      v.Modifiers,
+		}.Build())
+	}
+	return connect.NewResponse(api.ResponseGetSemanticTokens_builder{Tokens: res}.Build()), nil
 }
 
 func (h *RepositoryHandler) ListWorkspaces(ctx context.Context, req *connect.Request[api.RequestListRepositoryWorkspaces]) (*connect.Response[api.ResponseListRepositoryWorkspaces], error) {
@@ -787,6 +791,38 @@ func (h *RepositoryHandler) mutate(path string, fn func(*jujutsu.Repository) (st
 	return mutate(h.config, path, fn)
 }
 
+// workingCopyLanguageServer returns gopls of the repository of path for the Go file in the repository. revision must be
+// the current working copy because gopls analyzes the files in the directory.
+func (h *RepositoryHandler) workingCopyLanguageServer(ctx context.Context, path, revision, file string) (*lsp.Client, error) {
+	if revision == "" || file == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("revision and file are required"))
+	}
+	if !filepath.IsLocal(file) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("the file is outside of the repository: %s", file))
+	}
+	if filepath.Ext(file) != ".go" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("only the Go files are supported: %s", file))
+	}
+	repo, err := openedRepository(h.config, path)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := repo.Log(ctx, "@", 1)
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	if len(rows) != 1 || rows[0].Commit.CommitID != revision {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("only the current working copy is supported"))
+	}
+	client, err := h.languageServer(ctx, repo, path, revision)
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("gopls is not found in PATH"))
+	} else if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return client, nil
+}
+
 // languageServer returns gopls of the repository whose working copy is commitID. gopls is notified of the files changed
 // since the previous request because it doesn't watch the files by itself. gopls is restarted if it exited or the
 // changes can't be found.
@@ -816,7 +852,7 @@ func (h *RepositoryHandler) languageServer(ctx context.Context, repo *jujutsu.Re
 		}
 	}
 	if s == nil {
-		c, err := lsp.Start(ctx, path, "gopls")
+		c, err := lsp.Start(ctx, path, map[string]any{"semanticTokens": true}, "gopls")
 		if err != nil {
 			delete(h.languageServers, path)
 			return nil, err

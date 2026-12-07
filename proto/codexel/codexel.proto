@@ -104,6 +104,9 @@ service RepositoryService {
   // the position by gopls. Only the Go files at the working copy of the repository are supported because gopls
   // analyzes the files in the directory. The locations outside of the repository are not included.
   rpc FindLocations(RequestFindLocations) returns (ResponseFindLocations);
+  // GetSemanticTokens returns the tokens of the file classified by gopls. The constraints of the file are the same as
+  // FindLocations.
+  rpc GetSemanticTokens(RequestGetSemanticTokens) returns (ResponseGetSemanticTokens);
 
   // ListWorkspaces returns the workspaces of jj.
   rpc ListWorkspaces(RequestListRepositoryWorkspaces) returns (ResponseListRepositoryWorkspaces);
@@ -770,6 +773,29 @@ message SourceLocation {
   int32  start_character = 3;
   int32  end_character   = 4;
   string text            = 5;
+}
+
+message RequestGetSemanticTokens {
+  string path = 1;
+  // revision is the commit ID of the working copy.
+  string revision = 2;
+  // file is the path of the file relative to the root of the workspace.
+  string file = 3;
+}
+
+message ResponseGetSemanticTokens {
+  repeated SemanticToken tokens = 1;
+}
+
+// SemanticToken is the token in the line. line is the line number from 1. start_character and end_character are the
+// offsets in the line counted in UTF-16 code units from 0. type and modifiers are the names defined by gopls (e.g.
+// namespace, variable and readonly).
+message SemanticToken {
+  int32           line            = 1;
+  int32           start_character = 2;
+  int32           end_character   = 3;
+  string          type            = 4;
+  repeated string modifiers       = 5;
 }
 
 message ConflictedFile {

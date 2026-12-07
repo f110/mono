@@ -51,7 +51,7 @@ Refs: #121, #122
 | `go/codexel/database` | SQLite のスキーマ (protoc-ddl) と DAO、DB を開く時のマイグレーション |
 | `go/herdr` | herdr ソケット API のクライアント。Codexel 以外からも使える汎用クライアントにする |
 | `go/claudecode` | Claude Code のトランスクリプトのリーダー。形式に依存するコードはここだけに置く |
-| `go/lsp` | 標準入出力で通信する言語サーバーのクライアント。コードナビゲーション (§4.5) で gopls に使う |
+| `go/lsp` | 標準入出力で通信する言語サーバーのクライアント。コードナビゲーションとセマンティックハイライト (§4.5) で gopls に使う |
 | `go/jujutsu` | jj のコマンドビルダーと出力パーサー (log / diff / bookmark / op log ...) と、`go/cmd/jj-pr` から切り出した PR 作成ロジック (§7.1)。純粋関数と Runner に分ける |
 | `proto/codexel` | API 定義 |
 | `ts/apps/codexel` | フロントエンド (React + MUI + Connect、`ts/apps/issue` と同じ構成) |
@@ -304,6 +304,18 @@ Go のファイルでは識別子の定義・参照・実装へジャンプで�
   ジャンプ先の行は中央に表示して背景色を付ける
 - 識別子はクリックで選び、キーは割り当てない。ファイルの表示にはキーで動かすカーソルがないため
 - gopls は必須の依存にしない。PATH になければメニューにエラーを表示する
+
+#### セマンティックハイライト
+
+Go のファイルは gopls の semantic tokens で識別子の種類 (パッケージ、型、フィールド、変数、引数など) を色分けする。
+Shiki の TextMate 文法は構文しか見ないので、パッケージ名と変数のように書き方が同じものを区別できないため。
+
+- コードナビゲーションと同じく、ファイルブラウザが working copy (`@`) を表示している時だけ使う。`GetSemanticTokens` は `@` と違うリビジョンを拒否する
+- gopls はコードナビゲーションと同じものを使う。gopls は semantic tokens をデフォルトで返さないので、初期化オプションで有効にする
+- 色はシンタックスハイライトのテーマから VS Code と同じ方法で決める。テーマの `semanticTokenColors` を優先し、なければトークンの種類を
+  VS Code の対応表で TextMate のスコープに変換してテーマのスコープの色を使う。テーマが `semanticHighlighting` を有効にしていなければ使わない
+- トークンを取得するまでと、取得できなかった時 (gopls がないなど) は Shiki の色だけで表示する
+- 差分には使わない。差分の行はファイルの一部で、古い側の行は gopls が解析するディスク上のファイルにないため
 
 ## 5. コードレビュー (#126, #128)
 
@@ -595,7 +607,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 | サービス | 主な RPC |
 |---|---|
 | `AgentService` | `List`, `Watch` (stream), `ReadOutput`, `SendPrompt`, `SendKeys`, `Focus`, `ListWorkspaces`, `Start`, `Stop`, `WatchTranscript` (stream) |
-| `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, `FindLocations`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
+| `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, `FindLocations`, `GetSemanticTokens`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
 | `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `RoundDiff`, `SetViewed` |
 | `PullRequestService` | `List`, `ListTemplates`, `Validate`, `Submit` |
 | `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、`--issue-url`) |

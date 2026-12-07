@@ -100,7 +100,8 @@ type SymbolRange = { line: number; start: number; end: number }
 
 // FileView shows the content of the file at the revision with the syntax highlighting. Markdown is rendered while preview
 // is on. scrollRef is scrolled to line if it is given, and to scrollTop otherwise after the content is loaded. symbol is
-// highlighted, and the identifier clicked in the code is passed to onClickSymbol.
+// highlighted, and the identifier clicked in the code is passed to onClickSymbol. The identifiers are colored by gopls if
+// semantic is true.
 export const FileView = ({
   repoPath,
   revision,
@@ -113,6 +114,7 @@ export const FileView = ({
   onTogglePreview,
   onHistory,
   onClickSymbol,
+  semantic,
 }: {
   repoPath: string
   revision: string
@@ -125,13 +127,22 @@ export const FileView = ({
   onTogglePreview: () => void
   onHistory: () => void
   onClickSymbol?: (symbol: SymbolRange & { name: string; position: PopoverPosition }) => void
+  semantic: boolean
 }) => {
   const { data, error } = useQuery(RepositoryService.method.getFile, { path: repoPath, revision, file }, { staleTime: Infinity })
+  const semanticTokens = useQuery(
+    RepositoryService.method.getSemanticTokens,
+    { path: repoPath, revision, file },
+    { enabled: semantic, staleTime: Infinity, retry: false },
+  )
   const tokenize = useTokenizer(file)
   const text = useMemo(() => (data ? decoder.decode(data.content) : undefined), [data])
   const lines = useMemo(() => text?.split('\n') ?? [], [text])
   const binary = useMemo(() => data?.content.slice(0, 8000).includes(0) ?? false, [data])
-  const tokens = useMemo(() => (text !== undefined && !binary ? tokenize(text) : []), [text, binary, tokenize])
+  const tokens = useMemo(
+    () => (text !== undefined && !binary ? tokenize(text, semanticTokens.data?.tokens) : []),
+    [text, binary, tokenize, semanticTokens.data],
+  )
   const markdown = isMarkdown(file)
   const codeRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -692,6 +703,7 @@ export const useFileBrowser = ({
           onTogglePreview={() => setPreview((p) => !p)}
           onHistory={() => onHistory(active.file)}
           onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
+          semantic={active.file.endsWith('.go') && revision.commitId === workingCopy?.commitId}
         />
       ) : (
         <Typography color="text.secondary" sx={{ p: 2 }}>
