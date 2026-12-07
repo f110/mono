@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@connectrpc/connect-query'
-import { Alert, AppBar, Box, Button, IconButton, Toolbar, Tooltip, Typography } from '@mui/material'
+import { Alert, AppBar, Box, Button, IconButton, Menu, MenuItem, Toolbar, Tooltip, Typography } from '@mui/material'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
+import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import { SystemService } from '../connect/codexel_pb.js'
+import { selectHighlightTheme, themes, useHighlightTheme } from '../lib/highlight.ts'
 import { ignoreKey, isInput } from '../lib/keys.ts'
 import { ShortcutHelpDialog } from './ShortcutHelpDialog.tsx'
 
@@ -19,6 +21,8 @@ export const Layout = () => {
   const { data } = useQuery(SystemService.method.getStatus, {})
   const missingBinaries = data?.missingBinaries ?? []
   const [helpOpen, setHelpOpen] = useState(false)
+  const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null)
+  const theme = useHighlightTheme()
   const router = useRouter()
 
   // ? opens the help, Esc blurs the input without clearing it and Alt with the keys of screenKeys moves to the screen. See
@@ -69,6 +73,25 @@ export const Layout = () => {
             Reviews
           </Button>
           <Box sx={{ flex: 1 }} />
+          <Tooltip title="Syntax highlighting theme">
+            <IconButton color="inherit" aria-label="Syntax highlighting theme" onClick={(e) => setThemeAnchor(e.currentTarget)}>
+              <PaletteOutlinedIcon />
+            </IconButton>
+          </Tooltip>
+          <Menu anchorEl={themeAnchor} open={themeAnchor !== null} onClose={() => setThemeAnchor(null)}>
+            {themes.map((t) => (
+              <MenuItem
+                key={t.id}
+                selected={t.id === theme}
+                onClick={() => {
+                  setThemeAnchor(null)
+                  void selectHighlightTheme(t.id)
+                }}
+              >
+                {t.displayName}
+              </MenuItem>
+            ))}
+          </Menu>
           <Tooltip title="Keyboard shortcuts (?)">
             <IconButton color="inherit" aria-label="Keyboard shortcuts" onClick={() => setHelpOpen(true)}>
               <HelpOutlineIcon />
