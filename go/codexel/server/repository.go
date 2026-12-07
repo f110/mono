@@ -852,7 +852,7 @@ func (h *RepositoryHandler) languageServer(ctx context.Context, repo *jujutsu.Re
 		}
 	}
 	if s == nil {
-		c, err := lsp.Start(ctx, path, map[string]any{"semanticTokens": true}, "gopls")
+		c, err := lsp.Start(ctx, path, map[string]any{"semanticTokens": true}, "gopls", "-remote=auto")
 		if err != nil {
 			delete(h.languageServers, path)
 			return nil, err
