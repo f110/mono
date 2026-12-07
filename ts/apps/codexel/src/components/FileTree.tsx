@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@connectrpc/connect-query'
 import { useRouter } from '@tanstack/react-router'
-import { Box, Button, IconButton, Stack, Tab, Tabs, TextField, ToggleButton, Typography } from '@mui/material'
+import { Box, Button, IconButton, Popover, Stack, Tab, Tabs, TextField, ToggleButton, Typography, type PopoverPosition } from '@mui/material'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
@@ -124,7 +124,7 @@ export const FileView = ({
   preview: boolean
   onTogglePreview: () => void
   onHistory: () => void
-  onClickSymbol?: (symbol: SymbolRange & { name: string }) => void
+  onClickSymbol?: (symbol: SymbolRange & { name: string; position: PopoverPosition }) => void
 }) => {
   const { data, error } = useQuery(RepositoryService.method.getFile, { path: repoPath, revision, file }, { staleTime: Infinity })
   const tokenize = useTokenizer(file)
@@ -187,7 +187,7 @@ export const FileView = ({
                   const offset = caretOffset(e.currentTarget, e.clientX, e.clientY)
                   const r = offset !== undefined ? identifierAt(l, offset) : undefined
                   if (r) {
-                    onClickSymbol({ line: i + 1, ...r, name: l.slice(r.start, r.end) })
+                    onClickSymbol({ line: i + 1, ...r, name: l.slice(r.start, r.end), position: { top: e.clientY, left: e.clientX } })
                   }
                 }}
               >
@@ -271,8 +271,8 @@ const identifierAt = (text: string, offset: number): { start: number; end: numbe
   return { start, end }
 }
 
-// SelectedSymbol is the identifier clicked in the file at the revision.
-type SelectedSymbol = SymbolRange & { file: string; commitId: string; name: string }
+// SelectedSymbol is the identifier clicked in the file at the revision. position is the point clicked in the viewport.
+type SelectedSymbol = SymbolRange & { file: string; commitId: string; name: string; position: PopoverPosition }
 
 const locationKinds = [
   { kind: LocationKind.DEFINITION, label: 'Definition' },
@@ -280,9 +280,10 @@ const locationKinds = [
   { kind: LocationKind.IMPLEMENTATION, label: 'Implementations' },
 ]
 
-// SymbolPanel shows the definitions, the references and the implementations of the symbol. The code navigation is
-// available only while navigable is true because gopls analyzes the files of the working copy.
-const SymbolPanel = ({
+// SymbolMenu shows the definitions, the references and the implementations of the symbol over the content at the point
+// clicked. The code navigation is available only while navigable is true because gopls analyzes the files of the working
+// copy.
+const SymbolMenu = ({
   repoPath,
   symbol,
   navigable,
@@ -295,7 +296,13 @@ const SymbolPanel = ({
   onJump: (location: SourceLocation) => void
   onClose: () => void
 }) => (
-  <Box sx={{ width: 400, flexShrink: 0, overflow: 'auto', borderLeft: 1, borderColor: 'divider' }}>
+  <Popover
+    open
+    anchorReference="anchorPosition"
+    anchorPosition={symbol.position}
+    onClose={onClose}
+    slotProps={{ paper: { sx: { width: 400, maxHeight: '60vh' } } }}
+  >
     <Stack direction="row" sx={{ alignItems: 'center', px: 1, pt: 1 }}>
       <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 'bold', flex: 1 }}>
         {symbol.name}
@@ -311,7 +318,7 @@ const SymbolPanel = ({
         The code navigation is available only at the working copy (@). Open the file from the tree of @.
       </Typography>
     )}
-  </Box>
+  </Popover>
 )
 
 const LocationList = ({
@@ -467,6 +474,7 @@ export const useFileBrowser = ({
       expand(parentDirs(file))
       setSelectedPath(file)
       setActive({ file, commitId, scrollTop, line, seq: seq.current++ })
+      setSymbol(undefined)
     },
     [expand],
   )
@@ -535,6 +543,8 @@ export const useFileBrowser = ({
   useEffect(() => {
     if (!hidden) {
       setActive((a) => a && { ...a, scrollTop: scrolls.current.get(a.file) ?? a.scrollTop, line: undefined, seq: seq.current++ })
+    } else {
+      setSymbol(undefined)
     }
   }, [hidden])
 
@@ -658,39 +668,37 @@ export const useFileBrowser = ({
   )
 
   const content = (
-    <Stack direction="row" sx={{ flex: 1, minHeight: 0 }}>
-      <Box
-        ref={contentRef}
-        onScroll={(e) => {
-          if (active && !hidden) {
-            scrolls.current.set(active.file, e.currentTarget.scrollTop)
-          }
-        }}
-        sx={{ flex: 1, minWidth: 0, overflow: 'auto' }}
-      >
-        {revision && active ? (
-          <FileView
-            key={`${revision.commitId}:${active.file}:${active.seq}`}
-            repoPath={repoPath}
-            revision={revision.commitId}
-            file={active.file}
-            scrollRef={contentRef}
-            scrollTop={active.scrollTop}
-            line={active.line}
-            symbol={symbol?.file === active.file && symbol.commitId === revision.commitId ? symbol : undefined}
-            preview={preview}
-            onTogglePreview={() => setPreview((p) => !p)}
-            onHistory={() => onHistory(active.file)}
-            onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
-          />
-        ) : (
-          <Typography color="text.secondary" sx={{ p: 2 }}>
-            Select the file from the tree
-          </Typography>
-        )}
-      </Box>
+    <Box
+      ref={contentRef}
+      onScroll={(e) => {
+        if (active && !hidden) {
+          scrolls.current.set(active.file, e.currentTarget.scrollTop)
+        }
+      }}
+      sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}
+    >
+      {revision && active ? (
+        <FileView
+          key={`${revision.commitId}:${active.file}:${active.seq}`}
+          repoPath={repoPath}
+          revision={revision.commitId}
+          file={active.file}
+          scrollRef={contentRef}
+          scrollTop={active.scrollTop}
+          line={active.line}
+          symbol={symbol?.file === active.file && symbol.commitId === revision.commitId ? symbol : undefined}
+          preview={preview}
+          onTogglePreview={() => setPreview((p) => !p)}
+          onHistory={() => onHistory(active.file)}
+          onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
+        />
+      ) : (
+        <Typography color="text.secondary" sx={{ p: 2 }}>
+          Select the file from the tree
+        </Typography>
+      )}
       {symbol && symbol.commitId === revision?.commitId && (
-        <SymbolPanel
+        <SymbolMenu
           repoPath={repoPath}
           symbol={symbol}
           navigable={symbol.commitId === workingCopy?.commitId}
@@ -698,7 +706,7 @@ export const useFileBrowser = ({
           onClose={() => setSymbol(undefined)}
         />
       )}
-    </Stack>
+    </Box>
   )
 
   return { tree, tabs: tabBar, content }
