@@ -7,7 +7,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { LocationKind, RepositoryService, type SourceLocation } from '../connect/codexel_pb.js'
 import { fileLocation, parentDirs, visibleNodes, withFileLocation, type FileRevision, type TreeNode } from '../lib/fileTree.ts'
-import { languageOf, tokenize, type Token } from '../lib/highlight.ts'
+import { useTokenizer, type Token } from '../lib/highlight.ts'
 import { FileIcon, FolderIcon } from './FileIcon.tsx'
 import { ignoreKey, isInputSubmitKey } from '../lib/keys.ts'
 import { isMarkdown } from './FileDiffView.tsx'
@@ -127,7 +127,7 @@ export const FileView = ({
   onClickSymbol?: (symbol: SymbolRange & { name: string }) => void
 }) => {
   const { data, error } = useQuery(RepositoryService.method.getFile, { path: repoPath, revision, file }, { staleTime: Infinity })
-  const lang = languageOf(file)
+  const tokenize = useTokenizer(file)
   const text = useMemo(() => (data ? decoder.decode(data.content) : undefined), [data])
   const lines = useMemo(() => text?.split('\n') ?? [], [text])
   const binary = useMemo(() => data?.content.slice(0, 8000).includes(0) ?? false, [data])
@@ -191,13 +191,13 @@ export const FileView = ({
                   }
                 }}
               >
-                {markRange(tokenize(l, lang), symbol?.line === i + 1 ? symbol : undefined).map((t, j) =>
+                {markRange(tokenize(l), symbol?.line === i + 1 ? symbol : undefined).map((t, j) =>
                   t.marked ? (
-                    <Box key={j} component="span" className={t.className} sx={{ bgcolor: 'action.focus' }}>
+                    <Box key={j} component="span" style={t.style} sx={{ bgcolor: 'action.focus' }}>
                       {t.text}
                     </Box>
                   ) : (
-                    <span key={j} className={t.className}>
+                    <span key={j} style={t.style}>
                       {t.text}
                     </span>
                   ),

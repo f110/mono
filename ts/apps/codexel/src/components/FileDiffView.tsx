@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { create } from '@bufbuild/protobuf'
 import { useQuery } from '@connectrpc/connect-query'
 import { Box, Button, Chip, Stack, Typography } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import { DiffLineKind, DiffLineSchema, FileStatus, RepositoryService, type DiffLine, type FileDiff, type Hunk } from '../connect/codexel_pb.js'
 import { lineRanges, lineSide, splitRows, type LineSide, type Range } from '../lib/diffLines.ts'
-import { languageOf, tokenize } from '../lib/highlight.ts'
+import { useTokenizer, type Token } from '../lib/highlight.ts'
 import { Markdown } from './Markdown.tsx'
 
 const statusLabel: Record<FileStatus, string> = {
@@ -70,18 +70,18 @@ export type LineAnnotation = {
 // of the word diff to emphasize them.
 const LineContent = ({
   line,
-  lang,
+  tokenize,
   ranges,
   emphasis,
 }: {
   line: DiffLine
-  lang: string | undefined
+  tokenize: (text: string) => Token[]
   ranges: Range[] | undefined
   emphasis: string
 }) => {
-  const segments: { text: string; className?: string; changed: boolean }[] = []
+  const segments: { text: string; style?: CSSProperties; changed: boolean }[] = []
   let pos = 0
-  for (const token of tokenize(line.text, lang)) {
+  for (const token of tokenize(line.text)) {
     let offset = 0
     while (offset < token.text.length) {
       const at = pos + offset
@@ -95,7 +95,7 @@ const LineContent = ({
           }
         }
       }
-      segments.push({ text: token.text.slice(offset, end), className: token.className, changed })
+      segments.push({ text: token.text.slice(offset, end), style: token.style, changed })
       offset = end
     }
     pos += token.text.length
@@ -104,7 +104,7 @@ const LineContent = ({
   return (
     <span className="diff-text">
       {segments.map((s, i) => (
-        <span key={i} className={s.className} style={s.changed ? { backgroundColor: emphasis, borderRadius: 2 } : undefined}>
+        <span key={i} style={s.changed ? { ...s.style, backgroundColor: emphasis, borderRadius: 2 } : s.style}>
           {s.text}
         </span>
       ))}
@@ -241,7 +241,7 @@ export const FileDiffView = ({
   children?: ReactNode
 }) => {
   const theme = useTheme()
-  const lang = languageOf(file.path)
+  const tokenize = useTokenizer(file.path)
   const ranges = useMemo(() => file.hunks.map((h) => lineRanges(h)), [file])
   const fileGaps = useMemo(() => gaps(file.hunks), [file])
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set())
@@ -311,7 +311,7 @@ export const FileDiffView = ({
       >
         <LineNumber n={side === 'old' ? line.oldLine : line.newLine} onClick={onSelect(line)} />
         <span className="diff-marker">{marker[line.kind]}</span>
-        <LineContent line={line} lang={lang} ranges={ranges} emphasis={emphasis[line.kind]} />
+        <LineContent line={line} tokenize={tokenize} ranges={ranges} emphasis={emphasis[line.kind]} />
       </div>
     ) : (
       <div className="diff-cell diff-cell-empty" />
@@ -344,7 +344,7 @@ export const FileDiffView = ({
         <LineNumber n={line.oldLine} onClick={onSelect(line)} />
         <LineNumber n={line.newLine} onClick={onSelect(line)} />
         <span className="diff-marker">{marker[line.kind]}</span>
-        <LineContent line={line} lang={lang} ranges={ranges} emphasis={emphasis[line.kind]} />
+        <LineContent line={line} tokenize={tokenize} ranges={ranges} emphasis={emphasis[line.kind]} />
       </div>
       {after(line)}
     </Fragment>
