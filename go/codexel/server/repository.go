@@ -24,9 +24,14 @@ import (
 	"go.f110.dev/mono/go/lsp"
 )
 
-// snapshotInterval is the interval to snapshot the working copy while the repository is watched. The changes of the
-// files are found by the snapshot.
-const snapshotInterval = 5 * time.Second
+const (
+	// snapshotInterval is the interval to snapshot the working copy while the repository is watched. The changes of the
+	// files are found by the snapshot.
+	snapshotInterval = 5 * time.Second
+	// maxSearchMatches is the maximum number of the lines returned by SearchFiles. The lines are shown in the list of
+	// the browser, so too many lines are not useful.
+	maxSearchMatches = 1000
+)
 
 type RepositoryHandler struct {
 	config *config.File
@@ -634,6 +639,29 @@ func (h *RepositoryHandler) ListFiles(ctx context.Context, req *connect.Request[
 		return nil, toJujutsuError(err)
 	}
 	return connect.NewResponse(api.ResponseListFiles_builder{Files: files}.Build()), nil
+}
+
+func (h *RepositoryHandler) SearchFiles(ctx context.Context, req *connect.Request[api.RequestSearchFiles]) (*connect.Response[api.ResponseSearchFiles], error) {
+	if req.Msg.GetRevision() == "" || req.Msg.GetPattern() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("revision and pattern are required"))
+	}
+	repo, err := openedRepository(h.config, req.Msg.GetPath())
+	if err != nil {
+		return nil, err
+	}
+	kind := "substring:"
+	if req.Msg.GetRegex() {
+		kind = "regex:"
+	}
+	found, err := repo.SearchFiles(ctx, req.Msg.GetRevision(), kind+req.Msg.GetPattern())
+	if err != nil {
+		return nil, toJujutsuError(err)
+	}
+	matches := make([]*api.SearchMatch, 0, min(len(found), maxSearchMatches))
+	for _, v := range found[:min(len(found), maxSearchMatches)] {
+		matches = append(matches, api.SearchMatch_builder{File: new(v.File), Line: new(int32(v.Line)), Text: new(v.Text)}.Build())
+	}
+	return connect.NewResponse(api.ResponseSearchFiles_builder{Matches: matches, Truncated: new(len(found) > maxSearchMatches)}.Build()), nil
 }
 
 func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Request[api.RequestFindLocations]) (*connect.Response[api.ResponseFindLocations], error) {

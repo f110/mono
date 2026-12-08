@@ -1,11 +1,27 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@connectrpc/connect-query'
 import { useRouter } from '@tanstack/react-router'
-import { Box, Button, IconButton, Popover, Stack, Tab, Tabs, TextField, ToggleButton, Typography, type PopoverPosition } from '@mui/material'
+import {
+  Box,
+  Button,
+  Dialog,
+  IconButton,
+  List,
+  ListItemButton,
+  Popover,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  ToggleButton,
+  Typography,
+  type PopoverPosition,
+} from '@mui/material'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { LocationKind, RepositoryService, type SourceLocation } from '../connect/codexel_pb.js'
+import SearchIcon from '@mui/icons-material/Search'
+import { LocationKind, RepositoryService, type SearchMatch, type SourceLocation } from '../connect/codexel_pb.js'
 import {
   fileBrowserState,
   fileLocation,
@@ -396,6 +412,138 @@ const LocationList = ({
   )
 }
 
+// FileSearchDialog searches the content of the files at the revision. The pattern is searched by Enter as the substring,
+// or as the regular expression while regex is on. ↑/↓ moves and Enter opens the line passed to onOpen.
+const FileSearchDialog = ({
+  repoPath,
+  revision,
+  onOpen,
+  onClose,
+}: {
+  repoPath: string
+  revision: FileRevision
+  onOpen: (file: string, line: number) => void
+  onClose: () => void
+}) => {
+  const [pattern, setPattern] = useState('')
+  const [regex, setRegex] = useState(false)
+  const [query, setQuery] = useState<{ pattern: string; regex: boolean }>()
+  const [selected, setSelected] = useState(0)
+  const { data, error, isFetching } = useQuery(
+    RepositoryService.method.searchFiles,
+    { path: repoPath, revision: revision.commitId, pattern: query?.pattern ?? '', regex: query?.regex ?? false },
+    { enabled: query !== undefined, staleTime: Infinity, retry: false },
+  )
+  const matches = data?.matches ?? []
+  const listRef = useRef<HTMLUListElement>(null)
+
+  useEffect(() => listRef.current?.children[selected]?.scrollIntoView({ block: 'nearest' }), [selected])
+
+  const open = (m: SearchMatch | undefined) => {
+    if (!m) return
+    onClose()
+    onOpen(m.file, m.line)
+  }
+
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="md" slotProps={{ paper: { sx: { alignSelf: 'flex-start', mt: 10 } } }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 1 }}>
+        <TextField
+          autoFocus
+          fullWidth
+          size="small"
+          placeholder={`Search the files at ${revision.changeId.slice(0, 8)}`}
+          value={pattern}
+          onChange={(e) => setPattern(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setSelected(Math.min(selected + 1, matches.length - 1))
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setSelected(Math.max(selected - 1, 0))
+            } else if (isInputSubmitKey(e.nativeEvent)) {
+              e.preventDefault()
+              if (query?.pattern === pattern && query.regex === regex) {
+                open(matches[selected])
+              } else if (pattern !== '') {
+                setQuery({ pattern, regex })
+                setSelected(0)
+              }
+            }
+          }}
+          sx={{ '& input': { fontFamily: 'monospace' } }}
+        />
+        <ToggleButton size="small" value="regex" selected={regex} onChange={() => setRegex((r) => !r)} title="Regular expression" sx={{ py: 0.5 }}>
+          <Box component="span" sx={{ fontFamily: 'monospace' }}>
+            .*
+          </Box>
+        </ToggleButton>
+      </Stack>
+      {error ? (
+        <Typography variant="body2" color="error" sx={{ px: 2, pb: 2 }}>
+          {error.message}
+        </Typography>
+      ) : isFetching ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 2 }}>
+          Searching...
+        </Typography>
+      ) : (
+        data && (
+          <>
+            <Typography variant="caption" color="text.secondary" sx={{ px: 2 }}>
+              {data.truncated ? `Showing the first ${matches.length} lines` : `${matches.length} lines`}
+            </Typography>
+            <List ref={listRef} dense sx={{ maxHeight: '60vh', overflow: 'auto' }}>
+              {matches.map((m, i) => (
+                <ListItemButton key={`${m.file}:${m.line}`} selected={i === selected} onClick={() => open(m)} sx={{ display: 'block' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+                    {m.file}:{m.line}
+                  </Typography>
+                  <MatchedLine text={m.text} range={matchRange(m.text, query?.pattern ?? '', query?.regex ?? false)} />
+                </ListItemButton>
+              ))}
+            </List>
+          </>
+        )
+      )}
+    </Dialog>
+  )
+}
+
+// MatchedLine shows the line of the search result with the matched range in bold.
+const MatchedLine = ({ text, range }: { text: string; range?: { start: number; end: number } }) => (
+  <Box sx={{ fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+    {range ? (
+      <>
+        {text.slice(0, range.start).trimStart()}
+        <b>{text.slice(range.start, range.end)}</b>
+        {text.slice(range.end)}
+      </>
+    ) : (
+      text.trimStart()
+    )}
+  </Box>
+)
+
+// matchRange returns the first range of the line matching the pattern. The regular expression of jj is the syntax of
+// Rust, so the range is not found if JavaScript can not parse it.
+const matchRange = (text: string, pattern: string, regex: boolean) => {
+  if (pattern === '') {
+    return undefined
+  }
+  if (!regex) {
+    const start = text.indexOf(pattern)
+    return start < 0 ? undefined : { start, end: start + pattern.length }
+  }
+  try {
+    const m = new RegExp(pattern).exec(text)
+    return m && m[0] !== '' ? { start: m.index, end: m.index + m[0].length } : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // useFileTree returns the visible nodes of the file tree of the revision. filter shows the matching files flatly instead
 // of the tree. toggle expands the directory if open is true, collapses it if false and flips it if undefined.
 const useFileTree = (repoPath: string, commitId: string | undefined, initialExpanded: string[]) => {
@@ -432,8 +580,8 @@ const useFileTree = (repoPath: string, commitId: string | undefined, initialExpa
 // time the file is shown to restore scrollTop. line is the line jumped to from the code navigation.
 type ActiveFile = { file: string; commitId: string; scrollTop: number; line?: number; seq: number }
 
-// OpenRequest asks the file browser to open the file. seq changes every time the file is requested.
-export type OpenRequest = { file: string; seq: number }
+// OpenRequest asks the file browser to open the file at line. seq changes every time the file is requested.
+export type OpenRequest = { file: string; line?: number; seq: number }
 
 // FileBrowser is the parts of the file browser placed in the repository: the sidebar of the file tree, the tabs of the
 // opened files and the content of the active file.
@@ -463,7 +611,7 @@ export const useFileBrowser = ({
   workingCopy?: FileRevision
   hidden: boolean
   request?: OpenRequest
-  onOpenWorkingCopy: (file: string) => void
+  onOpenWorkingCopy: (file: string, line?: number) => void
   onRestore: (revision: FileRevision) => void
   onClose: () => void
   onHistory: (file: string) => void
@@ -484,6 +632,7 @@ export const useFileBrowser = ({
   const [selectedPath, setSelectedPath] = useState<string | undefined>(active?.file)
   const [preview, setPreview] = useState(true)
   const [symbol, setSymbol] = useState<SelectedSymbol>()
+  const [searching, setSearching] = useState(false)
   const treeRevision = hidden ? workingCopy : revision
   const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, active ? parentDirs(active.file) : [])
   const filterRef = useRef<HTMLInputElement>(null)
@@ -570,7 +719,7 @@ export const useFileBrowser = ({
   useEffect(() => {
     if (request && request.seq !== requested.current) {
       requested.current = request.seq
-      open(request.file)
+      open(request.file, request.line)
     }
   }, [request, open])
 
@@ -638,6 +787,9 @@ export const useFileBrowser = ({
         case 'm':
           setPreview((p) => !p)
           break
+        case 's':
+          setSearching(true)
+          break
         case '/':
           filterRef.current?.focus()
           break
@@ -656,12 +808,25 @@ export const useFileBrowser = ({
 
   const tree = treeRevision && (
     <Box sx={{ width: 280, flexShrink: 0, overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
-      <Typography variant="body2" color="text.secondary" sx={{ px: 1, pt: 1 }}>
-        Files at{' '}
-        <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
-          {treeRevision.changeId.slice(0, 8)}
-        </Box>
-      </Typography>
+      <Stack direction="row" sx={{ alignItems: 'center', px: 1, pt: 1 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+          Files at{' '}
+          <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
+            {treeRevision.changeId.slice(0, 8)}
+          </Box>
+        </Typography>
+        <IconButton size="small" sx={{ p: 0 }} title={hidden ? 'Search the files' : 'Search the files (s)'} onClick={() => setSearching(true)}>
+          <SearchIcon fontSize="small" />
+        </IconButton>
+      </Stack>
+      {searching && (
+        <FileSearchDialog
+          repoPath={repoPath}
+          revision={treeRevision}
+          onOpen={(file, line) => (hidden ? onOpenWorkingCopy(file, line) : open(file, line))}
+          onClose={() => setSearching(false)}
+        />
+      )}
       <FileTreePanel
         nodes={nodes}
         selected={hidden ? -1 : selected}

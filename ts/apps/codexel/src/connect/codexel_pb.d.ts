@@ -2097,6 +2097,90 @@ export declare type ResponseListFiles = Message<"mono.codexel.ResponseListFiles"
 export declare const ResponseListFilesSchema: GenMessage<ResponseListFiles>;
 
 /**
+ * @generated from message mono.codexel.RequestSearchFiles
+ */
+export declare type RequestSearchFiles = Message<"mono.codexel.RequestSearchFiles"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string revision = 2;
+   */
+  revision: string;
+
+  /**
+   * @generated from field: string pattern = 3;
+   */
+  pattern: string;
+
+  /**
+   * regex is true if pattern is the regular expression. pattern is the substring otherwise.
+   *
+   * @generated from field: bool regex = 4;
+   */
+  regex: boolean;
+};
+
+/**
+ * Describes the message mono.codexel.RequestSearchFiles.
+ * Use `create(RequestSearchFilesSchema)` to create a new message.
+ */
+export declare const RequestSearchFilesSchema: GenMessage<RequestSearchFiles>;
+
+/**
+ * @generated from message mono.codexel.ResponseSearchFiles
+ */
+export declare type ResponseSearchFiles = Message<"mono.codexel.ResponseSearchFiles"> & {
+  /**
+   * @generated from field: repeated mono.codexel.SearchMatch matches = 1;
+   */
+  matches: SearchMatch[];
+
+  /**
+   * truncated is true if the lines more than matches are matched.
+   *
+   * @generated from field: bool truncated = 2;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message mono.codexel.ResponseSearchFiles.
+ * Use `create(ResponseSearchFilesSchema)` to create a new message.
+ */
+export declare const ResponseSearchFilesSchema: GenMessage<ResponseSearchFiles>;
+
+/**
+ * SearchMatch is the line matching the pattern. line is the line number from 1. text is the content of the line.
+ *
+ * @generated from message mono.codexel.SearchMatch
+ */
+export declare type SearchMatch = Message<"mono.codexel.SearchMatch"> & {
+  /**
+   * @generated from field: string file = 1;
+   */
+  file: string;
+
+  /**
+   * @generated from field: int32 line = 2;
+   */
+  line: number;
+
+  /**
+   * @generated from field: string text = 3;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message mono.codexel.SearchMatch.
+ * Use `create(SearchMatchSchema)` to create a new message.
+ */
+export declare const SearchMatchSchema: GenMessage<SearchMatch>;
+
+/**
  * @generated from message mono.codexel.RequestFindLocations
  */
 export declare type RequestFindLocations = Message<"mono.codexel.RequestFindLocations"> & {
@@ -4968,6 +5052,17 @@ export declare const RepositoryService: GenService<{
     methodKind: "unary";
     input: typeof RequestListFilesSchema;
     output: typeof ResponseListFilesSchema;
+  },
+  /**
+   * SearchFiles returns the lines matching the pattern in the files at the revision. The pattern is the substring or the
+   * regular expression of Rust. The binary files are skipped. At most 1000 lines are returned.
+   *
+   * @generated from rpc mono.codexel.RepositoryService.SearchFiles
+   */
+  searchFiles: {
+    methodKind: "unary";
+    input: typeof RequestSearchFilesSchema;
+    output: typeof ResponseSearchFilesSchema;
   },
   /**
    * FindLocations returns the locations of the definitions, the references or the implementations of the symbol at

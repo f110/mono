@@ -100,6 +100,9 @@ service RepositoryService {
   rpc GetFile(RequestGetFile) returns (ResponseGetFile);
   // ListFiles returns the paths of all files at the revision.
   rpc ListFiles(RequestListFiles) returns (ResponseListFiles);
+  // SearchFiles returns the lines matching the pattern in the files at the revision. The pattern is the substring or the
+  // regular expression of Rust. The binary files are skipped. At most 1000 lines are returned.
+  rpc SearchFiles(RequestSearchFiles) returns (ResponseSearchFiles);
   // FindLocations returns the locations of the definitions, the references or the implementations of the symbol at
   // the position by gopls. Only the Go files at the working copy of the repository are supported because gopls
   // analyzes the files in the directory. The locations outside of the repository are not included.
@@ -740,6 +743,27 @@ message RequestListFiles {
 
 message ResponseListFiles {
   repeated string files = 1;
+}
+
+message RequestSearchFiles {
+  string path     = 1;
+  string revision = 2;
+  string pattern  = 3;
+  // regex is true if pattern is the regular expression. pattern is the substring otherwise.
+  bool regex = 4;
+}
+
+message ResponseSearchFiles {
+  repeated SearchMatch matches = 1;
+  // truncated is true if the lines more than matches are matched.
+  bool truncated = 2;
+}
+
+// SearchMatch is the line matching the pattern. line is the line number from 1. text is the content of the line.
+message SearchMatch {
+  string file = 1;
+  int32  line = 2;
+  string text = 3;
 }
 
 enum LocationKind {

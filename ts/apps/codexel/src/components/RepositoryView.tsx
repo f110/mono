@@ -446,16 +446,16 @@ export const RepositoryView = ({
       setSidebar(true)
     }
   }, [view])
-  // openFile opens the file in the file browser of the revision.
+  // openFile opens the file in the file browser of the revision, and jumps to line if it is given.
   const openFile = useCallback(
-    (c: Commit, file: string) => {
+    (c: Commit, file: string, line?: number) => {
       browseFiles(c)
-      setFileRequest((r) => ({ file, seq: (r?.seq ?? 0) + 1 }))
+      setFileRequest((r) => ({ file, line, seq: (r?.seq ?? 0) + 1 }))
     },
     [browseFiles],
   )
   // openSidebarFile opens the file selected in the sidebar in the file browser of the working copy.
-  const openSidebarFile = useCallback((file: string) => workingCopy && openFile(workingCopy, file), [workingCopy, openFile])
+  const openSidebarFile = useCallback((file: string, line?: number) => workingCopy && openFile(workingCopy, file, line), [workingCopy, openFile])
   const files = useFileBrowser({
     repoPath: path,
     revision: treeTarget,

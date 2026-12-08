@@ -420,6 +420,23 @@ func (r *Repository) Files(ctx context.Context, rev string) ([]string, error) {
 	return paths, nil
 }
 
+// SearchFiles returns the lines matching the pattern in the files at the revision. pattern is the string pattern of jj
+// (e.g. substring:foo and regex:fo+). The binary files are skipped.
+func (r *Repository) SearchFiles(ctx context.Context, rev, pattern string) ([]*SearchMatch, error) {
+	names, err := run(ctx, r.root, fileSearchArgs(rev, pattern, true)...)
+	if err != nil {
+		return nil, err
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	out, err := run(ctx, r.root, fileSearchArgs(rev, pattern, false)...)
+	if err != nil {
+		return nil, err
+	}
+	return parseFileSearch(string(out), strings.Split(strings.TrimSuffix(string(names), "\n"), "\n"))
+}
+
 func (r *Repository) Diff(ctx context.Context, rev string) ([]*FileDiff, error) {
 	out, err := run(ctx, r.root, diffArgs(rev)...)
 	if err != nil {
@@ -710,6 +727,13 @@ type FileDiff struct {
 	Removed int
 }
 
+// SearchMatch is the line matching the pattern of SearchFiles. Line is the line number from 1.
+type SearchMatch struct {
+	File string
+	Line int
+	Text string
+}
+
 type ConflictedFile struct {
 	Path string `json:"path"`
 	// Sides is the number of the sides of the conflict. 2 is the conflict between two changes.
@@ -987,6 +1011,39 @@ func fileShowArgs(rev, path string) []string {
 
 func fileListArgs(rev string) []string {
 	return []string{"file", "list", "--ignore-working-copy", "--revision=" + rev, "-T", `json(path) ++ "\n"`}
+}
+
+// fileSearchArgs returns the arguments of jj file search which prints the paths of the matching files if nameOnly is
+// true, and the matching lines prefixed by the path and the line number otherwise.
+func fileSearchArgs(rev, pattern string, nameOnly bool) []string {
+	args := []string{"file", "search", "--ignore-working-copy", "--skip-binary", "--revision=" + rev, "--pattern=" + pattern}
+	if nameOnly {
+		return append(args, "--name-only")
+	}
+	return append(args, "--line-number")
+}
+
+// parseFileSearch parses the lines of jj file search. jj prints the line as "<path>:<line>:<text>" without escaping, so
+// the path is identified by names which are the paths of the matching files in the same order as the lines.
+func parseFileSearch(out string, names []string) ([]*SearchMatch, error) {
+	var matches []*SearchMatch
+	i := 0
+	for line := range strings.Lines(out) {
+		line = strings.TrimSuffix(line, "\n")
+		for i < len(names) && !strings.HasPrefix(line, names[i]+":") {
+			i++
+		}
+		if i == len(names) {
+			return nil, xerrors.Newf("failed to find the path of the line: %s", line)
+		}
+		number, text, ok := strings.Cut(line[len(names[i])+1:], ":")
+		n, err := strconv.Atoi(number)
+		if !ok || err != nil {
+			return nil, xerrors.Newf("failed to parse the line number: %s", line)
+		}
+		matches = append(matches, &SearchMatch{File: names[i], Line: n, Text: text})
+	}
+	return matches, nil
 }
 
 // diffArgs returns the arguments of jj diff in the git format. The prefixes of the paths are fixed because the parser

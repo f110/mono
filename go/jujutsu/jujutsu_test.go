@@ -158,6 +158,28 @@ func TestFileArgs(t *testing.T) {
 	assertion.Equal(t, fileListArgs("--config=x")[3], "--revision=--config=x")
 }
 
+func TestFileSearchArgs(t *testing.T) {
+	assertion.Equal(t, fileSearchArgs("--config=x", "substring:-n", false),
+		[]string{"file", "search", "--ignore-working-copy", "--skip-binary", "--revision=--config=x", "--pattern=substring:-n", "--line-number"})
+	assertion.Equal(t, fileSearchArgs("abc", "regex:a", true),
+		[]string{"file", "search", "--ignore-working-copy", "--skip-binary", "--revision=abc", "--pattern=regex:a", "--name-only"})
+}
+
+func TestParseFileSearch(t *testing.T) {
+	// The path containing ":<line>:" is separated by the paths printed by --name-only.
+	out := "a:1:b.txt:2:x:y\na:1:b.txt:10:\nc.go:3:func a:1:\n"
+	got, err := parseFileSearch(out, []string{"a:1:b.txt", "c.go"})
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, got, []*SearchMatch{
+		{File: "a:1:b.txt", Line: 2, Text: "x:y"},
+		{File: "a:1:b.txt", Line: 10, Text: ""},
+		{File: "c.go", Line: 3, Text: "func a:1:"},
+	})
+
+	_, err = parseFileSearch("d.go:1:x\n", []string{"c.go"})
+	assertion.Error(t, err)
+}
+
 func TestParseGitDiff(t *testing.T) {
 	// testdata/diff.txt is the output of jj diff by diffArgs which adds, deletes, modifies and renames the files.
 	out, err := os.ReadFile("testdata/diff.txt")

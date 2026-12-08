@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -166,6 +167,49 @@ func TestGetFileRejectsPathOutsideRepository(t *testing.T) {
 			assertion.Contains(t, connectErr.Message(), "outside of the repository")
 		})
 	}
+}
+
+func TestSearchFiles(t *testing.T) {
+	repo, _ := newStackRepository(t)
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "a.go"), []byte("package a\n\nfunc (a) Foo() {}\n"), 0644))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "many.txt"), []byte(strings.Repeat("x\n", maxSearchMatches+1)), 0644))
+	runCommand(t, repo, "jj", "util", "snapshot")
+	h :=NewRepositoryHandler(newConfig(t, repo))
+
+	search := func(pattern string, regex bool) (*api.ResponseSearchFiles, error) {
+		res, err := h.SearchFiles(t.Context(), connect.NewRequest(api.RequestSearchFiles_builder{
+			Path: new(repo), Revision: new("@"), Pattern: new(pattern), Regex: new(regex),
+		}.Build()))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+
+	res, err := search("(a)", false)
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, res.GetMatches(), 1)
+	assertion.Equal(t, res.GetMatches()[0].GetFile(), "a.go")
+	assertion.Equal(t, res.GetMatches()[0].GetLine(), int32(3))
+	assertion.Equal(t, res.GetMatches()[0].GetText(), "func (a) Foo() {}")
+	assertion.False(t, res.GetTruncated())
+
+	res, err = search("^package|Fo+", true)
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, res.GetMatches(), 2)
+
+	res, err = search("x", false)
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, res.GetMatches(), maxSearchMatches)
+	assertion.True(t, res.GetTruncated())
+
+	_, err = search("(", true)
+	assertion.MustError(t, err)
+
+	_, err = search("", false)
+	connectErr, ok := errors.AsType[*connect.Error](err)
+	assertion.True(t, ok)
+	assertion.Equal(t, connectErr.Code(), connect.CodeInvalidArgument)
 }
 
 func TestListAgentCommitsRequiresAgent(t *testing.T) {

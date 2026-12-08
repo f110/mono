@@ -153,6 +153,9 @@ const (
 	// RepositoryServiceListFilesProcedure is the fully-qualified name of the RepositoryService's
 	// ListFiles RPC.
 	RepositoryServiceListFilesProcedure = "/mono.codexel.RepositoryService/ListFiles"
+	// RepositoryServiceSearchFilesProcedure is the fully-qualified name of the RepositoryService's
+	// SearchFiles RPC.
+	RepositoryServiceSearchFilesProcedure = "/mono.codexel.RepositoryService/SearchFiles"
 	// RepositoryServiceFindLocationsProcedure is the fully-qualified name of the RepositoryService's
 	// FindLocations RPC.
 	RepositoryServiceFindLocationsProcedure = "/mono.codexel.RepositoryService/FindLocations"
@@ -577,6 +580,7 @@ type RepositoryServiceClient interface {
 	RestoreOperation(context.Context, *connect.Request[RequestRestoreOperation]) (*connect.Response[ResponseRestoreOperation], error)
 	GetFile(context.Context, *connect.Request[RequestGetFile]) (*connect.Response[ResponseGetFile], error)
 	ListFiles(context.Context, *connect.Request[RequestListFiles]) (*connect.Response[ResponseListFiles], error)
+	SearchFiles(context.Context, *connect.Request[RequestSearchFiles]) (*connect.Response[ResponseSearchFiles], error)
 	FindLocations(context.Context, *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error)
 	GetSemanticTokens(context.Context, *connect.Request[RequestGetSemanticTokens]) (*connect.Response[ResponseGetSemanticTokens], error)
 	ListWorkspaces(context.Context, *connect.Request[RequestListRepositoryWorkspaces]) (*connect.Response[ResponseListRepositoryWorkspaces], error)
@@ -804,6 +808,12 @@ func NewRepositoryServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(repositoryServiceMethods.ByName("ListFiles")),
 			connect.WithClientOptions(opts...),
 		),
+		searchFiles: connect.NewClient[RequestSearchFiles, ResponseSearchFiles](
+			httpClient,
+			baseURL+RepositoryServiceSearchFilesProcedure,
+			connect.WithSchema(repositoryServiceMethods.ByName("SearchFiles")),
+			connect.WithClientOptions(opts...),
+		),
 		findLocations: connect.NewClient[RequestFindLocations, ResponseFindLocations](
 			httpClient,
 			baseURL+RepositoryServiceFindLocationsProcedure,
@@ -903,6 +913,7 @@ type repositoryServiceClient struct {
 	restoreOperation  *connect.Client[RequestRestoreOperation, ResponseRestoreOperation]
 	getFile           *connect.Client[RequestGetFile, ResponseGetFile]
 	listFiles         *connect.Client[RequestListFiles, ResponseListFiles]
+	searchFiles       *connect.Client[RequestSearchFiles, ResponseSearchFiles]
 	findLocations     *connect.Client[RequestFindLocations, ResponseFindLocations]
 	getSemanticTokens *connect.Client[RequestGetSemanticTokens, ResponseGetSemanticTokens]
 	listWorkspaces    *connect.Client[RequestListRepositoryWorkspaces, ResponseListRepositoryWorkspaces]
@@ -1085,6 +1096,11 @@ func (c *repositoryServiceClient) ListFiles(ctx context.Context, req *connect.Re
 	return c.listFiles.CallUnary(ctx, req)
 }
 
+// SearchFiles calls mono.codexel.RepositoryService.SearchFiles.
+func (c *repositoryServiceClient) SearchFiles(ctx context.Context, req *connect.Request[RequestSearchFiles]) (*connect.Response[ResponseSearchFiles], error) {
+	return c.searchFiles.CallUnary(ctx, req)
+}
+
 // FindLocations calls mono.codexel.RepositoryService.FindLocations.
 func (c *repositoryServiceClient) FindLocations(ctx context.Context, req *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error) {
 	return c.findLocations.CallUnary(ctx, req)
@@ -1171,6 +1187,7 @@ type RepositoryServiceHandler interface {
 	RestoreOperation(context.Context, *connect.Request[RequestRestoreOperation]) (*connect.Response[ResponseRestoreOperation], error)
 	GetFile(context.Context, *connect.Request[RequestGetFile]) (*connect.Response[ResponseGetFile], error)
 	ListFiles(context.Context, *connect.Request[RequestListFiles]) (*connect.Response[ResponseListFiles], error)
+	SearchFiles(context.Context, *connect.Request[RequestSearchFiles]) (*connect.Response[ResponseSearchFiles], error)
 	FindLocations(context.Context, *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error)
 	GetSemanticTokens(context.Context, *connect.Request[RequestGetSemanticTokens]) (*connect.Response[ResponseGetSemanticTokens], error)
 	ListWorkspaces(context.Context, *connect.Request[RequestListRepositoryWorkspaces]) (*connect.Response[ResponseListRepositoryWorkspaces], error)
@@ -1394,6 +1411,12 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 		connect.WithSchema(repositoryServiceMethods.ByName("ListFiles")),
 		connect.WithHandlerOptions(opts...),
 	)
+	repositoryServiceSearchFilesHandler := connect.NewUnaryHandler(
+		RepositoryServiceSearchFilesProcedure,
+		svc.SearchFiles,
+		connect.WithSchema(repositoryServiceMethods.ByName("SearchFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	repositoryServiceFindLocationsHandler := connect.NewUnaryHandler(
 		RepositoryServiceFindLocationsProcedure,
 		svc.FindLocations,
@@ -1524,6 +1547,8 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 			repositoryServiceGetFileHandler.ServeHTTP(w, r)
 		case RepositoryServiceListFilesProcedure:
 			repositoryServiceListFilesHandler.ServeHTTP(w, r)
+		case RepositoryServiceSearchFilesProcedure:
+			repositoryServiceSearchFilesHandler.ServeHTTP(w, r)
 		case RepositoryServiceFindLocationsProcedure:
 			repositoryServiceFindLocationsHandler.ServeHTTP(w, r)
 		case RepositoryServiceGetSemanticTokensProcedure:
@@ -1687,6 +1712,10 @@ func (UnimplementedRepositoryServiceHandler) GetFile(context.Context, *connect.R
 
 func (UnimplementedRepositoryServiceHandler) ListFiles(context.Context, *connect.Request[RequestListFiles]) (*connect.Response[ResponseListFiles], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.RepositoryService.ListFiles is not implemented"))
+}
+
+func (UnimplementedRepositoryServiceHandler) SearchFiles(context.Context, *connect.Request[RequestSearchFiles]) (*connect.Response[ResponseSearchFiles], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.RepositoryService.SearchFiles is not implemented"))
 }
 
 func (UnimplementedRepositoryServiceHandler) FindLocations(context.Context, *connect.Request[RequestFindLocations]) (*connect.Response[ResponseFindLocations], error) {
