@@ -100,7 +100,7 @@ func TestRegisterMCPFailsToAdd(t *testing.T) {
 	assertion.MustError(t, registerMCP(t.Context(), "http://localhost:7480/mcp"))
 }
 
-func TestInstallTrailerHook(t *testing.T) {
+func TestInstallHooks(t *testing.T) {
 	home := t.TempDir()
 	assertion.MustNoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0755))
 	settings := `{
@@ -117,12 +117,16 @@ func TestInstallTrailerHook(t *testing.T) {
 `
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(home, ".claude", "settings.json"), []byte(settings), 0644))
 
-	assertion.MustNoError(t, installTrailerHook(home))
-	assertion.MustNoError(t, installTrailerHook(home))
+	assertion.MustNoError(t, installHooks(home))
+	assertion.MustNoError(t, installHooks(home))
 
-	script, err := os.ReadFile(filepath.Join(home, ".claude", "hooks", "codexel-agent-trailer.zsh"))
-	assertion.MustNoError(t, err)
-	assertion.Equal(t, script, trailerHook)
+	for _, name := range []string{"codexel-agent-trailer.zsh", "codexel-agent-session.zsh"} {
+		script, err := os.ReadFile(filepath.Join(home, ".claude", "hooks", name))
+		assertion.MustNoError(t, err)
+		want, err := hookScripts.ReadFile(name)
+		assertion.MustNoError(t, err)
+		assertion.Equal(t, script, want)
+	}
 	buf, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, string(buf), `{
@@ -137,6 +141,15 @@ func TestInstallTrailerHook(t *testing.T) {
           {
             "type": "command",
             "command": "bash herdr.sh session"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "zsh \"$HOME/.claude/hooks/codexel-agent-session.zsh\""
           }
         ]
       }
@@ -189,10 +202,10 @@ func TestInstallTrailerHook(t *testing.T) {
 `)
 }
 
-func TestInstallTrailerHookWithoutSettings(t *testing.T) {
+func TestInstallHooksWithoutSettings(t *testing.T) {
 	home := t.TempDir()
 
-	assertion.MustNoError(t, installTrailerHook(home))
+	assertion.MustNoError(t, installHooks(home))
 
 	buf, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
 	assertion.MustNoError(t, err)
@@ -205,6 +218,7 @@ func TestInstallTrailerHookWithoutSettings(t *testing.T) {
 		} `json:"hooks"`
 	}
 	assertion.MustNoError(t, json.Unmarshal(buf, &settings))
-	assertion.Len(t, settings.Hooks, 3)
+	assertion.Len(t, settings.Hooks, 4)
+	assertion.Equal(t, settings.Hooks["SessionStart"][0].Hooks[0].Command, `zsh "$HOME/.claude/hooks/codexel-agent-session.zsh"`)
 	assertion.Equal(t, settings.Hooks["PostToolUseFailure"][0].Hooks[0].Command, `zsh "$HOME/.claude/hooks/codexel-agent-trailer.zsh" post`)
 }

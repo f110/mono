@@ -44,7 +44,7 @@ Refs: #121, #122
 
 | パス | 提供するもの |
 |---|---|
-| `go/cmd/codexel` | エントリポイント。フラグ処理とサーバー起動、エージェントへの MCP の登録と Trailer のフックのインストール (`setup`) |
+| `go/cmd/codexel` | エントリポイント。フラグ処理とサーバー起動、エージェントへの MCP の登録とフックのインストール (`setup`) |
 | `go/codexel/server` | Connect API と MCP のハンドラ、静的ファイル配信 |
 | `go/codexel/static` | embed したフロントエンド (`//go:embed`) |
 | `go/codexel/review` | レビューの保存と、リビジョン書き換え時のコメントの追従 |
@@ -145,11 +145,14 @@ herdr-core にはワークスペース・タブ・ペインがなく、単位は
 Claude Code では SessionStart のフックでラベルを付ける。フックの入力の `session_id` がセッション ID になる。
 
 ```sh
-[ -n "$HC_TERMINAL_ID" ] && hc label "$HC_TERMINAL_ID" agent_session.agent=claude "agent_session.value=$(jq -r .session_id)"
+hc label "$HC_TERMINAL_ID" agent_session.agent=claude "agent_session.value=<session_id>"
 ```
 
-- herdr-core のターミナルには `$HC_TERMINAL_ID` が渡される
+- herdr-core のターミナルには `$HC_TERMINAL_ID` が渡される。`$HC_TERMINAL_ID` がないか jq、`hc` のどれかが PATH になければ何もしない
 - `/clear` や resume でセッション ID が変わると SessionStart が再び呼ばれるので、ラベルも更新される
+- サブエージェントの SessionStart (入力に `agent_id` がある) は無視する
+- インストールは `codexel setup` (§9.3) で行う。スクリプトを `~/.claude/hooks/codexel-agent-session.zsh` に書き、
+  `~/.claude/settings.json` の `hooks` の SessionStart に matcher `*` で登録する。登録の方法は Trailer のフック (§6.1) と同じ
 
 ### 3.3 リポジトリとの対応
 
@@ -714,7 +717,7 @@ codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
 
 - 起動したらブラウザを開く
 - `--issue-url` は Trailer の `#N` をリンクにする Issue トラッカーの URL (§6.3)
-- `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。MCP の登録 (§5.4) と、Trailer を付けるフックのインストール (§6.1) を行う
+- `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。MCP の登録 (§5.4) と、Trailer を付けるフック (§6.1) とセッションのラベルを付けるフック (§3.2) のインストールを行う
 
 ## 10. 段階実装
 

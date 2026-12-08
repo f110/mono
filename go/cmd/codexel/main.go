@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,17 +39,20 @@ import (
 const (
 	mcpServerName     = "codexel"
 	trailerHookScript = "codexel-agent-trailer.zsh"
+	sessionHookScript = "codexel-agent-session.zsh"
 )
 
-//go:embed codexel-agent-trailer.zsh
-var trailerHook []byte
+//go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh
+var hookScripts embed.FS
 
-// trailerHookActions are the events of the hooks of Claude Code and the arguments of the script. PostToolUseFailure is
-// needed because PostToolUse is not called when the command exits with non-zero status even if it committed.
-var trailerHookActions = []struct{ Event, Action string }{
-	{Event: "PreToolUse", Action: "pre"},
-	{Event: "PostToolUse", Action: "post"},
-	{Event: "PostToolUseFailure", Action: "post"},
+// claudeHooks are the hooks of Claude Code installed by setup. The script is run with Action as the argument if it is
+// not empty. PostToolUseFailure is needed because PostToolUse is not called when the command exits with non-zero status
+// even if it committed.
+var claudeHooks = []struct{ Event, Matcher, Script, Action string }{
+	{Event: "SessionStart", Matcher: "*", Script: sessionHookScript},
+	{Event: "PreToolUse", Matcher: "Bash", Script: trailerHookScript, Action: "pre"},
+	{Event: "PostToolUse", Matcher: "Bash", Script: trailerHookScript, Action: "post"},
+	{Event: "PostToolUseFailure", Matcher: "Bash", Script: trailerHookScript, Action: "post"},
 }
 
 const (
@@ -213,8 +216,8 @@ func (c *command) shuttingDown(ctx context.Context) (fsm.State, error) {
 	return fsm.Finish()
 }
 
-// Setup registers the MCP of the server listening on --addr to Claude Code and installs the hook which adds the
-// Agent and Agent-Session trailers.
+// Setup registers the MCP of the server listening on --addr to Claude Code and installs the hooks which add the
+// Agent and Agent-Session trailers and label the terminal of herdr-core with the session.
 func (c *command) Setup(ctx context.Context) error {
 	u, err := mcpURL(c.Addr)
 	if err != nil {
@@ -227,7 +230,7 @@ func (c *command) Setup(ctx context.Context) error {
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	return installTrailerHook(home)
+	return installHooks(home)
 }
 
 // orderedObject is the JSON object which keeps the order of the keys so that rewriting the settings of the user
@@ -347,17 +350,22 @@ func registerMCP(ctx context.Context, u string) error {
 	return nil
 }
 
-// installTrailerHook writes the hook script to ~/.claude/hooks and registers it to the Bash tool in
-// ~/.claude/settings.json. The existing registrations of the script are replaced so that running it again gives the
-// same result. Claude Code has no command to register the hooks, so settings.json is edited directly keeping the other
-// settings and the order of the keys.
-func installTrailerHook(home string) error {
+// installHooks writes the hook scripts to ~/.claude/hooks and registers them in ~/.claude/settings.json. The existing
+// registrations of the scripts are replaced so that running it again gives the same result. Claude Code has no command
+// to register the hooks, so settings.json is edited directly keeping the other settings and the order of the keys.
+func installHooks(home string) error {
 	dir := filepath.Join(home, ".claude")
 	if err := os.MkdirAll(filepath.Join(dir, "hooks"), 0755); err != nil {
 		return xerrors.WithStack(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "hooks", trailerHookScript), trailerHook, 0755); err != nil {
-		return xerrors.WithStack(err)
+	for _, name := range []string{trailerHookScript, sessionHookScript} {
+		script, err := hookScripts.ReadFile(name)
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "hooks", name), script, 0755); err != nil {
+			return xerrors.WithStack(err)
+		}
 	}
 
 	path := filepath.Join(dir, "settings.json")
@@ -377,7 +385,7 @@ func installTrailerHook(home string) error {
 			return xerrors.WithStack(err)
 		}
 	}
-	for _, a := range trailerHookActions {
+	for _, a := range claudeHooks {
 		var groups []json.RawMessage
 		if v := hooks.Get(a.Event); v != nil {
 			if err := json.Unmarshal(v, &groups); err != nil {
@@ -390,14 +398,15 @@ func installTrailerHook(home string) error {
 			if err := json.Unmarshal(g, &group); err != nil {
 				return xerrors.WithStack(err)
 			}
-			if !slices.ContainsFunc(group.Hooks, func(h hookCommand) bool { return strings.Contains(h.Command, "/.claude/hooks/"+trailerHookScript) }) {
+			if !slices.ContainsFunc(group.Hooks, func(h hookCommand) bool { return strings.Contains(h.Command, "/.claude/hooks/"+a.Script) }) {
 				kept = append(kept, g)
 			}
 		}
-		g, err := marshalJSON(hookGroup{
-			Matcher: "Bash",
-			Hooks:   []hookCommand{{Type: "command", Command: fmt.Sprintf("zsh \"$HOME/.claude/hooks/%s\" %s", trailerHookScript, a.Action)}},
-		})
+		command := fmt.Sprintf("zsh \"$HOME/.claude/hooks/%s\"", a.Script)
+		if a.Action != "" {
+			command += " " + a.Action
+		}
+		g, err := marshalJSON(hookGroup{Matcher: a.Matcher, Hooks: []hookCommand{{Type: "command", Command: command}}})
 		if err != nil {
 			return err
 		}
@@ -460,7 +469,7 @@ func main() {
 	c.Flags(cmd.Flags())
 	cmd.AddCommand(&cli.Command{
 		Use:   "setup",
-		Short: "Register the MCP of Codexel and install the hook adding the Agent and Agent-Session trailers to Claude Code",
+		Short: "Register the MCP of Codexel and install the hooks of the Agent and Agent-Session trailers and the session labels to Claude Code",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
 			return c.Setup(ctx)
 		},
