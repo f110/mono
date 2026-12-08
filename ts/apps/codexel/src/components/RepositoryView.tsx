@@ -218,7 +218,7 @@ export const RepositoryView = ({
   const workspaces = workspaceData?.workspaces ?? []
   const [sidebar, setSidebar] = useState(() => localStorage.getItem(sidebarKey) === 'true')
   const [fileRequest, setFileRequest] = useState<OpenRequest>()
-  const { data: workingCopyData, refetch: refetchWorkingCopy } = useQuery(RepositoryService.method.log, { path, revset: '@' }, { enabled: sidebar })
+  const { data: workingCopyData, refetch: refetchWorkingCopy } = useQuery(RepositoryService.method.log, { path, revset: '@' })
   const workingCopy = workingCopyData?.rows[0]?.commit
   const restoreFiles = useCallback((r: FileRevision) => {
     setTreeTarget(r)
@@ -281,11 +281,9 @@ export const RepositoryView = ({
       if (view === 'workspaces') {
         refetchWorkspaces()
       }
-      if (sidebar) {
-        refetchWorkingCopy()
-      }
+      refetchWorkingCopy()
     }
-  }, [operation, view, sidebar, refetch, refetchBookmarks, refetchOperations, refetchWorkspaces, refetchWorkingCopy])
+  }, [operation, view, refetch, refetchBookmarks, refetchOperations, refetchWorkspaces, refetchWorkingCopy])
 
   const selectIndex = useCallback(
     (i: number) => {
@@ -537,6 +535,11 @@ export const RepositoryView = ({
       if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !document.querySelector('[role="dialog"]')) {
         e.preventDefault()
         setPaletteOpen(true)
+        return
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f' && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault()
+        files.search()
         return
       }
       if (ignoreKey(e)) {
@@ -825,6 +828,7 @@ export const RepositoryView = ({
     deleteBookmark,
     forgetBookmark,
     toggleTracking,
+    files.search,
   ])
 
   const single = checked.size === 0
@@ -1237,6 +1241,7 @@ export const RepositoryView = ({
         />
       )}
 
+      {files.searchDialog}
       {paletteOpen && (
         <CommandPalette
           onClose={() => setPaletteOpen(false)}

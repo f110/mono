@@ -65,6 +65,7 @@ const screens: { routeId: string; sections: Section[] }[] = [
           ['5 / E', 'Show the evolog'],
           ['w', 'Show the workspaces'],
           ['Cmd/Ctrl+K', 'Open the command palette'],
+          ['Cmd/Ctrl+Shift+F', 'Search the files'],
         ],
       },
       {

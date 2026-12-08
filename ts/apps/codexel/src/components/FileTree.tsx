@@ -584,8 +584,9 @@ type ActiveFile = { file: string; commitId: string; scrollTop: number; line?: nu
 export type OpenRequest = { file: string; line?: number; seq: number }
 
 // FileBrowser is the parts of the file browser placed in the repository: the sidebar of the file tree, the tabs of the
-// opened files and the content of the active file.
-export type FileBrowser = { tree: ReactNode; tabs: ReactNode; content: ReactNode }
+// opened files, the content of the active file and the dialog of the search of the files. search opens the dialog, which
+// searches the files of the same revision as the tree.
+export type FileBrowser = { tree: ReactNode; tabs: ReactNode; content: ReactNode; searchDialog: ReactNode; search: () => void }
 
 // useFileBrowser returns the file browser of the revision. Opening the file pushes the position to the history, so the
 // browser back returns to the file and the scroll position opened before. onRestore is called with the revision of the
@@ -633,6 +634,7 @@ export const useFileBrowser = ({
   const [preview, setPreview] = useState(true)
   const [symbol, setSymbol] = useState<SelectedSymbol>()
   const [searching, setSearching] = useState(false)
+  const search = useCallback(() => setSearching(true), [])
   const treeRevision = hidden ? workingCopy : revision
   const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, active ? parentDirs(active.file) : [])
   const filterRef = useRef<HTMLInputElement>(null)
@@ -819,14 +821,6 @@ export const useFileBrowser = ({
           <SearchIcon fontSize="small" />
         </IconButton>
       </Stack>
-      {searching && (
-        <FileSearchDialog
-          repoPath={repoPath}
-          revision={treeRevision}
-          onOpen={(file, line) => (hidden ? onOpenWorkingCopy(file, line) : open(file, line))}
-          onClose={() => setSearching(false)}
-        />
-      )}
       <FileTreePanel
         nodes={nodes}
         selected={hidden ? -1 : selected}
@@ -929,5 +923,14 @@ export const useFileBrowser = ({
     </Box>
   )
 
-  return { tree, tabs: tabBar, content }
+  const searchDialog = searching && treeRevision && (
+    <FileSearchDialog
+      repoPath={repoPath}
+      revision={treeRevision}
+      onOpen={(file, line) => (hidden ? onOpenWorkingCopy(file, line) : open(file, line))}
+      onClose={() => setSearching(false)}
+    />
+  )
+
+  return { tree, tabs: tabBar, content, searchDialog, search }
 }
