@@ -19,6 +19,7 @@ go_library(
         "//go/codexel/static",
         "//go/fsm",
         "//go/herdr",
+        "//go/herdrcore",
         "//go/logger",
         "@dev_f110_go_xerrors//:xerrors",
     ],

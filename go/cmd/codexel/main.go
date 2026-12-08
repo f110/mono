@@ -32,6 +32,7 @@ import (
 	"go.f110.dev/mono/go/codexel/static"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/herdr"
+	"go.f110.dev/mono/go/herdrcore"
 	"go.f110.dev/mono/go/logger"
 )
 
@@ -61,11 +62,12 @@ const (
 type command struct {
 	*fsm.FSM
 
-	Addr        string
-	NoBrowser   bool
-	HerdrSocket string
-	Config      string
-	IssueURL    string
+	Addr            string
+	NoBrowser       bool
+	HerdrSocket     string
+	HerdrCoreSocket string
+	Config          string
+	IssueURL        string
 
 	db               *sql.DB
 	reviews          *review.Store
@@ -100,6 +102,7 @@ func (c *command) Flags(fs *flag.FlagSet) {
 	fs.String("addr", "Listen address").Var(&c.Addr).Default("localhost:7480")
 	fs.Bool("no-browser", "Don't open the browser").Var(&c.NoBrowser)
 	fs.String("herdr-socket", "Path of the socket of herdr. If not specified, $HERDR_SOCKET_PATH or ~/.config/herdr/herdr.sock").Var(&c.HerdrSocket)
+	fs.String("herdr-core-socket", "Path of the socket of herdr-core. If not specified, $HC_SOCKET or ~/.local/state/herdr-core/default/default.sock").Var(&c.HerdrCoreSocket)
 	fs.String("config", "Path of the config file. If not specified, ~/.config/codexel/config.json").Var(&c.Config)
 	fs.String("issue-url", "URL of the Web UI of the Issue tracker to link #N in the trailers to the ticket N (e.g. https://issue.example.com). If not specified, they are not linked").Var(&c.IssueURL)
 }
@@ -110,6 +113,13 @@ func (c *command) init(ctx context.Context) (fsm.State, error) {
 	socket := c.HerdrSocket
 	if socket == "" {
 		socket, err = herdr.DefaultSocketPath()
+		if err != nil {
+			return fsm.Error(err)
+		}
+	}
+	coreSocket := c.HerdrCoreSocket
+	if coreSocket == "" {
+		coreSocket, err = herdrcore.DefaultSocketPath()
 		if err != nil {
 			return fsm.Error(err)
 		}
@@ -149,7 +159,7 @@ func (c *command) init(ctx context.Context) (fsm.State, error) {
 	for _, v := range missing {
 		logger.Log.Warn("Binary is not found in PATH", slog.String("name", v))
 	}
-	c.handler = server.New(herdr.NewClient(socket), config.NewFile(confPath), c.reviews, c.pullRequests, static.FS(), claudeProjectsDir, missing, c.IssueURL)
+	c.handler = server.New(herdr.NewClient(socket), herdrcore.NewClient(coreSocket), config.NewFile(confPath), c.reviews, c.pullRequests, static.FS(), claudeProjectsDir, missing, c.IssueURL)
 	return fsm.Next(stateImportLegacyFiles)
 }
 

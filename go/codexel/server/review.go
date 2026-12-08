@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"path"
 	"regexp"
 	"runtime"
@@ -21,8 +20,8 @@ import (
 	"go.f110.dev/mono/go/codexel/review"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/herdr"
+	"go.f110.dev/mono/go/herdrcore"
 	"go.f110.dev/mono/go/jujutsu"
-	"go.f110.dev/mono/go/logger"
 )
 
 const (
@@ -34,15 +33,15 @@ const (
 type ReviewHandler struct {
 	config    *config.File
 	store     *review.Store
-	herdr     *herdr.Client
+	runtimes  *agentRuntimes
 	approvals *review.Approvals
 	now       func() time.Time
 }
 
 var _ api.ReviewServiceHandler = (*ReviewHandler)(nil)
 
-func NewReviewHandler(conf *config.File, store *review.Store, herdrClient *herdr.Client) *ReviewHandler {
-	return &ReviewHandler{config: conf, store: store, herdr: herdrClient, approvals: review.NewApprovals(), now: time.Now}
+func NewReviewHandler(conf *config.File, store *review.Store, herdrClient *herdr.Client, coreClient *herdrcore.Client) *ReviewHandler {
+	return &ReviewHandler{config: conf, store: store, runtimes: &agentRuntimes{herdr: herdrClient, core: coreClient}, approvals: review.NewApprovals(), now: time.Now}
 }
 
 type authorKey struct{}
@@ -297,9 +296,9 @@ func (h *ReviewHandler) ResolveComment(ctx context.Context, req *connect.Request
 	return connect.NewResponse(api.ResponseResolveComment_builder{Comment: toReviewComment(c)}.Build()), nil
 }
 
-// Finish tells the agents before finishing the review so that the user can retry if herdr fails. If the review is
-// approved because all comments are resolved, only the running agents are told so that they can continue the work after
-// the review.
+// Finish tells the agents before finishing the review so that the user can retry if herdr or herdr-core fails. If the
+// review is approved because all comments are resolved, only the running agents are told so that they can continue the
+// work after the review.
 func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.RequestFinish]) (*connect.Response[api.ResponseFinish], error) {
 	r, err := h.store.Get(ctx, req.Msg.GetReviewId())
 	if err != nil {
@@ -325,8 +324,8 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 
 // notifyAgents prompts the agents which created the changes of the latest round. The agents are found by the Agent and
 // Agent-Session trailers. If unresolved is true, the session of the agent which is not running is resumed in the new
-// workspace of herdr whose working directory is the repository of the review. Otherwise the agents are told that the
-// review is approved and the agents which are not running are skipped.
+// workspace of herdr or herdr-core whose working directory is the repository of the review. Otherwise the agents are
+// told that the review is approved and the agents which are not running are skipped.
 func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Repository, r *review.Review, unresolved bool) ([]*api.Agent, error) {
 	commits := make([]string, 0, len(r.Changes))
 	for _, v := range r.Changes {
@@ -355,7 +354,8 @@ func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Reposito
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	agents, err := h.herdr.ListAgents(ctx)
+	rt := h.runtimes.get(ctx)
+	agents, err := rt.ListAgents(ctx)
 	if err != nil {
 		return nil, toConnectError(err)
 	}
@@ -364,14 +364,11 @@ func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Reposito
 	if unresolved {
 		prompt = finishedPrompt(r.ID)
 	}
-	var notified []*herdr.Agent
+	var notified []*api.Agent
 	for _, s := range sessions {
 		kind, sessionID := s[0], s[1]
-		if k := slices.IndexFunc(agents, func(v *herdr.Agent) bool {
-			a := toAgent(v, nil)
-			return a.GetKind() == kind && a.GetSessionId() == sessionID
-		}); k != -1 {
-			if err := h.herdr.PromptAgent(ctx, agents[k].PaneID, prompt); err != nil {
+		if k := slices.IndexFunc(agents, func(v *api.Agent) bool { return v.GetKind() == kind && v.GetSessionId() == sessionID }); k != -1 {
+			if err := rt.Prompt(ctx, agents[k].GetPaneId(), prompt); err != nil {
 				return nil, toConnectError(err)
 			}
 			notified = append(notified, agents[k])
@@ -385,35 +382,13 @@ func (h *ReviewHandler) notifyAgents(ctx context.Context, repo *jujutsu.Reposito
 		if !ok {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("the session %s of %s can't be resumed", sessionID, kind))
 		}
-		pane, cleanup, err := createPane(ctx, h.herdr, "", r.Repository)
+		agent, err := rt.Start(ctx, "", r.Repository, agentName(kind), kind, resume(sessionID), prompt)
 		if err != nil {
-			return nil, toConnectError(err)
-		}
-		agent, err := startAgent(ctx, h.herdr, agentName(kind), kind, pane.PaneID, resume(sessionID))
-		if err == nil {
-			err = h.herdr.PromptAgent(ctx, agent.PaneID, prompt)
-		}
-		if err != nil {
-			if closeErr := cleanup(context.WithoutCancel(ctx)); closeErr != nil {
-				logger.Log.Info("Failed to close the pane", slog.String("pane_id", pane.PaneID), logger.E(closeErr))
-			}
 			return nil, toConnectError(err)
 		}
 		notified = append(notified, agent)
 	}
-	if len(notified) == 0 {
-		return nil, nil
-	}
-
-	workspaces, err := workspaceLabels(ctx, h.herdr)
-	if err != nil {
-		return nil, err
-	}
-	res := make([]*api.Agent, 0, len(notified))
-	for _, v := range notified {
-		res = append(res, toAgent(v, workspaces))
-	}
-	return res, nil
+	return notified, nil
 }
 
 // finishedPrompt is the prompt to the agent when the review is finished.

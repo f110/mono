@@ -7,7 +7,7 @@ Refs: #121, #122
 
 ローカルで動いているコーディングエージェントと、エージェントが作業するリポジトリをブラウザから管理する。
 
-- エージェントは herdr の中で動いているので、herdr から見つけて操作する
+- エージェントは herdr か herdr-core (Herdr.app) の中で動いているので、そこから見つけて操作する
 - リポジトリの管理・操作は lightjj の UI/操作体系を再実装する
 - リポジトリブラウザからコードレビューできる。レビューは crit の機能を踏襲する。crit とのファイル形式の互換は持たない
 - コードに加えてコミットメッセージもレビューできる
@@ -15,7 +15,7 @@ Refs: #121, #122
 - jj-pr の PR 作成を UI から実行できる
 
 ソフトウェアは 1 バイナリで、フロントエンドを embed し、起動するだけで完全に動作する。lightjj・crit・jj-pr のバイナリには依存しない。
-外部コマンドとして依存するのは `jj` と `gh` (トークン取得のみ) で、herdr にはソケット API で接続する。コードナビゲーション (§4.5) は `gopls` があれば使える。
+外部コマンドとして依存するのは `jj` と `gh` (トークン取得のみ) で、herdr と herdr-core にはソケット API で接続する。コードナビゲーション (§4.5) は `gopls` があれば使える。
 
 スコープ外: 認証。
 
@@ -27,6 +27,7 @@ Refs: #121, #122
      ▼                                 ▼
   ┌──────────────────────── codexel (1 binary) ────────────────────────┐
   │  agent      ── herdr socket API (~/.config/herdr/herdr.sock)       │
+  │             ── herdr-core API (~/.local/state/herdr-core/...)      │
   │  repo       ── jj CLI (command builder + parser)                   │
   │  review     ── SQLite (~/.config/codexel/codexel.db)               │
   │  pr         ── jj-pr のロジック (go/jujutsu に切り出す) ── GitHub API │
@@ -50,6 +51,7 @@ Refs: #121, #122
 | `go/codexel/pullrequest` | Codexel から作成した PR の保存 |
 | `go/codexel/database` | SQLite のスキーマ (protoc-ddl) と DAO、DB を開く時のマイグレーション |
 | `go/herdr` | herdr ソケット API のクライアント。Codexel 以外からも使える汎用クライアントにする |
+| `go/herdrcore` | herdr-core API のクライアント。`go/herdr` と同じく汎用クライアントにする |
 | `go/claudecode` | Claude Code のトランスクリプトのリーダー。形式に依存するコードはここだけに置く |
 | `go/lsp` | 標準入出力で通信する言語サーバーのクライアント。コードナビゲーションとセマンティックハイライト (§4.5) で gopls に使う |
 | `go/jujutsu` | jj のコマンドビルダーと出力パーサー (log / diff / bookmark / op log ...) と、`go/cmd/jj-pr` から切り出した PR 作成ロジック (§7.1)。純粋関数と Runner に分ける |
@@ -111,12 +113,50 @@ herdr はソケット (`$HERDR_SOCKET_PATH`、既定 `~/.config/herdr/herdr.sock
 エージェント画面の起動ダイアログでは、作業ディレクトリの候補として Codexel で開いているリポジトリ (§4.1) のパスを表示する (#200)。
 候補にないディレクトリも入力でき、空なら herdr の既定になる。
 
-### 3.2 リポジトリとの対応
+### 3.2 herdr-core との接続
+
+Herdr.app はターミナルを herdr-core (`hc`) で動かしている。herdr-core は herdr とは別のプログラムで API も違う。
+Codexel はリクエストごとに herdr-core のソケットに接続できるかを確かめ、接続できれば herdr-core、できなければ herdr (§3.1) を使う。
+どちらかを Codexel の後に起動しても使えるようにするため。
+
+herdr-core はソケット (`$HC_SOCKET`、既定 `~/.local/state/herdr-core/default/default.sock`) で JSON-RPC 2.0 の API を提供している
+(`hc schema`)。herdr と同じくリクエストごとに接続する。
+
+herdr-core にはワークスペース・タブ・ペインがなく、単位はターミナル (`t1` 等) だけになる。
+
+- エージェントは状態を報告している (`status` が null でない) ターミナルにする。Herdr.app のエージェントの定義と同じ
+- `pane_id` はターミナルのアドレスにする
+- ワークスペースは Herdr.app の space にする。Herdr.app は space を herdr-core のドキュメント `herdr-app` に保存しているので
+  `doc.get` で読む。ワークスペースの名前は space の名前、名前がなければ space のフォルダにする
+- ターミナルの space とタブはラベル `herdr.space` / `herdr.tab` から引く
+- エージェントの種類とセッション ID はラベル `agent_session.agent` / `agent_session.value` から引く。herdr-core はセッション ID を知らないので、
+  エージェントのフックでラベルを付ける。種類のラベルがなければ状態を報告しているアプリ (`status.app`。`claude-code` 等) にする
+- 状態の単語は herdr と同じ (idle / working / blocked / done)
+
+| Codexel の機能 | herdr-core API |
+|---|---|
+| 一覧と状態表示 | `terminal.list` + `events.subscribe`。全ターミナルを購読し、`heartbeat` 以外の通知を受けたら読み直す |
+| 出力の閲覧 | `terminal.read`。ANSI の色は取れないのでテキストだけになる |
+| プロンプト送信 | `terminal.send`。キー入力は `terminal.keys` (キーの名前は herdr と同じ) |
+| エージェント起動 | `terminal.run` で種類の名前のコマンドを実行する。ラベル `herdr.space` に指定したワークスペース、`herdr.tab` に新しい ID を付けて Herdr.app に新しいタブとして表示させる。ワークスペースを指定しない場合は `herdr.space` も新しい ID にして新しい space にする。ID の形式は Herdr.app と同じ (`sp` / `tb` + 16 バイトの 16 進数) |
+| エージェント終了 | `terminal.kill`。`terminal.get` で状態を報告していないターミナルは終了しない |
+| フォーカス | `herdr-app do agent.focus --terminal <アドレス>`。herdr-core にはウィンドウがないため |
+
+Claude Code では SessionStart のフックでラベルを付ける。フックの入力の `session_id` がセッション ID になる。
+
+```sh
+[ -n "$HC_TERMINAL_ID" ] && hc label "$HC_TERMINAL_ID" agent_session.agent=claude "agent_session.value=$(jq -r .session_id)"
+```
+
+- herdr-core のターミナルには `$HC_TERMINAL_ID` が渡される
+- `/clear` や resume でセッション ID が変わると SessionStart が再び呼ばれるので、ラベルも更新される
+
+### 3.3 リポジトリとの対応
 
 エージェントの `cwd` からリポジトリ (§4.1) を引き、開いているリポジトリと対応付ける。リポジトリ画面にはそのリポジトリで動いている
 エージェントを、エージェント画面には作業中のリポジトリを表示する。
 
-### 3.3 出力の表示
+### 3.4 出力の表示
 
 `agent.read` の ANSI 出力をブラウザで表示する。ターミナルエミュレーション (xterm.js 等) は持たず、ANSI の色だけを解釈して表示する。
 直接の操作が必要な場合は herdr にフォーカスを移す (`agent.focus`)。
@@ -428,7 +468,7 @@ change・コメント・返信・既読の並び順は位置の列で保つ。�
 
 - 種類は `Agent` Trailer の値にする。resume の引数は種類ごとに持ち、`jj-trailer` が対応している種類 (§6.1) だけにする
   (`claude --resume <id>`, `opencode --session <id>`)。それ以外の種類はエラーにする
-- 新しい herdr の workspace を作り、作業ディレクトリはレビューのリポジトリにする。別の jj workspace で作業していた場合はエージェントがそちらを使う
+- 新しい herdr の workspace (herdr-core では Herdr.app の space) を作り、作業ディレクトリはレビューのリポジトリにする。別の jj workspace で作業していた場合はエージェントがそちらを使う
 - resume するのでセッション ID は変わらず、次のラウンド以降も Trailer で見つかる。起動したことは記録しない
 - 起動したエージェントは approve されても終了しない
 - 起動か `agent.prompt` に失敗した場合は、作った workspace を閉じて Finish をエラーにする。状態は変わらず、エラーはレビュー画面に表示する

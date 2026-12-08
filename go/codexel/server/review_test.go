@@ -42,7 +42,7 @@ func newReviewStore(t *testing.T) *review.Store {
 }
 
 func TestReviewHandler(t *testing.T) {
-	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil)
+	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil, nil)
 
 	added, err := h.AddComment(t.Context(), connect.NewRequest(api.RequestAddComment_builder{ReviewId: new("01"), Body: new("overall")}.Build()))
 	assertion.MustNoError(t, err)
@@ -87,7 +87,7 @@ func TestReviewHandler(t *testing.T) {
 }
 
 func TestReviewHandlerDiscard(t *testing.T) {
-	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil)
+	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil, nil)
 
 	discarded, err := h.Discard(t.Context(), connect.NewRequest(api.RequestDiscard_builder{ReviewId: new("01")}.Build()))
 	assertion.MustNoError(t, err)
@@ -103,7 +103,7 @@ func TestReviewHandlerDiscard(t *testing.T) {
 }
 
 func TestReviewMCP(t *testing.T) {
-	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil)
+	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil, nil)
 	srv := httptest.NewServer(NewMCPHandler(h))
 	t.Cleanup(srv.Close)
 
@@ -200,8 +200,8 @@ func TestStartReviewAgent(t *testing.T) {
 	})
 	conf := newConfig(t, repo)
 	store := review.NewStore(newDatabase(t))
-	h := NewReviewHandler(conf, store, c)
-	agents := NewAgentHandler(c, conf, store, "")
+	h := NewReviewHandler(conf, store, c, noHerdrCore(t))
+	agents := NewAgentHandler(c, noHerdrCore(t), conf, store, "")
 	started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: []string{change}}.Build()))
 	assertion.MustNoError(t, err)
 	r := started.Msg.GetReview()
@@ -261,7 +261,7 @@ func TestFinishNotifiesAgents(t *testing.T) {
 		"workspace.close":  {`"result":{"type":"ok"}`},
 		"workspace.list":   {`"result":{"type":"workspace_list","workspaces":[{"workspace_id":"w1","label":"other"},{"workspace_id":"w2","label":"repo"}]}`},
 	})
-	h := NewReviewHandler(newConfig(t, repo), review.NewStore(newDatabase(t)), c)
+	h := NewReviewHandler(newConfig(t, repo), review.NewStore(newDatabase(t)), c, noHerdrCore(t))
 	finish := func(comment bool, changeIDs ...string) (*api.Review, *connect.Response[api.ResponseFinish], error) {
 		started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: changeIDs}.Build()))
 		assertion.MustNoError(t, err)
@@ -281,13 +281,13 @@ func TestFinishNotifiesAgents(t *testing.T) {
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, r.GetState(), api.ReviewState_REVIEW_STATE_FINISHED)
 	reqs := received()
-	assertion.Equal(t, methods(reqs), []string{"agent.list", "agent.prompt", "workspace.create", "agent.start", "agent.prompt", "workspace.list"})
-	assertion.Equal(t, reqs[1].Params["target"], any("w1:p1"))
-	assertion.Equal(t, reqs[2].Params["cwd"], any(repo))
-	assertion.Equal(t, reqs[3].Params["kind"], any("claude"))
-	assertion.Equal(t, reqs[3].Params["args"], any([]any{"--resume", "s1"}))
-	assertion.Equal(t, reqs[4].Params["target"], any("w2:p1"))
-	assertion.Contains(t, reqs[4].Params["text"].(string), r.GetId())
+	assertion.Equal(t, methods(reqs), []string{"agent.list", "workspace.list", "agent.prompt", "workspace.create", "agent.start", "agent.prompt", "workspace.list"})
+	assertion.Equal(t, reqs[2].Params["target"], any("w1:p1"))
+	assertion.Equal(t, reqs[3].Params["cwd"], any(repo))
+	assertion.Equal(t, reqs[4].Params["kind"], any("claude"))
+	assertion.Equal(t, reqs[4].Params["args"], any([]any{"--resume", "s1"}))
+	assertion.Equal(t, reqs[5].Params["target"], any("w2:p1"))
+	assertion.Contains(t, reqs[5].Params["text"].(string), r.GetId())
 	assertion.MustLen(t, res.Msg.GetNotifiedAgents(), 2)
 	assertion.Equal(t, res.Msg.GetNotifiedAgents()[1].GetWorkspaceLabel(), "repo")
 
@@ -295,7 +295,7 @@ func TestFinishNotifiesAgents(t *testing.T) {
 	r, _, err = finish(true, changes[1])
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeUnknown)
 	assertion.Equal(t, r.GetState(), api.ReviewState_REVIEW_STATE_OPEN)
-	assertion.Equal(t, methods(received()[len(reqs):]), []string{"agent.list", "workspace.create", "agent.start", "workspace.close"})
+	assertion.Equal(t, methods(received()[len(reqs):]), []string{"agent.list", "workspace.list", "workspace.create", "agent.start", "workspace.close"})
 
 	// Only the running agent is told that the review is approved. The session of the exited agent is not resumed.
 	reqs = received()
@@ -303,10 +303,10 @@ func TestFinishNotifiesAgents(t *testing.T) {
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, r.GetState(), api.ReviewState_REVIEW_STATE_APPROVED)
 	reqs = received()[len(reqs):]
-	assertion.Equal(t, methods(reqs), []string{"agent.list", "agent.prompt", "workspace.list"})
-	assertion.Equal(t, reqs[1].Params["target"], any("w1:p1"))
-	assertion.Contains(t, reqs[1].Params["text"].(string), r.GetId())
-	assertion.Contains(t, reqs[1].Params["text"].(string), "approved")
+	assertion.Equal(t, methods(reqs), []string{"agent.list", "workspace.list", "agent.prompt"})
+	assertion.Equal(t, reqs[2].Params["target"], any("w1:p1"))
+	assertion.Contains(t, reqs[2].Params["text"].(string), r.GetId())
+	assertion.Contains(t, reqs[2].Params["text"].(string), "approved")
 	assertion.MustLen(t, res.Msg.GetNotifiedAgents(), 1)
 	assertion.Equal(t, res.Msg.GetNotifiedAgents()[0].GetPaneId(), "w1:p1")
 }
@@ -324,8 +324,11 @@ func TestListUnreviewedCommits(t *testing.T) {
 	runCommand(t, repo, "jj", "bookmark", "create", "feature", "--revision=@-")
 	approved := runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@---", "--template=change_id.short()")
 	conf := newConfig(t, repo)
-	c, _ := startHerdrWithSequence(t, map[string][]string{"agent.list": {`"result":{"type":"agent_list","agents":[]}`}})
-	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), c)
+	c, _ := startHerdrWithSequence(t, map[string][]string{
+		"agent.list":     {`"result":{"type":"agent_list","agents":[]}`},
+		"workspace.list": {`"result":{"type":"workspace_list","workspaces":[]}`},
+	})
+	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), c, noHerdrCore(t))
 	started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: []string{approved}}.Build()))
 	assertion.MustNoError(t, err)
 	_, err = h.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new(started.Msg.GetReview().GetId())}.Build()))
@@ -360,7 +363,7 @@ func TestMerge(t *testing.T) {
 	}
 	a, b, c := changeID("@---"), changeID("@--"), changeID("@-")
 	conf := newConfig(t, repo)
-	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), nil)
+	h := NewReviewHandler(conf, review.NewStore(newDatabase(t)), nil, nil)
 	approve := func(changes ...string) {
 		started, err := h.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: changes}.Build()))
 		assertion.MustNoError(t, err)
