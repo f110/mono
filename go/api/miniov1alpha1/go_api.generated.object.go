@@ -330,6 +330,8 @@ type MinIOClusterSpec struct {
 	Buckets          []MinIOClusterBucket `json:"buckets,omitempty"`
 	IdentityProvider *IdentityProvider    `json:"identityProvider,omitempty"`
 	ExternalUrl      string               `json:"externalUrl,omitempty"`
+	// resources is the compute resources of the container of MinIO.
+	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 }
 
 func (in *MinIOClusterSpec) DeepCopyInto(out *MinIOClusterSpec) {
@@ -344,6 +346,11 @@ func (in *MinIOClusterSpec) DeepCopyInto(out *MinIOClusterSpec) {
 	if in.IdentityProvider != nil {
 		in, out := &in.IdentityProvider, &out.IdentityProvider
 		*out = new(IdentityProvider)
+		(*in).DeepCopyInto(*out)
+	}
+	if in.Resources != nil {
+		in, out := &in.Resources, &out.Resources
+		*out = new(corev1.ResourceRequirements)
 		(*in).DeepCopyInto(*out)
 	}
 }

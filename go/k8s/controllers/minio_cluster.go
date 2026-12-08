@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -632,6 +633,9 @@ func (m *minIOClusterReconciler) pod(obj *miniov1alpha1.MinIOCluster, index int)
 			),
 		),
 	)
+	if obj.Spec.Resources != nil {
+		container.Resources = obj.Spec.Resources.DeepCopy()
+	}
 	pod := k8sfactory.PodFactory(nil,
 		k8sfactory.Namef("%s-%d", obj.Name, index),
 		k8sfactory.Namespace(obj.Namespace),
@@ -735,13 +739,27 @@ func (m *minIOClusterReconciler) services(obj *miniov1alpha1.MinIOCluster) []*co
 }
 
 // podChanged reports whether the fields of the Pod managed by the controller differ between current and desired.
+// The requests of the desired container are defaulted to the limits in the same way as the API server.
 func (*minIOClusterReconciler) podChanged(current, desired *corev1.Pod) bool {
+	quantityEqual := func(a, b resource.Quantity) bool { return a.Equal(b) }
 	return !reflect.DeepEqual(current.Labels, desired.Labels) ||
 		current.Spec.Subdomain != desired.Spec.Subdomain ||
 		current.Spec.Hostname != desired.Spec.Hostname ||
 		!reflect.DeepEqual(current.Spec.Affinity, desired.Spec.Affinity) ||
 		!slices.EqualFunc(current.Spec.Containers, desired.Spec.Containers, func(a, b corev1.Container) bool {
-			return a.Name == b.Name && a.Image == b.Image && slices.Equal(a.Args, b.Args) && reflect.DeepEqual(a.Env, b.Env)
+			var currentResources, desiredResources corev1.ResourceRequirements
+			if a.Resources != nil {
+				currentResources = *a.Resources
+			}
+			if b.Resources != nil {
+				desiredResources = *b.Resources
+			}
+			desiredRequests := make(map[string]resource.Quantity)
+			maps.Copy(desiredRequests, desiredResources.Limits)
+			maps.Copy(desiredRequests, desiredResources.Requests)
+			return a.Name == b.Name && a.Image == b.Image && slices.Equal(a.Args, b.Args) && reflect.DeepEqual(a.Env, b.Env) &&
+				maps.EqualFunc(currentResources.Limits, desiredResources.Limits, quantityEqual) &&
+				maps.EqualFunc(currentResources.Requests, desiredRequests, quantityEqual)
 		})
 }
 

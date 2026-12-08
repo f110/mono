@@ -515,6 +515,9 @@ types:
     - name: externalUrl
       type:
         scalar: string
+    - name: resources
+      type:
+        namedType: k8s.io.api.core.v1.ResourceRequirements
 - name: mono.api.miniov1alpha1.MinIOClusterBucket
   map:
     fields:
@@ -567,6 +570,36 @@ types:
       type:
         scalar: string
     - name: key
+      type:
+        scalar: string
+- name: k8s.io.api.core.v1.ResourceRequirements
+  map:
+    fields:
+    - name: limits
+      type:
+        map:
+          elementType:
+            scalar: untyped
+    - name: requests
+      type:
+        map:
+          elementType:
+            scalar: untyped
+    - name: claims
+      type:
+        list:
+          elementType:
+            namedType: k8s.io.api.core.v1.ResourceClaim
+          elementRelationship: associative
+          keys:
+          - name
+- name: k8s.io.api.core.v1.ResourceClaim
+  map:
+    fields:
+    - name: name
+      type:
+        scalar: string
+    - name: request
       type:
         scalar: string
 - name: mono.api.miniov1alpha1.MinIOClusterStatus

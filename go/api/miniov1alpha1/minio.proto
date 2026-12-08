@@ -46,6 +46,8 @@ message MinIOClusterSpec {
   repeated MinIOClusterBucket buckets           = 5;
   optional IdentityProvider   identity_provider = 6;
   optional string             external_url      = 7;
+  // resources is the compute resources of the container of MinIO.
+  optional k8s.io.api.core.v1.ResourceRequirements resources = 8;
 }
 
 message MinIOClusterBucket {
