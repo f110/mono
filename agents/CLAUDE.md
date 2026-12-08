@@ -18,19 +18,23 @@
     - `jj workspace add ../<repo>-<N> --name <repo>-<N> -r 'trunk()'`
     - 既に同名の workspace がある場合は作らずにそれを使う
 3. `hc ls --label ticket=<N>` で既にエージェントが動いていないか確認する。動いている場合は起動せずにそれを使う
-4. claude を起動する: `hc run --bg --name t<N> --cwd <jj workspaceのパス> --label repo=<repo> --label ticket=<N> --no-parent --outlive-parent claude`
-5. プロンプトを送る: `hc send t<N> "#<N> に対応してください。コミットとIN_REVIEWへの変更後も終了せず、Codexelのレビューが完了するまで対応を続けてください。返答が必要なコメントのないレビューが完了したら終了してください。" --wait --timeout 60`
+4. claude を起動する。UI に表示させるため `herdr.space` と `herdr.tab` のラベルを必ず付ける
+    - space はリポジトリごとに分ける。`herdr-app ls` の `spaces[]` から `name` がリポジトリ名と一致するものの `id` を使う
+    - 該当する space がない場合は起動せずに人間に伝える
+    - tab は新しく採番する。`tb` + 16バイトの乱数の hex (例: `tb$(openssl rand -hex 16)`)
+    - `hc run --bg --name ticket-<N> --cwd <jj workspaceのパス> --label repo=<repo> --label ticket=<N> --label herdr.space=<space> --label herdr.tab=<tab> --no-parent --outlive-parent claude`
+5. プロンプトを送る: `hc send ticket-<N> "#<N> に対応してください。コミットとIN_REVIEWへの変更後も終了せず、Codexelのレビューが完了するまで対応を続けてください。返答が必要なコメントのないレビューが完了したら終了してください。" --wait --timeout 60`
 6. 人間に、どのチケットをどのリポジトリのどのエージェントに振ったかを短く報告する
 
 ## レビュー
 
 - Codexel のレビューは実装したエージェントが担当する。
-- 人間からのレビューへの指示 (squash など) も同じエージェントに伝える (`hc send t<N> "<指示>"`)
+- 人間からのレビューへの指示 (squash など) も同じエージェントに伝える (`hc send ticket-<N> "<指示>"`)
 
 ## 進捗の確認
 
 - 人間に聞かれたら `hc ls` (リポジトリで絞る場合は `--label repo=<repo>`) と `get_ticket` で状態を確認して報告する
-- エージェントの出力は `hc read t<N>` で必要な部分だけ読む
+- エージェントの出力は `hc read ticket-<N>` で必要な部分だけ読む
 - エージェントが `blocked` (承認や質問待ち) の場合は勝手に答えず、内容を人間に伝える
 - タスクの進捗の確認が必要な場合はエージェントの出力を読む
 
@@ -46,4 +50,4 @@
 ## 変更のマージ・破棄後
 
 - 不要になっているのでjj workspaceは削除する。チェックアウトしたツリーも削除する
-- 起動したエージェントを終了する (`hc kill t<N>`、終了後に `hc rm t<N>`)
+- 起動したエージェントを終了する (`hc kill ticket-<N>`、終了後に `hc rm ticket-<N>`)
