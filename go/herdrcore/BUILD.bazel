@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "herdrcore",
+    srcs = ["herdrcore.go"],
+    importpath = "go.f110.dev/mono/go/herdrcore",
+    visibility = ["//visibility:public"],
+    deps = ["@dev_f110_go_xerrors//:xerrors"],
+)
+
+go_test(
+    name = "herdrcore_test",
+    srcs = ["herdrcore_test.go"],
+    embed = [":herdrcore"],
+    deps = ["//go/testing/assertion"],
+)
