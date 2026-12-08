@@ -1403,7 +1403,12 @@ export const RepositoryView = ({
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={message !== undefined} autoHideDuration={message?.error ? null : 6000} onClose={() => setMessage(undefined)}>
+      <Snackbar
+        open={message !== undefined}
+        autoHideDuration={message?.error ? null : 6000}
+        onClose={() => setMessage(undefined)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
         <Alert
           severity={message?.error ? 'error' : 'info'}
           onClose={() => setMessage(undefined)}
