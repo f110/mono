@@ -219,7 +219,7 @@ toolset_ext.k8s(
     minio = "RELEASE.2022-12-02T19-19-22Z",
 )
 toolset_ext.test_tool(
-    jj = "0.40.0",
+    jj = "0.47.1",
     vault = "1.11.4",
 )
 use_repo(toolset_ext, "etcd", "jj", "kind", "kube-apiserver", "kustomize", "kwok", "minio", "vault")

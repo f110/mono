@@ -328,8 +328,8 @@
   "moduleExtensions": {
     "//build/rules/toolset:module.bzl%toolset_extension": {
       "general": {
-        "bzlTransitiveDigest": "1/h1Wig0FT8Fu1j2oA7IYH3fsedwwmfcUTQ96RP9fhs=",
-        "usagesDigest": "fGjOzfAtSpcApxmgWDuQth0De3VRLgCxPDnCSHpXXUw=",
+        "bzlTransitiveDigest": "J9VOkmHmSrVQGU6yx2k00EFK6Mcyznx7SuNvzfBR0pY=",
+        "usagesDigest": "yFFo8bhUDEnUrgj5hVmEYke36Id3rW7EsFToPFB4N8k=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
         "envVariables": {},
@@ -379,7 +379,7 @@
           "jj": {
             "repoRuleId": "@@//build/private/jj:repository.bzl%jj_binary",
             "attributes": {
-              "version": "0.40.0"
+              "version": "0.47.1"
             }
           }
         },
