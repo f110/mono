@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -9,11 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"go.f110.dev/mono/go/certutil"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
 )
 
-func TestShuttingDownStopsStreamingRequest(t *testing.T) {
+func TestServeOverHTTP2AndShutDown(t *testing.T) {
 	assertion.MustNoError(t, logger.Init())
 	c := newCommand()
 	c.Addr = "127.0.0.1:0"
@@ -24,14 +28,21 @@ func TestShuttingDownStopsStreamingRequest(t *testing.T) {
 		w.(http.Flusher).Flush()
 		<-req.Context().Done()
 	})
+	ca, err := certutil.NewCA(pkix.Name{CommonName: "test CA"}, time.Hour)
+	assertion.MustNoError(t, err)
+	c.ca = ca
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.Certificate())
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: true}}
 
 	ctx, cancel := context.WithCancel(t.Context())
-	_, err := c.startServer(ctx)
+	_, err = c.startServer(ctx)
 	assertion.MustNoError(t, err)
 
-	res, err := http.Get("http://" + c.listener.Addr().String())
+	res, err := client.Get("https://" + c.listener.Addr().String())
 	assertion.MustNoError(t, err)
 	defer res.Body.Close()
+	assertion.Equal(t, res.ProtoMajor, 2)
 
 	cancel()
 	errCh := make(chan error, 1)
@@ -55,27 +66,27 @@ func TestMissingBinaries(t *testing.T) {
 	assertion.Equal(t, missingBinaries("herdr", "jj"), []string{"herdr"})
 }
 
-func TestMCPURL(t *testing.T) {
+func TestServerURL(t *testing.T) {
 	cases := []struct {
 		addr string
 		want string
 	}{
-		{addr: "localhost:7480", want: "http://localhost:7480/mcp"},
-		{addr: "127.0.0.1:8080", want: "http://127.0.0.1:8080/mcp"},
-		{addr: ":7480", want: "http://localhost:7480/mcp"},
-		{addr: "0.0.0.0:7480", want: "http://localhost:7480/mcp"},
-		{addr: "[::]:7480", want: "http://localhost:7480/mcp"},
-		{addr: "[::1]:7480", want: "http://[::1]:7480/mcp"},
+		{addr: "localhost:7480", want: "https://localhost:7480"},
+		{addr: "127.0.0.1:8080", want: "https://127.0.0.1:8080"},
+		{addr: ":7480", want: "https://localhost:7480"},
+		{addr: "0.0.0.0:7480", want: "https://localhost:7480"},
+		{addr: "[::]:7480", want: "https://localhost:7480"},
+		{addr: "[::1]:7480", want: "https://[::1]:7480"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.addr, func(t *testing.T) {
-			got, err := mcpURL(tc.addr)
+			got, err := serverURL(tc.addr)
 			assertion.MustNoError(t, err)
 			assertion.Equal(t, got, tc.want)
 		})
 	}
 
-	_, err := mcpURL("localhost")
+	_, err := serverURL("localhost")
 	assertion.MustError(t, err)
 }
 

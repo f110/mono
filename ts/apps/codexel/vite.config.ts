@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const apiURL = 'http://127.0.0.1:7480'
+const apiURL = 'https://127.0.0.1:7480'
 
 export default defineConfig(({ mode }) => {
   return {
@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/mono.codexel': {
           target: apiURL,
+          // Node doesn't trust the local CA of Codexel in the keychain.
+          secure: false,
         },
       },
     },

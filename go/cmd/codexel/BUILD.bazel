@@ -11,6 +11,7 @@ go_library(
     importpath = "go.f110.dev/mono/go/cmd/codexel",
     visibility = ["//visibility:private"],
     deps = [
+        "//go/certutil",
         "//go/claudecode",
         "//go/cli",
         "//go/cli/flag",
@@ -51,6 +52,7 @@ go_test(
     srcs = ["main_test.go"],
     embed = [":codexel_lib"],
     deps = [
+        "//go/certutil",
         "//go/logger",
         "//go/testing/assertion",
     ],

@@ -492,7 +492,7 @@ Finish で approved になった場合も、同じく `Agent-Session` から作�
 - MCP サーバーとして登録するには Codexel のアドレスが毎回同じである必要があるので、`--addr` の既定値は固定のポートにする (番号は #123 で決める)
 - 登録は `codexel setup` で行う (#131)。`claude mcp add --transport http --scope user codexel <URL>` を実行する
     - `~/.claude.json` は Claude Code の内部状態を含み、動いている Claude Code も書き込むので、直接編集せず `claude` コマンドに任せる
-    - URL は `--addr` (サーバーと同じフラグ) から `http://<addr>/mcp` にする。ホストが空や `0.0.0.0` / `::` の場合は `localhost` にする
+    - URL は `--addr` (サーバーと同じフラグ) から `https://<addr>/mcp` にする。ホストが空や `0.0.0.0` / `::` の場合は `localhost` にする
     - 既に登録されている場合は `claude mcp remove --scope user codexel` で消してから登録し直す。何度実行しても同じ結果になり、`--addr` を変えたら URL も追従する
 
 #### レビューエージェント (#190)
@@ -717,7 +717,21 @@ codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
 
 - 起動したらブラウザを開く
 - `--issue-url` は Trailer の `#N` をリンクにする Issue トラッカーの URL (§6.3)
-- `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。MCP の登録 (§5.4) と、Trailer を付けるフック (§6.1) とセッションのラベルを付けるフック (§3.2) のインストールを行う
+- 常に TLS で配信し、ブラウザは HTTP/2 で接続する
+    - 平文 HTTP ではブラウザは HTTP/1.1 で接続し、ホストごとの同時接続数 (Chrome は 6) をすべてのタブで共有する。Watch などのストリームが接続を占有し続けるので、タブを複数開くと後から発行したリクエストが送信されなくなる
+    - HTTP/2 では 1 つの接続でリクエストを多重化するので、ストリームが他のリクエストを妨げない
+    - サーバーの証明書は起動のたびにローカル CA で発行する。対象は `localhost` `127.0.0.1` `::1` と `--addr` のホスト (未指定のアドレスを除く)
+    - ローカル CA がなければ起動できない
+- `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。ローカル CA の作成と登録、MCP の登録 (§5.4) と、Trailer を付けるフック (§6.1) とセッションのラベルを付けるフック (§3.2) のインストールを行う
+
+### 9.4 ローカル CA
+
+mkcert と同じように、Codexel 専用の CA を作ってシステムに信頼させる。
+
+- CA の証明書と秘密鍵は `~/.config/codexel/ca.pem` と `~/.config/codexel/ca-key.pem` (パーミッション 0600) に置く。ECDSA P-384 で有効期限は 10 年
+- `codexel setup` は CA がなければ作り、システムが信頼していなければ `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain` で macOS の System キーチェーンに登録する。macOS 以外では登録せず CA のパスをログに出す
+- System キーチェーンに登録した CA はブラウザも Claude Code も信頼するので、MCP も https で接続できる
+- Vite の dev server の Node はキーチェーンを参照しないので、プロキシは証明書を検証しない
 
 ## 10. 段階実装
 

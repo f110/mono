@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509/pkix"
 	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +24,7 @@ import (
 
 	"go.f110.dev/xerrors"
 
+	"go.f110.dev/mono/go/certutil"
 	"go.f110.dev/mono/go/claudecode"
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/cli/flag"
@@ -37,9 +41,11 @@ import (
 )
 
 const (
-	mcpServerName     = "codexel"
-	trailerHookScript = "codexel-agent-trailer.zsh"
-	sessionHookScript = "codexel-agent-session.zsh"
+	mcpServerName      = "codexel"
+	trailerHookScript  = "codexel-agent-trailer.zsh"
+	sessionHookScript  = "codexel-agent-session.zsh"
+	caValidity         = 10 * 365 * 24 * time.Hour
+	serverCertValidity = 365 * 24 * time.Hour
 )
 
 //go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh
@@ -77,6 +83,7 @@ type command struct {
 	pullRequests     *pullrequest.Store
 	reviewDir        string
 	pullRequestsPath string
+	ca               *certutil.CA
 	handler          http.Handler
 	listener         net.Listener
 	server           *http.Server
@@ -150,6 +157,14 @@ func (c *command) init(ctx context.Context) (fsm.State, error) {
 	if err != nil {
 		return fsm.Error(err)
 	}
+	caCert, caKey, err := caPaths()
+	if err != nil {
+		return fsm.Error(err)
+	}
+	c.ca, err = certutil.LoadCA(caCert, caKey)
+	if err != nil {
+		return fsm.Error(xerrors.WithMessage(err, "the CA is not found. Run codexel setup to create it"))
+	}
 
 	c.db, err = database.Open(ctx, dbPath)
 	if err != nil {
@@ -179,23 +194,47 @@ func (c *command) importLegacyFiles(ctx context.Context) (fsm.State, error) {
 
 // startServer serves the handler on --addr. The requests are canceled with ctx because Shutdown waits for the
 // streaming requests (e.g. WatchAgents) which never finish by themselves.
+// The server serves TLS with the certificate issued by the local CA so that the browser multiplexes the requests over
+// HTTP/2. Over HTTP/1.1, the streams occupy the connections which the browser limits per host, and the other requests
+// wait for them forever.
 func (c *command) startServer(ctx context.Context) (fsm.State, error) {
+	hosts := []string{"localhost", "127.0.0.1", "::1"}
+	host, _, err := net.SplitHostPort(c.Addr)
+	if err != nil {
+		return fsm.Error(xerrors.WithStack(err))
+	}
+	if host != "" && !net.ParseIP(host).IsUnspecified() && !slices.Contains(hosts, host) {
+		hosts = append(hosts, host)
+	}
+	cert, err := c.ca.IssueServerCertificate(hosts, serverCertValidity)
+	if err != nil {
+		return fsm.Error(err)
+	}
+
 	l, err := net.Listen("tcp", c.Addr)
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
 	}
+	u, err := serverURL(l.Addr().String())
+	if err != nil {
+		return fsm.Error(err)
+	}
 	c.listener = l
-	c.server = &http.Server{Handler: c.handler, BaseContext: func(net.Listener) context.Context { return ctx }}
+	c.server = &http.Server{
+		Handler:     c.handler,
+		BaseContext: func(net.Listener) context.Context { return ctx },
+		TLSConfig:   &tls.Config{Certificates: []tls.Certificate{cert}},
+	}
 	go func() {
-		if err := c.server.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := c.server.ServeTLS(l, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Log.Error("Failed to serve", logger.E(err))
 			c.Shutdown()
 		}
 	}()
-	logger.Log.Info("Start server", slog.String("addr", l.Addr().String()))
+	logger.Log.Info("Start server", slog.String("addr", l.Addr().String()), slog.String("url", u))
 
 	if !c.NoBrowser {
-		if err := openBrowser(ctx, "http://"+l.Addr().String()); err != nil {
+		if err := openBrowser(ctx, u); err != nil {
 			logger.Log.Info("Failed to open the browser", logger.E(err))
 		}
 	}
@@ -216,14 +255,43 @@ func (c *command) shuttingDown(ctx context.Context) (fsm.State, error) {
 	return fsm.Finish()
 }
 
-// Setup registers the MCP of the server listening on --addr to Claude Code and installs the hooks which add the
-// Agent and Agent-Session trailers and label the terminal of herdr-core with the session.
+// Setup creates the local CA and adds it to the trusted roots of the system, registers the MCP of the server listening
+// on --addr to Claude Code and installs the hooks which add the Agent and Agent-Session trailers and label the terminal
+// of herdr-core with the session. Adding the CA asks the password by sudo unless it is trusted already.
 func (c *command) Setup(ctx context.Context) error {
-	u, err := mcpURL(c.Addr)
+	caCert, caKey, err := caPaths()
 	if err != nil {
 		return err
 	}
-	if err := registerMCP(ctx, u); err != nil {
+	ca, err := certutil.LoadCA(caCert, caKey)
+	if errors.Is(err, fs.ErrNotExist) {
+		ca, err = certutil.NewCA(pkix.Name{CommonName: "Codexel local CA", Organization: []string{"Codexel"}}, caValidity)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(caCert), 0755); err != nil {
+			return xerrors.WithStack(err)
+		}
+		err = ca.Save(caCert, caKey)
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case ca.Trusted():
+	case runtime.GOOS == "darwin":
+		if err := certutil.TrustInSystemKeychain(ctx, caCert); err != nil {
+			return err
+		}
+	default:
+		logger.Log.Warn("Add the CA to the trusted roots manually", slog.String("path", caCert))
+	}
+
+	u, err := serverURL(c.Addr)
+	if err != nil {
+		return err
+	}
+	if err := registerMCP(ctx, u+"/mcp"); err != nil {
 		return err
 	}
 	home, err := os.UserHomeDir()
@@ -322,9 +390,19 @@ func missingBinaries(names ...string) []string {
 	return missing
 }
 
-// mcpURL returns the URL of the MCP endpoint of the server listening on addr. The unspecified host is replaced with
-// localhost because the agents connect from the same host.
-func mcpURL(addr string) (string, error) {
+// caPaths returns the paths of the certificate and the private key of the CA of Codexel in ~/.config/codexel.
+func caPaths() (string, string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", xerrors.WithStack(err)
+	}
+	dir := filepath.Join(home, ".config", "codexel")
+	return filepath.Join(dir, "ca.pem"), filepath.Join(dir, "ca-key.pem"), nil
+}
+
+// serverURL returns the URL of the server listening on addr. The unspecified host is replaced with localhost because
+// the browser and the agents connect from the same host.
+func serverURL(addr string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return "", xerrors.WithStack(err)
@@ -332,7 +410,7 @@ func mcpURL(addr string) (string, error) {
 	if host == "" || net.ParseIP(host).IsUnspecified() {
 		host = "localhost"
 	}
-	return "http://" + net.JoinHostPort(host, port) + "/mcp", nil
+	return "https://" + net.JoinHostPort(host, port), nil
 }
 
 // registerMCP registers u as the MCP server to Claude Code in the user scope. The existing registration is replaced so
