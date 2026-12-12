@@ -1,5 +1,5 @@
 import { createConnectQueryKey, useMutation, useQuery } from '@connectrpc/connect-query'
-import { Alert, Box, Button, Chip, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { useQueryClient } from '@tanstack/react-query'
 import { PullRequestService, PullRequestState } from '../connect/codexel_pb.js'
@@ -28,39 +28,48 @@ export const PullRequestsPage = () => {
   const pullRequests = [...(data?.pullRequests ?? [])].reverse()
   return (
     <Box sx={{ height: '100%', overflow: 'auto', p: 2 }}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
-        <Button startIcon={<RefreshIcon />} variant="outlined" size="small" onClick={() => refresh.mutate({})} disabled={refresh.isPending}>
-          Refresh
-        </Button>
-        {refresh.error && <Alert severity="error">{refresh.error.message}</Alert>}
-      </Stack>
-      {data?.pullRequests.length === 0 && (
-        <Typography color="text.secondary">No pull requests. Submit the pull request from the selected revisions in the repository.</Typography>
-      )}
-      <List dense>
-        {pullRequests.map((pr) => {
-          const chip = stateChip[pr.state]
-          const number = `#${pr.url.split('/').pop()}`
-          return (
-            <ListItemButton key={`${pr.repository} ${pr.changeId}`} component="a" href={pr.url} target="_blank" rel="noreferrer">
-              <ListItemText
-                primary={
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    {chip && <Chip label={chip.label} color={chip.color} size="small" />}
-                    <Typography>{pr.repository.split('/').pop()}</Typography>
-                    <Typography>{pr.title || number}</Typography>
-                  </Stack>
-                }
-                secondary={
-                  <Typography component="span" variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-                    {number} {pr.changeId.slice(0, 8)}
-                  </Typography>
-                }
-              />
-            </ListItemButton>
-          )
-        })}
-      </List>
+      <Box sx={{ maxWidth: 960, mx: 'auto' }}>
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
+          <Button startIcon={<RefreshIcon />} variant="outlined" size="small" onClick={() => refresh.mutate({})} disabled={refresh.isPending}>
+            Refresh
+          </Button>
+          {refresh.error && <Alert severity="error">{refresh.error.message}</Alert>}
+        </Stack>
+        {data?.pullRequests.length === 0 && (
+          <Typography color="text.secondary">No pull requests. Submit the pull request from the selected revisions in the repository.</Typography>
+        )}
+        {pullRequests.length > 0 && (
+          <Table size="small" stickyHeader>
+            <TableHead>
+              <TableRow>
+                <TableCell>State</TableCell>
+                <TableCell>Pull Request</TableCell>
+                <TableCell>Title</TableCell>
+                <TableCell>Change ID</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {pullRequests.map((pr) => {
+                const chip = stateChip[pr.state]
+                const number = `${pr.repository.split('/').pop()}#${pr.url.split('/').pop()}`
+                return (
+                  <TableRow
+                    key={`${pr.repository} ${pr.changeId}`}
+                    hover
+                    onClick={() => window.open(pr.url, '_blank', 'noreferrer')}
+                    sx={{ cursor: 'pointer' }}
+                  >
+                    <TableCell>{chip && <Chip label={chip.label} color={chip.color} size="small" />}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{number}</TableCell>
+                    <TableCell sx={{ width: '100%' }}>{pr.title || number}</TableCell>
+                    <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{pr.changeId.slice(0, 8)}</TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Box>
     </Box>
   )
 }

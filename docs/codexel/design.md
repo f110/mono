@@ -677,7 +677,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 ヘッダーの Pull Requests の画面で、§7.3 で保存した全リポジトリの PR を新しいものから一覧にする。リポジトリの change からだけでなく、PR を全体で見渡せるようにするため。
 
 - `PullRequestService.List` の `path` を空にすると全リポジトリの PR を返す (`ReviewService.List` と同じ)
-- 各行はステータス、リポジトリ名、PR のタイトル、PR の番号と change ID。行は PR を新しいタブで開く
+- 一覧はテーブルで、列はステータス、PR (`kubeproto#100` のようにリポジトリ名と PR の番号)、PR のタイトル、change ID。行は PR を新しいタブで開く
 - タイトルとステータス (open / draft / merged / closed) は Refresh ボタンを押したときだけ `PullRequestService.Refresh` で GitHub から取得し、`pull_request` テーブルに保存する。
   バックグラウンドでは取得しない
     - 取得するまではタイトルの代わりに PR の番号を表示し、ステータスは表示しない
