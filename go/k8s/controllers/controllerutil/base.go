@@ -67,6 +67,22 @@ func traceparent(ctx context.Context) string {
 	return carrier.Get(traceparentHeader)
 }
 
+func statusJSON(obj runtime.Object) (string, bool) {
+	u, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	if err != nil {
+		return "", false
+	}
+	status, ok := u["status"]
+	if !ok {
+		return "", false
+	}
+	buf, err := json.Marshal(status)
+	if err != nil {
+		return "", false
+	}
+	return string(buf), true
+}
+
 type GenericReconciler[T runtime.Object] interface {
 	Reconcile(ctx context.Context, obj T) error
 	Finalize(ctx context.Context, obj T) error
@@ -272,10 +288,18 @@ func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string
 	}
 
 	reconciler := b.newReconciler()
+	oldStatus, hasStatus := statusJSON(obj)
 	if objMeta.GetDeletionTimestamp().IsZero() {
 		err = reconciler.Reconcile(ctx, target)
 	} else {
 		err = reconciler.Finalize(ctx, target)
+	}
+	if newStatus, ok := statusJSON(target); hasStatus && ok && oldStatus != newStatus {
+		_, statusSpan := b.tracer.Start(ctx, "StatusChanged", trace.WithAttributes(
+			attribute.String("k8s.object.status.old", oldStatus),
+			attribute.String("k8s.object.status.new", newStatus),
+		))
+		statusSpan.End()
 	}
 	if err != nil {
 		if errors.Is(err, &RetryError{}) {
@@ -315,36 +339,6 @@ func (b *GenericControllerBase[T]) onUpdate(old, cur any) {
 	}
 
 	b.enqueue(cur)
-
-	var statuses [2]string
-	for i, v := range []any{old, cur} {
-		u, err := runtime.DefaultUnstructuredConverter.ToUnstructured(v)
-		if err != nil {
-			return
-		}
-		status, ok := u["status"]
-		if !ok {
-			return
-		}
-		buf, err := json.Marshal(status)
-		if err != nil {
-			return
-		}
-		statuses[i] = string(buf)
-	}
-	if statuses[0] == statuses[1] {
-		return
-	}
-	_, span := b.tracer.Start(context.Background(), "StatusChanged", trace.WithAttributes(
-		attribute.String("k8s.controller.name", b.name),
-		attribute.String("k8s.namespace.name", curObj.GetNamespace()),
-		attribute.String("k8s.object.name", curObj.GetName()),
-		attribute.String("k8s.object.resource_version", curObj.GetResourceVersion()),
-		attribute.Int64("k8s.object.generation", curObj.GetGeneration()),
-		attribute.String("k8s.object.status.old", statuses[0]),
-		attribute.String("k8s.object.status.new", statuses[1]),
-	))
-	span.End()
 }
 
 func (b *GenericControllerBase[T]) onDelete(obj any) {

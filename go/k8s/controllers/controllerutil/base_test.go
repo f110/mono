@@ -14,6 +14,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -163,28 +164,86 @@ func TestGenericControllerBase(t *testing.T) {
 
 	t.Run("StatusChanged", func(t *testing.T) {
 		recorder.Reset()
-		b := NewGenericControllerBase[*natsv1alpha1.JetStream]("test", nil, fake.NewClientset(), nil, nil, nil, nil, nil)
-		old := &natsv1alpha1.JetStream{
-			ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: metav1.NamespaceDefault, UID: "uid", ResourceVersion: "1"},
+		parent := trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID:    trace.TraceID{0x01},
+			SpanID:     trace.SpanID{0x02},
+			TraceFlags: trace.FlagsSampled,
+		})
+		target := &natsv1alpha1.JetStream{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:            "test",
+				Namespace:       metav1.NamespaceDefault,
+				ResourceVersion: "1",
+				Annotations:     map[string]string{"tracing.k8s.io/traceparent": fmt.Sprintf("00-%s-%s-01", parent.TraceID(), parent.SpanID())},
+			},
 		}
-		cur := old.DeepCopy()
-		cur.ResourceVersion = "2"
-		cur.Status.Phase = natsv1alpha1.JetStreamPhaseReady
+		b := NewGenericControllerBase[*natsv1alpha1.JetStream](
+			"test",
+			func() GenericReconciler[*natsv1alpha1.JetStream] {
+				return &fakeReconciler[*natsv1alpha1.JetStream]{reconcile: func(_ context.Context, obj *natsv1alpha1.JetStream) error {
+					obj.Status.Phase = natsv1alpha1.JetStreamPhaseReady
+					return nil
+				}}
+			},
+			fake.NewClientset(),
+			nil,
+			nil,
+			nil,
+			func(_, _ string) (*natsv1alpha1.JetStream, error) { return target, nil },
+			nil,
+		)
 
-		b.onUpdate(old, cur)
+		err := b.process(context.Background(), "default/test")
+		assertion.MustNoError(t, err)
+
+		spans := recorder.Ended()
+		assertion.MustLen(t, spans, 2)
+		assertion.Equal(t, spans[0].Name(), "StatusChanged")
+		assertion.Equal(t, spans[1].Name(), "Reconcile")
+		assertion.Equal(t, spans[0].SpanContext().TraceID(), parent.TraceID())
+		assertion.Equal(t, spans[0].Parent().SpanID(), spans[1].SpanContext().SpanID())
+		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.object.status.old", `{}`))
+		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.object.status.new", `{"phase":"Ready"}`))
+	})
+
+	t.Run("StatusUnchanged", func(t *testing.T) {
+		recorder.Reset()
+		target := &natsv1alpha1.JetStream{
+			ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: metav1.NamespaceDefault, ResourceVersion: "1"},
+			Status:     natsv1alpha1.JetStreamStatus{Phase: natsv1alpha1.JetStreamPhaseReady},
+		}
+		b := NewGenericControllerBase[*natsv1alpha1.JetStream](
+			"test",
+			func() GenericReconciler[*natsv1alpha1.JetStream] {
+				return &fakeReconciler[*natsv1alpha1.JetStream]{reconcile: func(_ context.Context, _ *natsv1alpha1.JetStream) error { return nil }}
+			},
+			fake.NewClientset(),
+			nil,
+			nil,
+			nil,
+			func(_, _ string) (*natsv1alpha1.JetStream, error) { return target, nil },
+			nil,
+		)
+
+		err := b.process(context.Background(), "default/test")
+		assertion.MustNoError(t, err)
 
 		spans := recorder.Ended()
 		assertion.MustLen(t, spans, 1)
-		assertion.Equal(t, spans[0].Name(), "StatusChanged")
-		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.object.status.old", `{}`))
-		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.object.status.new", `{"phase":"Ready"}`))
-
-		recorder.Reset()
-		unchanged := cur.DeepCopy()
-		unchanged.ResourceVersion = "3"
-		b.onUpdate(cur, unchanged)
-		assertion.Len(t, recorder.Ended(), 0)
+		assertion.Equal(t, spans[0].Name(), "Reconcile")
 	})
+}
+
+type fakeReconciler[T runtime.Object] struct {
+	reconcile func(ctx context.Context, obj T) error
+}
+
+func (r *fakeReconciler[T]) Reconcile(ctx context.Context, obj T) error {
+	return r.reconcile(ctx, obj)
+}
+
+func (*fakeReconciler[T]) Finalize(_ context.Context, _ T) error {
+	return nil
 }
 
 func TestSpanProcessor(t *testing.T) {
