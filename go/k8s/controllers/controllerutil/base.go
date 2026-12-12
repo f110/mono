@@ -582,6 +582,7 @@ func (b *GenericControllerBase[T]) enqueue(obj any) {
 
 // SpanProcessor buffers the spans of the reconciliation and passes them to the next processor
 // only when the reconciliation changed something or failed.
+// The spans of the other traces are dropped unless they are created by the controller itself.
 type SpanProcessor struct {
 	next sdktrace.SpanProcessor
 
@@ -608,7 +609,9 @@ func (p *SpanProcessor) OnEnd(s sdktrace.ReadOnlySpan) {
 	spans, ok := p.traces[traceID]
 	if !ok {
 		p.mu.Unlock()
-		p.next.OnEnd(s)
+		if s.InstrumentationScope().Name == tracerName {
+			p.next.OnEnd(s)
+		}
 		return
 	}
 	spans = append(spans, s)

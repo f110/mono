@@ -170,4 +170,14 @@ func TestSpanProcessor(t *testing.T) {
 
 		assertion.MustLen(t, recorder.Ended(), 1)
 	})
+
+	t.Run("OtherTracerWithoutParent", func(t *testing.T) {
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(NewSpanProcessor(recorder)))
+
+		_, span := tp.Tracer("other").Start(context.Background(), "watch pods")
+		span.End()
+
+		assertion.Len(t, recorder.Ended(), 0)
+	})
 }
