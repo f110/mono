@@ -2,9 +2,11 @@ package controllerutil
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"go.f110.dev/kubeproto/go/apis/corev1"
 	"go.f110.dev/kubeproto/go/apis/metav1"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -17,6 +19,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"go.f110.dev/mono/go/api/natsv1alpha1"
+	"go.f110.dev/mono/go/k8s/client"
 	"go.f110.dev/mono/go/k8s/client/testingclient"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
@@ -49,18 +52,23 @@ func TestGenericControllerBase(t *testing.T) {
 		err := b.process(context.Background(), "default/test")
 		assertion.MustNoError(t, err)
 
+		spans := recorder.Ended()
+		assertion.MustLen(t, spans, 1)
+		sc := spans[0].SpanContext()
+		traceparent := fmt.Sprintf("00-%s-%s-01", sc.TraceID(), sc.SpanID())
+
 		actions := apiClient.Actions()
 		assertion.MustLen(t, actions, 1)
 		action := actions[0].(k8stesting.PatchAction)
 		assertion.Equal(t, action.GetPatchType(), types.MergePatchType)
-		assertion.Equal(t, string(action.GetPatch()), `{"metadata":{"finalizers":["other","test"],"resourceVersion":"1"}}`)
+		assertion.Equal(t, string(action.GetPatch()),
+			fmt.Sprintf(`{"metadata":{"annotations":{"tracing.k8s.io/traceparent":%q},"finalizers":["other","test"],"resourceVersion":"1"}}`, traceparent))
 		updated, err := apiClient.NatsV1alpha1.GetJetStream(context.Background(), metav1.NamespaceDefault, "test", metav1.GetOptions{})
 		assertion.MustNoError(t, err)
 		assertion.Equal(t, updated.Finalizers, []string{"other", "test"})
+		assertion.Equal(t, updated.Annotations, map[string]string{"tracing.k8s.io/traceparent": traceparent})
 		assertion.Equal(t, updated.Spec, target.Spec)
 
-		spans := recorder.Ended()
-		assertion.MustLen(t, spans, 1)
 		assertion.Equal(t, spans[0].Name(), "Reconcile")
 		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.controller.name", "test"))
 		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.namespace.name", "default"))
@@ -68,6 +76,51 @@ func TestGenericControllerBase(t *testing.T) {
 		assertion.Contains(t, spans[0].Attributes(), attribute.String("k8s.object.resource_version", "1"))
 		assertion.MustLen(t, spans[0].Events(), 1)
 		assertion.Equal(t, spans[0].Events()[0].Name, "AddFinalizer")
+		assertion.Len(t, spans[0].Links(), 0)
+	})
+
+	t.Run("CreatedByOtherController", func(t *testing.T) {
+		recorder.Reset()
+		apiClient := testingclient.NewSet()
+		parent := trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID:    trace.TraceID{0x01},
+			SpanID:     trace.SpanID{0x02},
+			TraceFlags: trace.FlagsSampled,
+		})
+		target := &natsv1alpha1.JetStream{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:            "test",
+				Namespace:       metav1.NamespaceDefault,
+				ResourceVersion: "1",
+				Annotations:     map[string]string{"tracing.k8s.io/traceparent": fmt.Sprintf("00-%s-%s-01", parent.TraceID(), parent.SpanID())},
+			},
+		}
+		assertion.MustNoError(t, apiClient.Tracker().Add(target))
+		b := NewGenericControllerBase[*natsv1alpha1.JetStream](
+			"test",
+			nil,
+			fake.NewClientset(),
+			nil,
+			nil,
+			[]string{"test"},
+			func(_, _ string) (*natsv1alpha1.JetStream, error) { return target, nil },
+			apiClient.NatsV1alpha1.PatchJetStream,
+		)
+
+		err := b.process(context.Background(), "default/test")
+		assertion.MustNoError(t, err)
+
+		actions := apiClient.Actions()
+		assertion.MustLen(t, actions, 1)
+		assertion.Equal(t, string(actions[0].(k8stesting.PatchAction).GetPatch()), `{"metadata":{"finalizers":["test"],"resourceVersion":"1"}}`)
+
+		spans := recorder.Ended()
+		assertion.MustLen(t, spans, 1)
+		assertion.False(t, spans[0].Parent().IsValid())
+		assertion.NotEqual(t, spans[0].SpanContext().TraceID(), parent.TraceID())
+		assertion.MustLen(t, spans[0].Links(), 1)
+		assertion.Equal(t, spans[0].Links()[0].SpanContext.TraceID(), parent.TraceID())
+		assertion.Equal(t, spans[0].Links()[0].SpanContext.SpanID(), parent.SpanID())
 	})
 
 	t.Run("StatusChanged", func(t *testing.T) {
@@ -161,6 +214,19 @@ func TestSpanProcessor(t *testing.T) {
 		})
 	}
 
+	t.Run("RemoteParent", func(t *testing.T) {
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(NewSpanProcessor(recorder)))
+		parent := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{0x01}, SpanID: trace.SpanID{0x02}, TraceFlags: trace.FlagsSampled, Remote: true})
+
+		ctx, span := tp.Tracer(tracerName).Start(trace.ContextWithRemoteSpanContext(context.Background(), parent), "Reconcile")
+		_, child := tp.Tracer("other").Start(ctx, "get secrets", trace.WithAttributes(attribute.String("k8s.client.verb", "get")))
+		child.End()
+		span.End()
+
+		assertion.Len(t, recorder.Ended(), 0)
+	})
+
 	t.Run("NotReconcile", func(t *testing.T) {
 		recorder := tracetest.NewSpanRecorder()
 		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(NewSpanProcessor(recorder)))
@@ -179,5 +245,35 @@ func TestSpanProcessor(t *testing.T) {
 		span.End()
 
 		assertion.Len(t, recorder.Ended(), 0)
+	})
+}
+
+func TestInjectTraceContext(t *testing.T) {
+	tp := sdktrace.NewTracerProvider()
+	ctx, span := tp.Tracer(tracerName).Start(context.Background(), "Reconcile")
+	defer span.End()
+	sc := span.SpanContext()
+	traceparent := fmt.Sprintf("00-%s-%s-01", sc.TraceID(), sc.SpanID())
+	owner := &natsv1alpha1.JetStream{ObjectMeta: metav1.ObjectMeta{Name: "owner", Namespace: metav1.NamespaceDefault, UID: "uid"}}
+
+	t.Run("ControlledBy", func(t *testing.T) {
+		secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: metav1.NamespaceDefault}}
+		SetOwner(secret, owner, client.Scheme)
+
+		InjectTraceContext(ctx, secret)
+
+		assertion.Equal(t, secret.Annotations, map[string]string{"tracing.k8s.io/traceparent": traceparent})
+	})
+
+	t.Run("NotControlled", func(t *testing.T) {
+		secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+			Name:            "test",
+			Namespace:       metav1.NamespaceDefault,
+			OwnerReferences: []metav1.OwnerReference{{Name: "owner", UID: "uid"}},
+		}}
+
+		InjectTraceContext(ctx, secret)
+
+		assertion.Len(t, secret.Annotations, 0)
 	})
 }

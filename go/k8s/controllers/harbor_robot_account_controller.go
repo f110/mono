@@ -246,6 +246,7 @@ func (c *harborRobotAccountReconciler) createRobotAccount(ctx context.Context, c
 			".dockerconfigjson": configBuf.Bytes(),
 		},
 	}
+	controllerutil.InjectTraceContext(ctx, newSecret)
 	_, err = c.coreClient.CoreV1.CreateSecret(ctx, newSecret, metav1.CreateOptions{})
 	if err != nil {
 		return xerrors.WithStack(err)

@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
 	"go.opentelemetry.io/otel/trace"
@@ -36,9 +37,11 @@ import (
 )
 
 const (
-	tracerName          = "go.f110.dev/mono/go/k8s/controllers/controllerutil"
-	changedAttributeKey = attribute.Key("k8s.controller.changed")
-	clientVerbKey       = attribute.Key("k8s.client.verb")
+	tracerName               = "go.f110.dev/mono/go/k8s/controllers/controllerutil"
+	changedAttributeKey      = attribute.Key("k8s.controller.changed")
+	clientVerbKey            = attribute.Key("k8s.client.verb")
+	traceparentAnnotationKey = "tracing.k8s.io/traceparent"
+	traceparentHeader        = "traceparent"
 )
 
 type Controller interface {
@@ -56,6 +59,12 @@ type Reconciler interface {
 
 func containsString(v []string, s string) bool {
 	return slices.Contains(v, s)
+}
+
+func traceparent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	return carrier.Get(traceparentHeader)
 }
 
 type GenericReconciler[T runtime.Object] interface {
@@ -209,7 +218,9 @@ func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string
 	if !objMeta.GetDeletionTimestamp().IsZero() {
 		spanName = "Finalize"
 	}
-	ctx, span := b.tracer.Start(ctx, spanName, trace.WithAttributes(
+	traceparentAnnotation := objMeta.GetAnnotations()[traceparentAnnotationKey]
+	linked := trace.SpanContextFromContext(propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceparentHeader: traceparentAnnotation}))
+	ctx, span := b.tracer.Start(ctx, spanName, trace.WithLinks(trace.Link{SpanContext: linked}), trace.WithAttributes(
 		attribute.String("k8s.controller.name", b.name),
 		attribute.String("k8s.namespace.name", objMeta.GetNamespace()),
 		attribute.String("k8s.object.name", objMeta.GetName()),
@@ -233,9 +244,11 @@ func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string
 			}
 		}
 		if updatedFinalizers {
-			patch, err := json.Marshal(map[string]any{
-				"metadata": map[string]any{"finalizers": objMeta.GetFinalizers(), "resourceVersion": objMeta.GetResourceVersion()},
-			})
+			patchMeta := map[string]any{"finalizers": objMeta.GetFinalizers(), "resourceVersion": objMeta.GetResourceVersion()}
+			if v := traceparent(ctx); traceparentAnnotation == "" && v != "" {
+				patchMeta["annotations"] = map[string]string{traceparentAnnotationKey: v}
+			}
+			patch, err := json.Marshal(map[string]any{"metadata": patchMeta})
 			if err != nil {
 				return xerrors.WithStack(err)
 			}
@@ -368,7 +381,7 @@ func NewSpanProcessor(next sdktrace.SpanProcessor) *SpanProcessor {
 }
 
 func (p *SpanProcessor) OnStart(parent context.Context, s sdktrace.ReadWriteSpan) {
-	if !s.Parent().IsValid() && s.InstrumentationScope().Name == tracerName && (s.Name() == "Reconcile" || s.Name() == "Finalize") {
+	if (!s.Parent().IsValid() || s.Parent().IsRemote()) && s.InstrumentationScope().Name == tracerName && (s.Name() == "Reconcile" || s.Name() == "Finalize") {
 		p.mu.Lock()
 		p.traces[s.SpanContext().TraceID()] = nil
 		p.mu.Unlock()
@@ -388,7 +401,7 @@ func (p *SpanProcessor) OnEnd(s sdktrace.ReadOnlySpan) {
 		return
 	}
 	spans = append(spans, s)
-	if s.Parent().IsValid() {
+	if s.Parent().IsValid() && !s.Parent().IsRemote() {
 		p.traces[traceID] = spans
 		p.mu.Unlock()
 		return

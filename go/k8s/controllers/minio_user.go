@@ -304,6 +304,7 @@ func (u *minIOUserReconciler) ensureConfigMap(ctx context.Context, user *miniov1
 	oldCM, err := u.configMapLister.Get(cm.Namespace, cm.Name)
 	if apierrors.IsNotFound(err) {
 		u.logger.Info("Create ConfigMap", slog.String("name", cm.Name), slog.String("namespace", cm.Namespace))
+		controllerutil.InjectTraceContext(ctx, cm)
 		u.coreClient.CoreV1.CreateConfigMap(ctx, cm, metav1.CreateOptions{})
 	} else if err != nil {
 		return xerrors.WithStack(err)
@@ -369,6 +370,7 @@ func (u *minIOUserReconciler) ensureUser(ctx context.Context, adminClient *madmi
 		k8sfactory.Data("secretkey", []byte(secretKey)),
 	)
 	controllerutil.SetOwner(secret, user, client.Scheme)
+	controllerutil.InjectTraceContext(ctx, secret)
 	secret, err = u.coreClient.CoreV1.CreateSecret(ctx, secret, metav1.CreateOptions{})
 	if err != nil {
 		return nil, xerrors.WithStack(err)

@@ -161,6 +161,7 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 		if existPVC == nil {
 			pvc := m.pvc(rCtx.Obj, i+1)
 			m.changed = true
+			controllerutil.InjectTraceContext(ctx, pvc)
 			if _, err := m.coreClient.CoreV1.CreatePersistentVolumeClaim(ctx, pvc, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
@@ -176,6 +177,7 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 		pod := m.pod(rCtx.Obj, i+1)
 		if existPod == nil {
 			m.changed = true
+			controllerutil.InjectTraceContext(ctx, pod)
 			if _, err := m.coreClient.CoreV1.CreatePod(ctx, pod, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
@@ -184,6 +186,7 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 			if err := m.coreClient.CoreV1.DeletePod(ctx, existPod.Namespace, existPod.Name, metav1.DeleteOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
+			controllerutil.InjectTraceContext(ctx, pod)
 			if _, err := m.coreClient.CoreV1.CreatePod(ctx, pod, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
@@ -198,6 +201,7 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 	for _, svc := range svcs {
 		if oldSvc, ok := existSvc[svc.Name]; !ok {
 			m.changed = true
+			controllerutil.InjectTraceContext(ctx, svc)
 			if _, err := m.coreClient.CoreV1.CreateService(ctx, svc, metav1.CreateOptions{}); err != nil {
 				return controllerutil.WrapRetryError(xerrors.WithStack(err))
 			}
@@ -217,6 +221,7 @@ func (m *minIOClusterReconciler) Reconcile(ctx context.Context, obj *miniov1alph
 	if rCtx.secret == nil {
 		secret := m.secret(rCtx.Obj)
 		m.changed = true
+		controllerutil.InjectTraceContext(ctx, secret)
 		if _, err := m.coreClient.CoreV1.CreateSecret(ctx, secret, metav1.CreateOptions{}); err != nil {
 			return controllerutil.WrapRetryError(xerrors.WithStack(err))
 		}
