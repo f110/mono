@@ -4,8 +4,8 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import { useQueryClient } from '@tanstack/react-query'
 import { PullRequestService, PullRequestState } from '../connect/codexel_pb.js'
 
-const stateChip: Record<PullRequestState, { label: string; color: 'default' | 'success' | 'secondary' | 'error' } | undefined> = {
-  [PullRequestState.UNSPECIFIED]: undefined,
+const stateChip: Record<PullRequestState, { label: string; color: 'default' | 'success' | 'secondary' | 'error'; variant?: 'outlined' }> = {
+  [PullRequestState.UNSPECIFIED]: { label: 'unknown', color: 'default', variant: 'outlined' },
   [PullRequestState.OPEN]: { label: 'open', color: 'success' },
   [PullRequestState.DRAFT]: { label: 'draft', color: 'default' },
   [PullRequestState.MERGED]: { label: 'merged', color: 'secondary' },
@@ -59,7 +59,7 @@ export const PullRequestsPage = () => {
                     onClick={() => window.open(pr.url, '_blank', 'noreferrer')}
                     sx={{ cursor: 'pointer' }}
                   >
-                    <TableCell>{chip && <Chip label={chip.label} color={chip.color} size="small" />}</TableCell>
+                    <TableCell><Chip label={chip.label} color={chip.color} variant={chip.variant} size="small" /></TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{number}</TableCell>
                     <TableCell sx={{ width: '100%' }}>{pr.title || number}</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{pr.changeId.slice(0, 8)}</TableCell>

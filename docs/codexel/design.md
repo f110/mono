@@ -680,7 +680,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 - 一覧はテーブルで、列はステータス、PR (`kubeproto#100` のようにリポジトリ名と PR の番号)、PR のタイトル、change ID。行は PR を新しいタブで開く
 - タイトルとステータス (open / draft / merged / closed) は Refresh ボタンを押したときだけ `PullRequestService.Refresh` で GitHub から取得し、`pull_request` テーブルに保存する。
   バックグラウンドでは取得しない
-    - 取得するまではタイトルの代わりに PR の番号を表示し、ステータスは表示しない
+    - 取得するまではタイトルの代わりに PR の番号を表示し、ステータスは unknown と表示する
     - merged / closed の PR はそれ以上ステータスが変わらないので取得しない
     - 取得は REST の `GET /repos/{owner}/{repo}/pulls/{number}` を PR ごとに行う。merged / closed を除くので取得する PR は多くならず、
       PR 作成と同じ go-github のクライアントをそのまま使えるため
