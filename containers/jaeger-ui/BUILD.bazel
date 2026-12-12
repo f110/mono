@@ -1,0 +1,50 @@
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_push")
+load("@rules_pkg//:pkg.bzl", "pkg_tar")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
+load("//build/rules/artifact:def.bzl", "cd_artifact")
+
+REPOSITORY = "repo.center.x.f110.dev/jaegertracing/jaeger-ui"
+
+pkg_tar(
+    name = "bin",
+    files = {
+        "//cmd/simple-http-server:linux_amd64": "/usr/local/bin/simple-http-server",
+    },
+    mode = "0755",
+)
+
+pkg_files(
+    name = "assets_files",
+    srcs = ["@jaeger_ui//:files"],
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "/assets",
+    strip_prefix = strip_prefix.from_root(),
+)
+
+pkg_tar(
+    name = "assets",
+    srcs = [":assets_files"],
+)
+
+oci_image(
+    name = "image",
+    base = "@com_google_distroless_base_linux_amd64",
+    entrypoint = ["/usr/local/bin/simple-http-server"],
+    tars = [
+        ":assets",
+        ":bin",
+    ],
+)
+
+oci_push(
+    name = "push",
+    image = ":image",
+    remote_tags = ["latest"],
+    repository = REPOSITORY,
+)
+
+cd_artifact(
+    name = "delivery",
+    images = [":image"],
+    repository = REPOSITORY,
+)

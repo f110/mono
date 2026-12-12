@@ -288,3 +288,11 @@ http_archive(
     sha256 = "510b9bccf6544b8739625bc1e2090598fcf3ef7e8d522b87749847111fa9e0dc",
     urls = ["https://github.com/StackExchange/dnscontrol/releases/download/v4.35.0/dnscontrol_4.35.0_linux_amd64.tar.gz"],
 )
+
+http_archive(
+    name = "jaeger_ui",
+    build_file_content = '''filegroup(name = "files", srcs = ["index.html"] + glob(["static/**"]), visibility = ["//visibility:public"])''',
+    sha256 = "67ba4100efe0c24f59a776e2e843eae39a4a5b1b8ee6f141e9a6801c8e51141c",
+    strip_prefix = "packages/jaeger-ui/build",
+    urls = ["https://github.com/jaegertracing/jaeger-ui/releases/download/v2.23.0/assets.tar.gz"],
+)
