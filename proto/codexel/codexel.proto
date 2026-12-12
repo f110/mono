@@ -177,6 +177,9 @@ service PullRequestService {
   // List returns the pull requests submitted by Codexel in the repository. They are saved in the file of Codexel, so the
   // pull requests created by jj pr submit are not included.
   rpc List(RequestListPullRequests) returns (ResponseListPullRequests);
+  // Refresh fetches the title and the state of the pull requests of all repositories from GitHub and returns all pull
+  // requests. The merged or closed pull requests are not fetched because their state doesn't change.
+  rpc Refresh(RequestRefreshPullRequests) returns (ResponseRefreshPullRequests);
   // ListTemplates returns the templates of the pull request. If there is one template, it is used without the
   // selection.
   rpc ListTemplates(RequestListPullRequestTemplates) returns (ResponseListPullRequestTemplates);
@@ -1325,17 +1328,37 @@ message ResponseSubmitPullRequest {
 }
 
 message RequestListPullRequests {
+  // path is the repository. All pull requests are returned if it is empty.
   string path = 1;
 }
 
+enum PullRequestState {
+  // PULL_REQUEST_STATE_UNSPECIFIED is the pull request which is not fetched from GitHub yet.
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN        = 1;
+  PULL_REQUEST_STATE_DRAFT       = 2;
+  PULL_REQUEST_STATE_MERGED      = 3;
+  PULL_REQUEST_STATE_CLOSED      = 4;
+}
+
 // PullRequest is the pull request submitted for the change. The pull request submitted with multiple revisions is
-// associated with the newest one.
+// associated with the newest one. title and state are the values when the pull requests were refreshed last.
 message PullRequest {
-  string change_id = 1;
-  string url       = 2;
+  string           change_id  = 1;
+  string           url        = 2;
+  string           repository = 3;
+  string           title      = 4;
+  PullRequestState state      = 5;
 }
 
 message ResponseListPullRequests {
+  // pull_requests are in order of the submission.
+  repeated PullRequest pull_requests = 1;
+}
+
+message RequestRefreshPullRequests {}
+
+message ResponseRefreshPullRequests {
   // pull_requests are in order of the submission.
   repeated PullRequest pull_requests = 1;
 }

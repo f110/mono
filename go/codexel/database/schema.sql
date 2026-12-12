@@ -87,7 +87,9 @@ CREATE TABLE `pull_request` (
 	`id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 	`repository` TEXT NOT NULL,
 	`change_id` TEXT NOT NULL,
-	`url` TEXT NOT NULL
+	`url` TEXT NOT NULL,
+	`title` TEXT NOT NULL,
+	`state` TEXT NOT NULL
 );
 CREATE UNIQUE INDEX `idx_pull_request_repository_change` ON `pull_request` (`repository`, `change_id`);
 

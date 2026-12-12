@@ -227,6 +227,9 @@ const (
 	ReviewServiceSetViewedProcedure = "/mono.codexel.ReviewService/SetViewed"
 	// PullRequestServiceListProcedure is the fully-qualified name of the PullRequestService's List RPC.
 	PullRequestServiceListProcedure = "/mono.codexel.PullRequestService/List"
+	// PullRequestServiceRefreshProcedure is the fully-qualified name of the PullRequestService's
+	// Refresh RPC.
+	PullRequestServiceRefreshProcedure = "/mono.codexel.PullRequestService/Refresh"
 	// PullRequestServiceListTemplatesProcedure is the fully-qualified name of the PullRequestService's
 	// ListTemplates RPC.
 	PullRequestServiceListTemplatesProcedure = "/mono.codexel.PullRequestService/ListTemplates"
@@ -2221,6 +2224,7 @@ func (UnimplementedReviewServiceHandler) SetViewed(context.Context, *connect.Req
 // PullRequestServiceClient is a client for the mono.codexel.PullRequestService service.
 type PullRequestServiceClient interface {
 	List(context.Context, *connect.Request[RequestListPullRequests]) (*connect.Response[ResponseListPullRequests], error)
+	Refresh(context.Context, *connect.Request[RequestRefreshPullRequests]) (*connect.Response[ResponseRefreshPullRequests], error)
 	ListTemplates(context.Context, *connect.Request[RequestListPullRequestTemplates]) (*connect.Response[ResponseListPullRequestTemplates], error)
 	Validate(context.Context, *connect.Request[RequestValidatePullRequest]) (*connect.Response[ResponseValidatePullRequest], error)
 	Submit(context.Context, *connect.Request[RequestSubmitPullRequest]) (*connect.Response[ResponseSubmitPullRequest], error)
@@ -2241,6 +2245,12 @@ func NewPullRequestServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			httpClient,
 			baseURL+PullRequestServiceListProcedure,
 			connect.WithSchema(pullRequestServiceMethods.ByName("List")),
+			connect.WithClientOptions(opts...),
+		),
+		refresh: connect.NewClient[RequestRefreshPullRequests, ResponseRefreshPullRequests](
+			httpClient,
+			baseURL+PullRequestServiceRefreshProcedure,
+			connect.WithSchema(pullRequestServiceMethods.ByName("Refresh")),
 			connect.WithClientOptions(opts...),
 		),
 		listTemplates: connect.NewClient[RequestListPullRequestTemplates, ResponseListPullRequestTemplates](
@@ -2267,6 +2277,7 @@ func NewPullRequestServiceClient(httpClient connect.HTTPClient, baseURL string, 
 // pullRequestServiceClient implements PullRequestServiceClient.
 type pullRequestServiceClient struct {
 	list          *connect.Client[RequestListPullRequests, ResponseListPullRequests]
+	refresh       *connect.Client[RequestRefreshPullRequests, ResponseRefreshPullRequests]
 	listTemplates *connect.Client[RequestListPullRequestTemplates, ResponseListPullRequestTemplates]
 	validate      *connect.Client[RequestValidatePullRequest, ResponseValidatePullRequest]
 	submit        *connect.Client[RequestSubmitPullRequest, ResponseSubmitPullRequest]
@@ -2275,6 +2286,11 @@ type pullRequestServiceClient struct {
 // List calls mono.codexel.PullRequestService.List.
 func (c *pullRequestServiceClient) List(ctx context.Context, req *connect.Request[RequestListPullRequests]) (*connect.Response[ResponseListPullRequests], error) {
 	return c.list.CallUnary(ctx, req)
+}
+
+// Refresh calls mono.codexel.PullRequestService.Refresh.
+func (c *pullRequestServiceClient) Refresh(ctx context.Context, req *connect.Request[RequestRefreshPullRequests]) (*connect.Response[ResponseRefreshPullRequests], error) {
+	return c.refresh.CallUnary(ctx, req)
 }
 
 // ListTemplates calls mono.codexel.PullRequestService.ListTemplates.
@@ -2295,6 +2311,7 @@ func (c *pullRequestServiceClient) Submit(ctx context.Context, req *connect.Requ
 // PullRequestServiceHandler is an implementation of the mono.codexel.PullRequestService service.
 type PullRequestServiceHandler interface {
 	List(context.Context, *connect.Request[RequestListPullRequests]) (*connect.Response[ResponseListPullRequests], error)
+	Refresh(context.Context, *connect.Request[RequestRefreshPullRequests]) (*connect.Response[ResponseRefreshPullRequests], error)
 	ListTemplates(context.Context, *connect.Request[RequestListPullRequestTemplates]) (*connect.Response[ResponseListPullRequestTemplates], error)
 	Validate(context.Context, *connect.Request[RequestValidatePullRequest]) (*connect.Response[ResponseValidatePullRequest], error)
 	Submit(context.Context, *connect.Request[RequestSubmitPullRequest]) (*connect.Response[ResponseSubmitPullRequest], error)
@@ -2311,6 +2328,12 @@ func NewPullRequestServiceHandler(svc PullRequestServiceHandler, opts ...connect
 		PullRequestServiceListProcedure,
 		svc.List,
 		connect.WithSchema(pullRequestServiceMethods.ByName("List")),
+		connect.WithHandlerOptions(opts...),
+	)
+	pullRequestServiceRefreshHandler := connect.NewUnaryHandler(
+		PullRequestServiceRefreshProcedure,
+		svc.Refresh,
+		connect.WithSchema(pullRequestServiceMethods.ByName("Refresh")),
 		connect.WithHandlerOptions(opts...),
 	)
 	pullRequestServiceListTemplatesHandler := connect.NewUnaryHandler(
@@ -2335,6 +2358,8 @@ func NewPullRequestServiceHandler(svc PullRequestServiceHandler, opts ...connect
 		switch r.URL.Path {
 		case PullRequestServiceListProcedure:
 			pullRequestServiceListHandler.ServeHTTP(w, r)
+		case PullRequestServiceRefreshProcedure:
+			pullRequestServiceRefreshHandler.ServeHTTP(w, r)
 		case PullRequestServiceListTemplatesProcedure:
 			pullRequestServiceListTemplatesHandler.ServeHTTP(w, r)
 		case PullRequestServiceValidateProcedure:
@@ -2352,6 +2377,10 @@ type UnimplementedPullRequestServiceHandler struct{}
 
 func (UnimplementedPullRequestServiceHandler) List(context.Context, *connect.Request[RequestListPullRequests]) (*connect.Response[ResponseListPullRequests], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.PullRequestService.List is not implemented"))
+}
+
+func (UnimplementedPullRequestServiceHandler) Refresh(context.Context, *connect.Request[RequestRefreshPullRequests]) (*connect.Response[ResponseRefreshPullRequests], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.PullRequestService.Refresh is not implemented"))
 }
 
 func (UnimplementedPullRequestServiceHandler) ListTemplates(context.Context, *connect.Request[RequestListPullRequestTemplates]) (*connect.Response[ResponseListPullRequestTemplates], error) {

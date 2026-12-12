@@ -62,13 +62,14 @@ Refs: #121, #122
 
 ### 2.2 画面の移動
 
-ヘッダーのボタンの画面 (Agents / Repositories / Reviews) にはキーでも移動できる。どの画面からでもマウスを使わずに移動できるようにするため。
+ヘッダーのボタンの画面 (Agents / Repositories / Reviews / Pull Requests) にはキーでも移動できる。どの画面からでもマウスを使わずに移動できるようにするため。
 
 | キー | 移動先 |
 |---|---|
 | `Alt+1` (macOS は `Option+1`) | Agents |
 | `Alt+2` (macOS は `Option+2`) | Repositories |
 | `Alt+3` (macOS は `Option+3`) | Reviews |
+| `Alt+4` (macOS は `Option+4`) | Pull Requests |
 
 - 移動先はヘッダーのボタンと同じにする。Repositories は最初のリポジトリを表示する
 - どの画面でも同じ動作にするため、画面の操作に使う単キーと重ならない修飾キー付きのキーにする
@@ -671,6 +672,21 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
   (`change_id.short()` の 12 文字) にして返す (#211)
 - フロントエンドは `PullRequestService.List` で取得し、change ID で引いてバッジを表示する。バッジは PR を新しいタブで開く
 
+### 7.4 PR の一覧
+
+ヘッダーの Pull Requests の画面で、§7.3 で保存した全リポジトリの PR を新しいものから一覧にする。リポジトリの change からだけでなく、PR を全体で見渡せるようにするため。
+
+- `PullRequestService.List` の `path` を空にすると全リポジトリの PR を返す (`ReviewService.List` と同じ)
+- 各行はステータス、リポジトリ名、PR のタイトル、PR の番号と change ID。行は PR を新しいタブで開く
+- タイトルとステータス (open / draft / merged / closed) は Refresh ボタンを押したときだけ `PullRequestService.Refresh` で GitHub から取得し、`pull_request` テーブルに保存する。
+  バックグラウンドでは取得しない
+    - 取得するまではタイトルの代わりに PR の番号を表示し、ステータスは表示しない
+    - merged / closed の PR はそれ以上ステータスが変わらないので取得しない
+    - 取得は REST の `GET /repos/{owner}/{repo}/pulls/{number}` を PR ごとに行う。merged / closed を除くので取得する PR は多くならず、
+      PR 作成と同じ go-github のクライアントをそのまま使えるため
+    - 取得中に同じ change の PR が別の URL で保存された場合は、取得した値を保存しない
+- `Submit` で保存し直した PR のタイトルとステータスは空に戻る。次の Refresh で取得する
+
 ## 8. API
 
 `proto/codexel/codexel.proto` に定義する。サービスは機能ごとに分ける。
@@ -680,7 +696,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 | `AgentService` | `List`, `Watch` (stream), `ReadOutput`, `SendPrompt`, `SendKeys`, `Focus`, `ListWorkspaces`, `Start`, `Stop`, `WatchTranscript` (stream) |
 | `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, `FindLocations`, `GetSemanticTokens`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
 | `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `RoundDiff`, `SetViewed` |
-| `PullRequestService` | `List`, `ListTemplates`, `Validate`, `Submit` |
+| `PullRequestService` | `List`, `Refresh`, `ListTemplates`, `Validate`, `Submit` |
 | `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、`--issue-url`) |
 
 lightjj の HTTP API を 1:1 で Connect の RPC に写す。git push/fetch や alias のようにストリーミング出力があるものは server streaming にする。

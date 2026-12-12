@@ -4231,6 +4231,8 @@ export declare const ResponseSubmitPullRequestSchema: GenMessage<ResponseSubmitP
  */
 export declare type RequestListPullRequests = Message<"mono.codexel.RequestListPullRequests"> & {
   /**
+   * path is the repository. All pull requests are returned if it is empty.
+   *
    * @generated from field: string path = 1;
    */
   path: string;
@@ -4244,7 +4246,7 @@ export declare const RequestListPullRequestsSchema: GenMessage<RequestListPullRe
 
 /**
  * PullRequest is the pull request submitted for the change. The pull request submitted with multiple revisions is
- * associated with the newest one.
+ * associated with the newest one. title and state are the values when the pull requests were refreshed last.
  *
  * @generated from message mono.codexel.PullRequest
  */
@@ -4258,6 +4260,21 @@ export declare type PullRequest = Message<"mono.codexel.PullRequest"> & {
    * @generated from field: string url = 2;
    */
   url: string;
+
+  /**
+   * @generated from field: string repository = 3;
+   */
+  repository: string;
+
+  /**
+   * @generated from field: string title = 4;
+   */
+  title: string;
+
+  /**
+   * @generated from field: mono.codexel.PullRequestState state = 5;
+   */
+  state: PullRequestState;
 };
 
 /**
@@ -4283,6 +4300,36 @@ export declare type ResponseListPullRequests = Message<"mono.codexel.ResponseLis
  * Use `create(ResponseListPullRequestsSchema)` to create a new message.
  */
 export declare const ResponseListPullRequestsSchema: GenMessage<ResponseListPullRequests>;
+
+/**
+ * @generated from message mono.codexel.RequestRefreshPullRequests
+ */
+export declare type RequestRefreshPullRequests = Message<"mono.codexel.RequestRefreshPullRequests"> & {
+};
+
+/**
+ * Describes the message mono.codexel.RequestRefreshPullRequests.
+ * Use `create(RequestRefreshPullRequestsSchema)` to create a new message.
+ */
+export declare const RequestRefreshPullRequestsSchema: GenMessage<RequestRefreshPullRequests>;
+
+/**
+ * @generated from message mono.codexel.ResponseRefreshPullRequests
+ */
+export declare type ResponseRefreshPullRequests = Message<"mono.codexel.ResponseRefreshPullRequests"> & {
+  /**
+   * pull_requests are in order of the submission.
+   *
+   * @generated from field: repeated mono.codexel.PullRequest pull_requests = 1;
+   */
+  pullRequests: PullRequest[];
+};
+
+/**
+ * Describes the message mono.codexel.ResponseRefreshPullRequests.
+ * Use `create(ResponseRefreshPullRequestsSchema)` to create a new message.
+ */
+export declare const ResponseRefreshPullRequestsSchema: GenMessage<ResponseRefreshPullRequests>;
 
 /**
  * @generated from enum mono.codexel.AgentStatus
@@ -4618,6 +4665,43 @@ export enum PullRequestAction {
  * Describes the enum mono.codexel.PullRequestAction.
  */
 export declare const PullRequestActionSchema: GenEnum<PullRequestAction>;
+
+/**
+ * @generated from enum mono.codexel.PullRequestState
+ */
+export enum PullRequestState {
+  /**
+   * PULL_REQUEST_STATE_UNSPECIFIED is the pull request which is not fetched from GitHub yet.
+   *
+   * @generated from enum value: PULL_REQUEST_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_OPEN = 1;
+   */
+  OPEN = 1,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_DRAFT = 2;
+   */
+  DRAFT = 2,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_MERGED = 3;
+   */
+  MERGED = 3,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_CLOSED = 4;
+   */
+  CLOSED = 4,
+}
+
+/**
+ * Describes the enum mono.codexel.PullRequestState.
+ */
+export declare const PullRequestStateSchema: GenEnum<PullRequestState>;
 
 /**
  * AgentService provides the coding agents running in herdr.
@@ -5353,6 +5437,17 @@ export declare const PullRequestService: GenService<{
     methodKind: "unary";
     input: typeof RequestListPullRequestsSchema;
     output: typeof ResponseListPullRequestsSchema;
+  },
+  /**
+   * Refresh fetches the title and the state of the pull requests of all repositories from GitHub and returns all pull
+   * requests. The merged or closed pull requests are not fetched because their state doesn't change.
+   *
+   * @generated from rpc mono.codexel.PullRequestService.Refresh
+   */
+  refresh: {
+    methodKind: "unary";
+    input: typeof RequestRefreshPullRequestsSchema;
+    output: typeof ResponseRefreshPullRequestsSchema;
   },
   /**
    * ListTemplates returns the templates of the pull request. If there is one template, it is used without the

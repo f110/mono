@@ -36,6 +36,21 @@ func TestStore(t *testing.T) {
 		{Repository: "/repo", ChangeID: "llll", URL: "https://github.com/f110/mono/pull/2"},
 		{Repository: "/repo", ChangeID: "kkkk", URL: "https://github.com/f110/mono/pull/3"},
 	})
+
+	err = s.Update(ctx, &PullRequest{Repository: "/repo", ChangeID: "llll", URL: "https://github.com/f110/mono/pull/2", Title: "Fix", State: StateMerged})
+	assertion.MustNoError(t, err)
+	err = s.Update(ctx, &PullRequest{Repository: "/repo", ChangeID: "kkkk", URL: "https://github.com/f110/mono/pull/1", Title: "Replaced", State: StateClosed})
+	assertion.MustNoError(t, err)
+	err = s.Update(ctx, &PullRequest{Repository: "/repo", ChangeID: "mmmm", URL: "https://github.com/f110/mono/pull/4", Title: "Unknown", State: StateOpen})
+	assertion.MustNoError(t, err)
+
+	prs, err = s.List(ctx, "")
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, prs, []*PullRequest{
+		{Repository: "/repo", ChangeID: "llll", URL: "https://github.com/f110/mono/pull/2", Title: "Fix", State: StateMerged},
+		{Repository: "/other", ChangeID: "kkkk", URL: "https://github.com/f110/other/pull/1"},
+		{Repository: "/repo", ChangeID: "kkkk", URL: "https://github.com/f110/mono/pull/3"},
+	})
 }
 
 func TestStoreImportFile(t *testing.T) {

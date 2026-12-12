@@ -11,10 +11,11 @@ import { ShortcutHelpDialog } from './ShortcutHelpDialog.tsx'
 
 // screenKeys are the codes of the keys which move to the screens of the buttons of the app bar with Alt (Option). The code
 // is used instead of the key because Option changes the key on macOS.
-const screenKeys: Record<string, '/agents' | '/repositories' | '/reviews'> = {
+const screenKeys: Record<string, '/agents' | '/repositories' | '/reviews' | '/pull-requests'> = {
   Digit1: '/agents',
   Digit2: '/repositories',
   Digit3: '/reviews',
+  Digit4: '/pull-requests',
 }
 
 export const Layout = () => {
@@ -71,6 +72,9 @@ export const Layout = () => {
           </Button>
           <Button color="inherit" component={Link} to="/reviews">
             Reviews
+          </Button>
+          <Button color="inherit" component={Link} to="/pull-requests">
+            Pull Requests
           </Button>
           <Box sx={{ flex: 1 }} />
           <Tooltip title="Syntax highlighting theme">

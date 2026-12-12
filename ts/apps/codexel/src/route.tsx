@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { Layout } from './components/Layout.tsx'
 import { AgentsPage } from './pages/AgentsPage.tsx'
+import { PullRequestsPage } from './pages/PullRequestsPage.tsx'
 import { RepositoriesPage } from './pages/RepositoriesPage.tsx'
 import { ReviewPage } from './pages/ReviewPage.tsx'
 import { ReviewsPage } from './pages/ReviewsPage.tsx'
@@ -48,7 +49,13 @@ const reviewRoute = createRoute({
   component: ReviewPage,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, agentsRoute, repositoriesRoute, reviewsRoute, reviewRoute])
+const pullRequestsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pull-requests',
+  component: PullRequestsPage,
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, agentsRoute, repositoriesRoute, reviewsRoute, reviewRoute, pullRequestsRoute])
 
 export const router = createRouter({ routeTree })
 

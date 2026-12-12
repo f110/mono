@@ -1637,6 +1637,7 @@ type PullRequestInterface interface {
 	Tx(ctx context.Context, fn func(tx *sql.Tx) error) error
 	Select(ctx context.Context, id int64) (*database.PullRequest, error)
 	SelectMulti(ctx context.Context, id ...int64) ([]*database.PullRequest, error)
+	ListAll(ctx context.Context, opt ...ListOption) ([]*database.PullRequest, error)
 	ListByRepository(ctx context.Context, repository string, opt ...ListOption) ([]*database.PullRequest, error)
 	SelectByRepositoryAndChange(ctx context.Context, repository string, changeId string) (*database.PullRequest, error)
 	Create(ctx context.Context, pullRequest *database.PullRequest, opt ...ExecOption) (*database.PullRequest, error)
@@ -1676,7 +1677,7 @@ func (d *PullRequest) Select(ctx context.Context, id int64) (*database.PullReque
 	row := d.conn.QueryRowContext(ctx, "SELECT * FROM `pull_request` WHERE `id` = ?", id)
 
 	v := &database.PullRequest{}
-	if err := row.Scan(&v.Id, &v.Repository, &v.ChangeId, &v.Url); err != nil {
+	if err := row.Scan(&v.Id, &v.Repository, &v.ChangeId, &v.Url, &v.Title, &v.State); err != nil {
 		return nil, err
 	}
 
@@ -1699,7 +1700,7 @@ func (d *PullRequest) SelectMulti(ctx context.Context, id ...int64) ([]*database
 	res := make([]*database.PullRequest, 0, len(id))
 	for rows.Next() {
 		r := &database.PullRequest{}
-		if err := rows.Scan(&r.Id, &r.Repository, &r.ChangeId, &r.Url); err != nil {
+		if err := rows.Scan(&r.Id, &r.Repository, &r.ChangeId, &r.Url, &r.Title, &r.State); err != nil {
 			return nil, err
 		}
 		res = append(res, r)
@@ -1708,9 +1709,46 @@ func (d *PullRequest) SelectMulti(ctx context.Context, id ...int64) ([]*database
 	return res, nil
 }
 
+func (d *PullRequest) ListAll(ctx context.Context, opt ...ListOption) ([]*database.PullRequest, error) {
+	listOpts := newListOpt(opt...)
+	query := "SELECT `id`, `repository`, `change_id`, `url`, `title`, `state` FROM `pull_request`"
+	orderCol := "`" + listOpts.sort + "`"
+	if listOpts.sort == "" {
+		orderCol = "`id`"
+	}
+	orderDi := "ASC"
+	if listOpts.desc {
+		orderDi = "DESC"
+	}
+	query = query + fmt.Sprintf(" ORDER BY %s %s", orderCol, orderDi)
+	if listOpts.limit > 0 {
+		query = query + fmt.Sprintf(" LIMIT %d", listOpts.limit)
+	}
+	rows, err := d.conn.QueryContext(
+		ctx,
+		query,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make([]*database.PullRequest, 0)
+	for rows.Next() {
+		r := &database.PullRequest{}
+		if err := rows.Scan(&r.Id, &r.Repository, &r.ChangeId, &r.Url, &r.Title, &r.State); err != nil {
+			return nil, err
+		}
+		r.ResetMark()
+		res = append(res, r)
+	}
+
+	return res, nil
+}
+
 func (d *PullRequest) ListByRepository(ctx context.Context, repository string, opt ...ListOption) ([]*database.PullRequest, error) {
 	listOpts := newListOpt(opt...)
-	query := "SELECT `id`, `repository`, `change_id`, `url` FROM `pull_request` WHERE `repository` = ?"
+	query := "SELECT `id`, `repository`, `change_id`, `url`, `title`, `state` FROM `pull_request` WHERE `repository` = ?"
 	orderCol := "`" + listOpts.sort + "`"
 	if listOpts.sort == "" {
 		orderCol = "`id`"
@@ -1736,7 +1774,7 @@ func (d *PullRequest) ListByRepository(ctx context.Context, repository string, o
 	res := make([]*database.PullRequest, 0)
 	for rows.Next() {
 		r := &database.PullRequest{}
-		if err := rows.Scan(&r.Id, &r.Repository, &r.ChangeId, &r.Url); err != nil {
+		if err := rows.Scan(&r.Id, &r.Repository, &r.ChangeId, &r.Url, &r.Title, &r.State); err != nil {
 			return nil, err
 		}
 		r.ResetMark()
@@ -1749,12 +1787,12 @@ func (d *PullRequest) ListByRepository(ctx context.Context, repository string, o
 func (d *PullRequest) SelectByRepositoryAndChange(ctx context.Context, repository string, changeId string) (*database.PullRequest, error) {
 	row := d.conn.QueryRowContext(
 		ctx,
-		"SELECT `id`, `repository`, `change_id`, `url` FROM `pull_request` WHERE `repository` = ? AND `change_id` = ?",
+		"SELECT `id`, `repository`, `change_id`, `url`, `title`, `state` FROM `pull_request` WHERE `repository` = ? AND `change_id` = ?",
 		repository,
 		changeId,
 	)
 	v := &database.PullRequest{}
-	if err := row.Scan(&v.Id, &v.Repository, &v.ChangeId, &v.Url); err != nil {
+	if err := row.Scan(&v.Id, &v.Repository, &v.ChangeId, &v.Url, &v.Title, &v.State); err != nil {
 		return nil, err
 	}
 
@@ -1773,8 +1811,8 @@ func (d *PullRequest) Create(ctx context.Context, pullRequest *database.PullRequ
 
 	res, err := conn.ExecContext(
 		ctx,
-		"INSERT INTO `pull_request` (`repository`, `change_id`, `url`) VALUES (?, ?, ?)",
-		pullRequest.Repository, pullRequest.ChangeId, pullRequest.Url,
+		"INSERT INTO `pull_request` (`repository`, `change_id`, `url`, `title`, `state`) VALUES (?, ?, ?, ?, ?)",
+		pullRequest.Repository, pullRequest.ChangeId, pullRequest.Url, pullRequest.Title, pullRequest.State,
 	)
 	if err != nil {
 		return nil, err
@@ -1810,9 +1848,9 @@ func (d *PullRequest) CreateMulti(ctx context.Context, pullRequest []*database.P
 
 	rows := make([][]any, len(pullRequest))
 	for i, v := range pullRequest {
-		rows[i] = []any{v.Repository, v.ChangeId, v.Url}
+		rows[i] = []any{v.Repository, v.ChangeId, v.Url, v.Title, v.State}
 	}
-	return insertMulti(ctx, execOpts.tx, "INSERT INTO `pull_request` (`repository`, `change_id`, `url`) VALUES ", "(?, ?, ?)", rows)
+	return insertMulti(ctx, execOpts.tx, "INSERT INTO `pull_request` (`repository`, `change_id`, `url`, `title`, `state`) VALUES ", "(?, ?, ?, ?, ?)", rows)
 }
 
 func (d *PullRequest) Delete(ctx context.Context, id int64, opt ...ExecOption) error {

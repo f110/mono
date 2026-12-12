@@ -475,12 +475,15 @@ func (e *ReviewViewedFile) Copy() *ReviewViewedFile {
 	return n
 }
 
-// PullRequest is the pull request submitted by Codexel. id is the order of saving.
+// PullRequest is the pull request submitted by Codexel. id is the order of saving. title and state are fetched from GitHub
+// only when the pull requests are refreshed, and state is empty until then.
 type PullRequest struct {
 	Id         int64
 	Repository string
 	ChangeId   string
 	Url        string
+	Title      string
+	State      string
 
 	mu   sync.Mutex
 	mark *PullRequest
@@ -499,7 +502,9 @@ func (e *PullRequest) IsChanged() bool {
 
 	return e.Repository != e.mark.Repository ||
 		e.ChangeId != e.mark.ChangeId ||
-		e.Url != e.mark.Url
+		e.Url != e.mark.Url ||
+		e.Title != e.mark.Title ||
+		e.State != e.mark.State
 }
 
 func (e *PullRequest) ChangedColumn() []ddl.Column {
@@ -516,6 +521,12 @@ func (e *PullRequest) ChangedColumn() []ddl.Column {
 	if e.Url != e.mark.Url {
 		res = append(res, ddl.Column{Name: "url", Value: e.Url})
 	}
+	if e.Title != e.mark.Title {
+		res = append(res, ddl.Column{Name: "title", Value: e.Title})
+	}
+	if e.State != e.mark.State {
+		res = append(res, ddl.Column{Name: "state", Value: e.State})
+	}
 
 	return res
 }
@@ -526,6 +537,8 @@ func (e *PullRequest) Copy() *PullRequest {
 		Repository: e.Repository,
 		ChangeId:   e.ChangeId,
 		Url:        e.Url,
+		Title:      e.Title,
+		State:      e.State,
 	}
 
 	return n

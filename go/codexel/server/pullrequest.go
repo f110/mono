@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -35,19 +37,70 @@ func NewPullRequestHandler(conf *config.File, pullRequests *pullrequest.Store) *
 }
 
 func (h *PullRequestHandler) List(ctx context.Context, req *connect.Request[api.RequestListPullRequests]) (*connect.Response[api.ResponseListPullRequests], error) {
-	repo, err := openedRepository(h.config, req.Msg.GetPath())
-	if err != nil {
-		return nil, err
+	var root string
+	if req.Msg.GetPath() != "" {
+		repo, err := openedRepository(h.config, req.Msg.GetPath())
+		if err != nil {
+			return nil, err
+		}
+		root = repo.Root()
 	}
-	prs, err := h.pullRequests.List(ctx, repo.Root())
+	prs, err := h.pullRequests.List(ctx, root)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	res := make([]*api.PullRequest, 0, len(prs))
-	for _, v := range prs {
-		res = append(res, api.PullRequest_builder{ChangeId: new(jujutsu.ShortChangeID(v.ChangeID)), Url: new(v.URL)}.Build())
+	return connect.NewResponse(api.ResponseListPullRequests_builder{PullRequests: toPullRequests(prs)}.Build()), nil
+}
+
+func (h *PullRequestHandler) Refresh(ctx context.Context, _ *connect.Request[api.RequestRefreshPullRequests]) (*connect.Response[api.ResponseRefreshPullRequests], error) {
+	prs, err := h.pullRequests.List(ctx, "")
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(api.ResponseListPullRequests_builder{PullRequests: res}.Build()), nil
+	client, err := h.newGitHubClient(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	for _, v := range prs {
+		if v.State == pullrequest.StateMerged || v.State == pullrequest.StateClosed {
+			continue
+		}
+		u, err := url.Parse(v.URL)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, xerrors.WithStack(err))
+		}
+		s := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(s) != 4 || s[2] != "pull" {
+			return nil, connect.NewError(connect.CodeInternal, xerrors.NewfWithStack("%s is not the URL of the pull request", v.URL))
+		}
+		number, err := strconv.Atoi(s[3])
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, xerrors.WithMessagef(err, "%s is not the URL of the pull request", v.URL))
+		}
+		pr, _, err := client.PullRequests.Get(ctx, s[0], s[1], number)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, xerrors.WithMessagef(err, "failed to get %s", v.URL))
+		}
+		v.Title = pr.GetTitle()
+		switch {
+		case pr.GetMerged():
+			v.State = pullrequest.StateMerged
+		case pr.GetState() == "closed":
+			v.State = pullrequest.StateClosed
+		case pr.GetDraft():
+			v.State = pullrequest.StateDraft
+		default:
+			v.State = pullrequest.StateOpen
+		}
+		if err := h.pullRequests.Update(ctx, v); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+	}
+	prs, err = h.pullRequests.List(ctx, "")
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(api.ResponseRefreshPullRequests_builder{PullRequests: toPullRequests(prs)}.Build()), nil
 }
 
 func (h *PullRequestHandler) ListTemplates(_ context.Context, req *connect.Request[api.RequestListPullRequestTemplates]) (*connect.Response[api.ResponseListPullRequestTemplates], error) {
@@ -136,6 +189,13 @@ var pullRequestActions = map[jujutsu.PullRequestAction]api.PullRequestAction{
 	jujutsu.PullRequestExisting: api.PullRequestAction_PULL_REQUEST_ACTION_EXISTING,
 }
 
+var pullRequestStates = map[pullrequest.State]api.PullRequestState{
+	pullrequest.StateOpen:   api.PullRequestState_PULL_REQUEST_STATE_OPEN,
+	pullrequest.StateDraft:  api.PullRequestState_PULL_REQUEST_STATE_DRAFT,
+	pullrequest.StateMerged: api.PullRequestState_PULL_REQUEST_STATE_MERGED,
+	pullrequest.StateClosed: api.PullRequestState_PULL_REQUEST_STATE_CLOSED,
+}
+
 // submitRevision returns the change ID which is submitted for the revisions and the stack of it. reason is not empty if
 // the revisions can't be submitted. Multiple revisions are submitted as one pull request of the newest one, so they must
 // be the whole stack of it.
@@ -195,4 +255,19 @@ func isWholeStack(stack []*jujutsu.StackCommit, revisions []string) bool {
 		}
 	}
 	return true
+}
+
+// toPullRequests returns the pull requests of the API. The change IDs are the same format as RepositoryService.Log.
+func toPullRequests(prs []*pullrequest.PullRequest) []*api.PullRequest {
+	res := make([]*api.PullRequest, 0, len(prs))
+	for _, v := range prs {
+		res = append(res, api.PullRequest_builder{
+			ChangeId:   new(jujutsu.ShortChangeID(v.ChangeID)),
+			Url:        new(v.URL),
+			Repository: new(v.Repository),
+			Title:      new(v.Title),
+			State:      new(pullRequestStates[v.State]),
+		}.Build())
+	}
+	return res
 }

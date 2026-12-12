@@ -176,12 +176,15 @@ message ReviewViewedFile {
   };
 }
 
-// PullRequest is the pull request submitted by Codexel. id is the order of saving.
+// PullRequest is the pull request submitted by Codexel. id is the order of saving. title and state are fetched from GitHub
+// only when the pull requests are refreshed, and state is empty until then.
 message PullRequest {
   int64  id         = 1 [(dev.f110.ddl.column) = { sequence: true }];
   string repository = 2;
   string change_id  = 3;
   string url        = 4;
+  string title      = 5;
+  string state      = 6;
 
   option (dev.f110.ddl.table) = {
     primary_key: "id"
@@ -194,6 +197,10 @@ message PullRequest {
   };
 
   option (dev.f110.ddl.dao) = {
+    queries: {
+      name: "All"
+      query: "SELECT * FROM `:table_name:`"
+    }
     queries: {
       name: "ByRepository"
       query: "SELECT * FROM `:table_name:` WHERE `repository` = ?"

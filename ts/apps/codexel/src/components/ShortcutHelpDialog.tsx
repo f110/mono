@@ -13,6 +13,7 @@ const globalSection: Section = {
     ['Alt+1', 'Go to the agents'],
     ['Alt+2', 'Go to the repositories'],
     ['Alt+3', 'Go to the reviews'],
+    ['Alt+4', 'Go to the pull requests'],
     ['Esc', 'Blur the input (the text is kept)'],
     ['Cmd/Ctrl+Enter', 'Submit the multi-line input'],
   ],

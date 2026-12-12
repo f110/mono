@@ -138,6 +138,53 @@ func TestSubmitPullRequestWithOnlyNoSend(t *testing.T) {
 	assertion.Len(t, ghMock.LookupRepository("f110/mono").GetPullRequests(), 0)
 }
 
+func TestRefreshPullRequests(t *testing.T) {
+	ghMock := githubmock.NewMock()
+	ghMock.Repository("f110/mono").PullRequests(
+		githubmock.NewPullRequest().Title("Open").State(githubmock.PullRequestStateOpen),
+		githubmock.NewPullRequest().Title("Merged on GitHub").State(githubmock.PullRequestStateClosed).Merged(),
+		githubmock.NewPullRequest().Title("Closed").State(githubmock.PullRequestStateClosed),
+	)
+	mux := http.NewServeMux()
+	ghMock.RegisterHandler(mux)
+	client := github.NewClient(&http.Client{Transport: handlerTransport{mux}})
+	store := pullrequest.NewStore(newDatabase(t))
+	assertion.MustNoError(t, store.Save(t.Context(), []*pullrequest.PullRequest{
+		{Repository: "/repo", ChangeID: "kkkkkkkkkkkkkkkk", URL: "https://github.com/f110/mono/pull/1"},
+		{Repository: "/repo", ChangeID: "llllllllllllllll", URL: "https://github.com/f110/mono/pull/2"},
+		{Repository: "/other", ChangeID: "mmmmmmmmmmmmmmmm", URL: "https://github.com/f110/mono/pull/3"},
+	}))
+	assertion.MustNoError(t, store.Update(t.Context(), &pullrequest.PullRequest{
+		Repository: "/repo", ChangeID: "llllllllllllllll", URL: "https://github.com/f110/mono/pull/2", Title: "Merged", State: pullrequest.StateMerged,
+	}))
+	h := NewPullRequestHandler(newConfig(t, t.TempDir()), store)
+	h.newGitHubClient = func(context.Context) (*github.Client, error) { return client, nil }
+
+	res, err := h.Refresh(t.Context(), connect.NewRequest(&api.RequestRefreshPullRequests{}))
+	assertion.MustNoError(t, err)
+	type pr struct {
+		Repository, ChangeID, URL, Title string
+		State                            api.PullRequestState
+	}
+	toPRs := func(prs []*api.PullRequest) []pr {
+		res := make([]pr, len(prs))
+		for i, v := range prs {
+			res[i] = pr{Repository: v.GetRepository(), ChangeID: v.GetChangeId(), URL: v.GetUrl(), Title: v.GetTitle(), State: v.GetState()}
+		}
+		return res
+	}
+	expected := []pr{
+		{Repository: "/repo", ChangeID: "kkkkkkkkkkkk", URL: "https://github.com/f110/mono/pull/1", Title: "Open", State: api.PullRequestState_PULL_REQUEST_STATE_OPEN},
+		{Repository: "/repo", ChangeID: "llllllllllll", URL: "https://github.com/f110/mono/pull/2", Title: "Merged", State: api.PullRequestState_PULL_REQUEST_STATE_MERGED},
+		{Repository: "/other", ChangeID: "mmmmmmmmmmmm", URL: "https://github.com/f110/mono/pull/3", Title: "Closed", State: api.PullRequestState_PULL_REQUEST_STATE_CLOSED},
+	}
+	assertion.Equal(t, toPRs(res.Msg.GetPullRequests()), expected)
+
+	list, err := h.List(t.Context(), connect.NewRequest(&api.RequestListPullRequests{}))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, toPRs(list.Msg.GetPullRequests()), expected)
+}
+
 // newStackRepository returns the repository which has the commits of names on master@origin and the commit IDs of them
 // from the oldest. origin is the local bare repository. The repository has the remote of GitHub which is not accessed
 // to find the repository on GitHub.
