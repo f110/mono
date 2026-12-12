@@ -292,7 +292,7 @@ http_archive(
 http_archive(
     name = "jaeger_ui",
     build_file_content = '''filegroup(name = "files", srcs = ["index.html"] + glob(["static/**"]), visibility = ["//visibility:public"])''',
-    sha256 = "67ba4100efe0c24f59a776e2e843eae39a4a5b1b8ee6f141e9a6801c8e51141c",
+    sha256 = "8279672f8652f41632315e9375e54c989bd05f7f668e37fb79cf6377ce0fd35b",
     strip_prefix = "packages/jaeger-ui/build",
-    urls = ["https://github.com/jaegertracing/jaeger-ui/releases/download/v2.23.0/assets.tar.gz"],
+    urls = ["https://github.com/jaegertracing/jaeger-ui/releases/download/v2.14.1/assets.tar.gz"],
 )
