@@ -134,8 +134,7 @@ type minIOBucketReconciler struct {
 	transport         http.RoundTripper
 	logger            *slog.Logger
 
-	Original *miniov1alpha1.MinIOBucket
-	Obj      *miniov1alpha1.MinIOBucket
+	Obj *miniov1alpha1.MinIOBucket
 
 	MinIOInstances []*miniocontrollerv1beta1.MinIOInstance
 	Secret         *corev1.Secret
@@ -146,8 +145,7 @@ type minIOBucketReconciler struct {
 var _ controllerutil.GenericReconciler[*miniov1alpha1.MinIOBucket] = (*minIOBucketReconciler)(nil)
 
 func (r *minIOBucketReconciler) Reconcile(ctx context.Context, bucket *miniov1alpha1.MinIOBucket) error {
-	r.Original = bucket
-	r.Obj = bucket.DeepCopy()
+	r.Obj = bucket
 	r.ctx = ctx
 
 	f := fsm.NewFSM(
@@ -167,8 +165,7 @@ func (r *minIOBucketReconciler) Reconcile(ctx context.Context, bucket *miniov1al
 }
 
 func (r *minIOBucketReconciler) Finalize(ctx context.Context, bucket *miniov1alpha1.MinIOBucket) error {
-	r.Original = bucket
-	r.Obj = bucket.DeepCopy()
+	r.Obj = bucket
 
 	if r.Obj.Spec.BucketFinalizePolicy == "" || r.Obj.Spec.BucketFinalizePolicy == miniov1alpha1.BucketFinalizePolicyKeep {
 		// If Spec.BucketFinalizePolicy is Keep, then we shouldn't delete the bucket.
@@ -379,9 +376,8 @@ func (r *minIOBucketReconciler) ensureIndexFile(_ context.Context) (fsm.State, e
 }
 
 func (r *minIOBucketReconciler) updateStatus(_ context.Context) (fsm.State, error) {
-	r.Obj.Status.Ready = true
-
-	if !reflect.DeepEqual(r.Original.Status, r.Obj.Status) {
+	if !r.Obj.Status.Ready {
+		r.Obj.Status.Ready = true
 		_, err := r.Client.UpdateStatusMinIOBucket(r.ctx, r.Obj, metav1.UpdateOptions{})
 		if err != nil {
 			return fsm.Error(xerrors.WithStack(err))

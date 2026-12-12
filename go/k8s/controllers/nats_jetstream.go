@@ -140,17 +140,17 @@ func (r *natsJetStreamReconciler) Reconcile(ctx context.Context, obj *natsv1alph
 		_, err = r.js.UpdateStream(ctx, cfg)
 	}
 
-	updated := obj.DeepCopy()
-	updated.Status.ObservedGeneration = obj.Generation
+	status := obj.Status.DeepCopy()
+	obj.Status.ObservedGeneration = obj.Generation
 	if err != nil {
-		updated.Status.Phase = natsv1alpha1.JetStreamPhaseFailed
-		updated.Status.Message = err.Error()
+		obj.Status.Phase = natsv1alpha1.JetStreamPhaseFailed
+		obj.Status.Message = err.Error()
 	} else {
-		updated.Status.Phase = natsv1alpha1.JetStreamPhaseReady
-		updated.Status.Message = ""
+		obj.Status.Phase = natsv1alpha1.JetStreamPhaseReady
+		obj.Status.Message = ""
 	}
-	if !reflect.DeepEqual(updated.Status, obj.Status) {
-		if _, err := r.client.UpdateStatusJetStream(ctx, updated, metav1.UpdateOptions{}); err != nil {
+	if !reflect.DeepEqual(*status, obj.Status) {
+		if _, err := r.client.UpdateStatusJetStream(ctx, obj, metav1.UpdateOptions{}); err != nil {
 			return controllerutil.WrapRetryError(xerrors.WithStack(err))
 		}
 	}

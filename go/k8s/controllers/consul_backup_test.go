@@ -48,6 +48,7 @@ func TestConsulBackupController_Reconcile(t *testing.T) {
 		runner.AssertUpdateAction(t, "status", expect)
 		runner.AssertNoUnexpectedAction(t)
 		assert.True(t, expect.Status.Succeeded)
+		assert.Equal(t, expect.Status, target.Status)
 		assert.Equal(t, expect.Status.LastSucceededTime, expect.Status.BackupStatusHistory[0].ExecuteTime)
 		assert.Equal(t, fmt.Sprintf("%s_%d", target.Name, expect.Status.LastSucceededTime.Unix()), expect.Status.BackupStatusHistory[0].Path)
 	})

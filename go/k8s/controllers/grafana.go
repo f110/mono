@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"reflect"
 	"strings"
 	"time"
 
@@ -116,10 +115,9 @@ func (u *grafanaReconciler) Reconcile(ctx context.Context, obj *grafanav1alpha1.
 		return xerrors.WithStack(err)
 	}
 
-	newA := app.DeepCopy()
-	newA.Status.ObservedGeneration = app.ObjectMeta.Generation
-	if !reflect.DeepEqual(newA.Status, app.Status) {
-		_, err = u.client.UpdateStatusGrafana(ctx, newA, metav1.UpdateOptions{})
+	if app.Status.ObservedGeneration != app.Generation {
+		app.Status.ObservedGeneration = app.Generation
+		_, err = u.client.UpdateStatusGrafana(ctx, app, metav1.UpdateOptions{})
 		if err != nil {
 			return controllerutil.WrapRetryError(err)
 		}

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"time"
 
@@ -93,7 +92,6 @@ type consulBackupReconciler struct {
 var _ controllerutil.GenericReconciler[*consulv1alpha1.ConsulBackup] = (*consulBackupReconciler)(nil)
 
 func (b *consulBackupReconciler) Reconcile(ctx context.Context, backup *consulv1alpha1.ConsulBackup) error {
-	updated := backup.DeepCopy()
 	now := metav1.Now()
 
 	if backup.Status.Succeeded && backup.Status.LastSucceededTime != nil {
@@ -129,29 +127,26 @@ func (b *consulBackupReconciler) Reconcile(ctx context.Context, backup *consulv1
 	}
 
 	if history.Succeeded {
-		updated.Status.Succeeded = true
-		updated.Status.LastSucceededTime = &now
+		backup.Status.Succeeded = true
+		backup.Status.LastSucceededTime = &now
 	}
-	updated.Status.BackupStatusHistory = append(updated.Status.BackupStatusHistory, *history)
+	backup.Status.BackupStatusHistory = append(backup.Status.BackupStatusHistory, *history)
 	succeededCount := 0
 	firstIndex := 0
-	for i := len(updated.Status.BackupStatusHistory) - 1; i >= 0; i-- {
-		if updated.Status.BackupStatusHistory[i].Succeeded {
+	for i := len(backup.Status.BackupStatusHistory) - 1; i >= 0; i-- {
+		if backup.Status.BackupStatusHistory[i].Succeeded {
 			succeededCount++
 			firstIndex = i
 		}
-		if succeededCount == updated.Spec.MaxBackups {
+		if succeededCount == backup.Spec.MaxBackups {
 			break
 		}
 	}
-	if succeededCount == updated.Spec.MaxBackups && firstIndex+1 < len(updated.Status.BackupStatusHistory) {
-		updated.Status.BackupStatusHistory = updated.Status.BackupStatusHistory[firstIndex:]
+	if succeededCount == backup.Spec.MaxBackups && firstIndex+1 < len(backup.Status.BackupStatusHistory) {
+		backup.Status.BackupStatusHistory = backup.Status.BackupStatusHistory[firstIndex:]
 	}
-	if !reflect.DeepEqual(backup.Status, updated.Status) {
-		_, err := b.client.UpdateStatusConsulBackup(ctx, updated, metav1.UpdateOptions{})
-		if err != nil {
-			return xerrors.WithStack(err)
-		}
+	if _, err := b.client.UpdateStatusConsulBackup(ctx, backup, metav1.UpdateOptions{}); err != nil {
+		return xerrors.WithStack(err)
 	}
 
 	return nil

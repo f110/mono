@@ -143,11 +143,10 @@ type minIOUserReconciler struct {
 
 var _ controllerutil.GenericReconciler[*miniov1alpha1.MinIOUser] = (*minIOUserReconciler)(nil)
 
-func (u *minIOUserReconciler) Reconcile(ctx context.Context, obj *miniov1alpha1.MinIOUser) error {
+func (u *minIOUserReconciler) Reconcile(ctx context.Context, minioUser *miniov1alpha1.MinIOUser) error {
 	var instances []*miniocontrollerv1beta1.MinIOInstance
 
-	currentUser := obj
-	minioUser := currentUser.DeepCopy()
+	status := minioUser.Status.DeepCopy()
 
 	if minioUser.Spec.Selector != nil {
 		s, err := metav1.LabelSelectorAsSelector(minioUser.Spec.Selector)
@@ -200,7 +199,7 @@ func (u *minIOUserReconciler) Reconcile(ctx context.Context, obj *miniov1alpha1.
 	}
 
 StatusUpdate:
-	if !reflect.DeepEqual(minioUser.Status, currentUser.Status) {
+	if !reflect.DeepEqual(minioUser.Status, *status) {
 		_, err := u.mClient.UpdateStatusMinIOUser(ctx, minioUser, metav1.UpdateOptions{})
 		if err != nil {
 			return xerrors.WithStack(err)

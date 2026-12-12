@@ -146,19 +146,19 @@ func (r *mysqlDatabaseReconciler) Reconcile(ctx context.Context, obj *mysqlv1alp
 		return nil
 	}
 
-	updated := obj.DeepCopy()
-	updated.Status.ObservedGeneration = obj.Generation
+	status := obj.Status.DeepCopy()
 	grants, err := r.apply(ctx, obj)
-	updated.Status.Grants = grants
+	obj.Status.ObservedGeneration = obj.Generation
+	obj.Status.Grants = grants
 	if err != nil {
-		updated.Status.Phase = mysqlv1alpha1.DatabasePhaseFailed
-		updated.Status.Message = err.Error()
+		obj.Status.Phase = mysqlv1alpha1.DatabasePhaseFailed
+		obj.Status.Message = err.Error()
 	} else {
-		updated.Status.Phase = mysqlv1alpha1.DatabasePhaseReady
-		updated.Status.Message = ""
+		obj.Status.Phase = mysqlv1alpha1.DatabasePhaseReady
+		obj.Status.Message = ""
 	}
-	if !reflect.DeepEqual(updated.Status, obj.Status) {
-		if _, err := r.client.UpdateStatusDatabase(ctx, updated, metav1.UpdateOptions{}); err != nil {
+	if !reflect.DeepEqual(*status, obj.Status) {
+		if _, err := r.client.UpdateStatusDatabase(ctx, obj, metav1.UpdateOptions{}); err != nil {
 			return controllerutil.WrapRetryError(xerrors.WithStack(err))
 		}
 	}

@@ -46,6 +46,7 @@ func TestHarborProjectController(t *testing.T) {
 		k8sfactory.ReadyProject(1),
 	)
 	expect.Status.Registry = "test-registry.f110.dev"
+	require.Equal(t, expect.Status, target.Status)
 	runner.AssertUpdateAction(t, "status", expect)
 	runner.AssertNoUnexpectedAction(t)
 }

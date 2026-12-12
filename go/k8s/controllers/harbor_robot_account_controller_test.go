@@ -44,6 +44,7 @@ func TestHarborRobotAccountController(t *testing.T) {
 	expect := target.DeepCopy()
 	expect.Status.Ready = true
 	expect.Status.RobotId = 10
+	require.Equal(t, expect.Status, target.Status)
 	runner.AssertUpdateAction(t, "status", expect)
 	runner.AssertCreateAction(t, k8sfactory.SecretFactory(nil, k8sfactory.Name(target.Spec.SecretName), k8sfactory.Namespace(target.Namespace)))
 	runner.AssertNoUnexpectedAction(t)

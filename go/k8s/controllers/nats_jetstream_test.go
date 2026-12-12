@@ -60,6 +60,7 @@ func TestNATSJetStreamController(t *testing.T) {
 		updated, err := runner.Client.NatsV1alpha1.GetJetStream(context.Background(), target.Namespace, target.Name, metav1.GetOptions{})
 		assertion.MustNoError(t, err)
 		assertion.Equal(t, updated.Status, natsv1alpha1.JetStreamStatus{Phase: natsv1alpha1.JetStreamPhaseReady, ObservedGeneration: 1})
+		assertion.Equal(t, target.Status, updated.Status)
 	})
 
 	t.Run("UpdateStreamWhenGenerationIsChanged", func(t *testing.T) {

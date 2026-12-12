@@ -54,6 +54,7 @@ func TestGrafanaUserController(t *testing.T) {
 
 	expect := target.DeepCopy()
 	expect.Status.ObservedGeneration = 2
+	require.Equal(t, expect.Status, target.Status)
 	runner.AssertUpdateAction(t, "status", expect)
 	runner.AssertNoUnexpectedAction(t)
 }

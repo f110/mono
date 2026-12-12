@@ -120,8 +120,8 @@ type harborProjectReconciler struct {
 
 var _ controllerutil.GenericReconciler[*harborv1alpha1.HarborProject] = (*harborProjectReconciler)(nil)
 
-func (c *harborProjectReconciler) Reconcile(ctx context.Context, currentHP *harborv1alpha1.HarborProject) error {
-	harborProject := currentHP.DeepCopy()
+func (c *harborProjectReconciler) Reconcile(ctx context.Context, harborProject *harborv1alpha1.HarborProject) error {
+	status := harborProject.Status.DeepCopy()
 
 	harborClient, err := c.harborClient(ctx)
 	if err != nil {
@@ -150,7 +150,7 @@ func (c *harborProjectReconciler) Reconcile(ctx context.Context, currentHP *harb
 	harborProject.Status.Ready = true
 	harborProject.Status.Registry = c.registryName
 
-	if !reflect.DeepEqual(harborProject.Status, currentHP.Status) {
+	if !reflect.DeepEqual(harborProject.Status, *status) {
 		_, err = c.hpClient.UpdateStatusHarborProject(ctx, harborProject, metav1.UpdateOptions{})
 		if err != nil {
 			return xerrors.WithStack(err)

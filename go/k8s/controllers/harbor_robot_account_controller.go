@@ -118,8 +118,8 @@ type harborRobotAccountReconciler struct {
 
 var _ controllerutil.GenericReconciler[*harborv1alpha1.HarborRobotAccount] = (*harborRobotAccountReconciler)(nil)
 
-func (c *harborRobotAccountReconciler) Reconcile(ctx context.Context, currentHRA *harborv1alpha1.HarborRobotAccount) error {
-	harborRobotAccount := currentHRA.DeepCopy()
+func (c *harborRobotAccountReconciler) Reconcile(ctx context.Context, harborRobotAccount *harborv1alpha1.HarborRobotAccount) error {
+	status := harborRobotAccount.Status.DeepCopy()
 
 	project, err := c.getProject(ctx, harborRobotAccount)
 	if err != nil {
@@ -169,7 +169,7 @@ func (c *harborRobotAccountReconciler) Reconcile(ctx context.Context, currentHRA
 
 	harborRobotAccount.Status.Ready = true
 
-	if !reflect.DeepEqual(harborRobotAccount.Status, currentHRA.Status) {
+	if !reflect.DeepEqual(harborRobotAccount.Status, *status) {
 		_, err = c.hClient.UpdateStatusHarborRobotAccount(ctx, harborRobotAccount, metav1.UpdateOptions{})
 		if err != nil {
 			return xerrors.WithStack(err)

@@ -86,6 +86,7 @@ func TestMySQLDatabaseController(t *testing.T) {
 			ObservedGeneration: 1,
 			Grants:             []mysqlv1alpha1.Grant{{User: "build", Privileges: []string{"ALL PRIVILEGES"}}},
 		})
+		assertion.Equal(t, target.Status, getStatus(t, runner, target))
 	})
 
 	t.Run("NotConnectWhenGenerationIsSame", func(t *testing.T) {

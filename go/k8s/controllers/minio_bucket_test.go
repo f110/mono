@@ -77,6 +77,7 @@ func TestMinIOBucketController(t *testing.T) {
 
 		updated := target.DeepCopy()
 		updated.Status.Ready = true
+		require.Equal(t, updated.Status, target.Status)
 		runner.AssertUpdateAction(t, "status", updated)
 		runner.AssertNoUnexpectedAction(t)
 	})
