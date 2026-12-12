@@ -219,8 +219,8 @@ func (b *GenericControllerBase[T]) process(workerCtx context.Context, key string
 		spanName = "Finalize"
 	}
 	traceparentAnnotation := objMeta.GetAnnotations()[traceparentAnnotationKey]
-	linked := trace.SpanContextFromContext(propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceparentHeader: traceparentAnnotation}))
-	ctx, span := b.tracer.Start(ctx, spanName, trace.WithLinks(trace.Link{SpanContext: linked}), trace.WithAttributes(
+	ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceparentHeader: traceparentAnnotation})
+	ctx, span := b.tracer.Start(ctx, spanName, trace.WithAttributes(
 		attribute.String("k8s.controller.name", b.name),
 		attribute.String("k8s.namespace.name", objMeta.GetNamespace()),
 		attribute.String("k8s.object.name", objMeta.GetName()),
@@ -369,30 +369,38 @@ func (b *GenericControllerBase[T]) enqueue(obj any) {
 // SpanProcessor buffers the spans of the reconciliation and passes them to the next processor
 // only when the reconciliation changed something or failed.
 // The spans of the other traces are dropped unless they are created by the controller itself.
+// The reconciliations may share the trace through the annotation, so the spans are buffered per the reconciliation span.
 type SpanProcessor struct {
 	next sdktrace.SpanProcessor
 
-	mu     sync.Mutex
-	traces map[trace.TraceID][]sdktrace.ReadOnlySpan
+	mu    sync.Mutex
+	roots map[trace.SpanID]trace.SpanID
+	spans map[trace.SpanID][]sdktrace.ReadOnlySpan
 }
 
 func NewSpanProcessor(next sdktrace.SpanProcessor) *SpanProcessor {
-	return &SpanProcessor{next: next, traces: make(map[trace.TraceID][]sdktrace.ReadOnlySpan)}
+	return &SpanProcessor{next: next, roots: make(map[trace.SpanID]trace.SpanID), spans: make(map[trace.SpanID][]sdktrace.ReadOnlySpan)}
 }
 
 func (p *SpanProcessor) OnStart(parent context.Context, s sdktrace.ReadWriteSpan) {
+	spanID := s.SpanContext().SpanID()
+	p.mu.Lock()
 	if (!s.Parent().IsValid() || s.Parent().IsRemote()) && s.InstrumentationScope().Name == tracerName && (s.Name() == "Reconcile" || s.Name() == "Finalize") {
-		p.mu.Lock()
-		p.traces[s.SpanContext().TraceID()] = nil
-		p.mu.Unlock()
+		p.roots[spanID] = spanID
+		p.spans[spanID] = nil
+	} else if root, ok := p.roots[s.Parent().SpanID()]; ok {
+		p.roots[spanID] = root
 	}
+	p.mu.Unlock()
 	p.next.OnStart(parent, s)
 }
 
 func (p *SpanProcessor) OnEnd(s sdktrace.ReadOnlySpan) {
-	traceID := s.SpanContext().TraceID()
+	spanID := s.SpanContext().SpanID()
 	p.mu.Lock()
-	spans, ok := p.traces[traceID]
+	root := p.roots[spanID]
+	delete(p.roots, spanID)
+	spans, ok := p.spans[root]
 	if !ok {
 		p.mu.Unlock()
 		if s.InstrumentationScope().Name == tracerName {
@@ -401,12 +409,12 @@ func (p *SpanProcessor) OnEnd(s sdktrace.ReadOnlySpan) {
 		return
 	}
 	spans = append(spans, s)
-	if s.Parent().IsValid() && !s.Parent().IsRemote() {
-		p.traces[traceID] = spans
+	if root != spanID {
+		p.spans[root] = spans
 		p.mu.Unlock()
 		return
 	}
-	delete(p.traces, traceID)
+	delete(p.spans, root)
 	p.mu.Unlock()
 
 	export := s.Status().Code == codes.Error

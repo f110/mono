@@ -33,7 +33,7 @@ func SetOwner(obj runtime.Object, owner runtime.Object, scheme *runtime.Scheme) 
 }
 
 // InjectTraceContext writes the trace context of ctx to the annotation of obj when obj has the controller reference.
-// The reconciler should call it before creating obj so that the reconciliation of obj is linked to the current one.
+// The reconciler should call it before creating obj so that the reconciliation of obj becomes the child of the current one.
 func InjectTraceContext(ctx context.Context, obj runtime.Object) {
 	m, ok := obj.(metav1.Object)
 	if !ok {
