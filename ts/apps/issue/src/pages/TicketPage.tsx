@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, useRef, useState } from 'react'
+import { Code } from '@connectrpc/connect'
 import { useMutation, useQuery } from '@connectrpc/connect-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link as RouterLink, useNavigate, useParams } from '@tanstack/react-router'
@@ -84,7 +85,11 @@ export const TicketPage = () => {
   const number = Number(param)
   const { actorName } = useMasters()
   const invalidate = useInvalidate()
-  const { data, error } = useQuery(Issue.method.getTicket, { number })
+  const { data, error } = useQuery(
+    Issue.method.getTicket,
+    { number },
+    { retry: (failureCount, err) => err.code !== Code.NotFound && failureCount < 3 },
+  )
   const { data: activities } = useQuery(Issue.method.listActivities, { ticket: number })
   const update = useMutation(Issue.method.updateTicket, { onSuccess: invalidate })
   const [editingTitle, setEditingTitle] = useState<string | null>(null)
