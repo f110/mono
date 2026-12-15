@@ -59,8 +59,11 @@ func TestOperationHeadsDir(t *testing.T) {
 	// .jj/repo of the secondary workspace has the path relative to .jj.
 	assertion.MustNoError(t, os.MkdirAll(filepath.Join(dir, "second", ".jj"), 0755))
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, "second", ".jj", "repo"), []byte("../../main/.jj/repo"), 0644))
+	// The execroot of Bazel has the symlink to .jj of the workspace.
+	assertion.MustNoError(t, os.MkdirAll(filepath.Join(dir, "execroot"), 0755))
+	assertion.MustNoError(t, os.Symlink(filepath.Join(dir, "main", ".jj"), filepath.Join(dir, "execroot", ".jj")))
 
-	for _, ws := range []string{"main", "second"} {
+	for _, ws := range []string{"main", "second", "execroot"} {
 		t.Run(ws, func(t *testing.T) {
 			r := NewRepository(filepath.Join(dir, ws))
 			got, err := r.OperationHeadsDir()

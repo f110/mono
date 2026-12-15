@@ -216,7 +216,15 @@ func (r *Repository) RepositoryRoot() (string, error) {
 }
 
 func (r *Repository) repositoryDir() (string, error) {
-	repo := filepath.Join(r.root, ".jj", "repo")
+	dir := filepath.Join(r.root, ".jj")
+	// The execroot of Bazel has the symlink to .jj of the workspace. The workspace is the one which the symlink points to.
+	if target, err := os.Readlink(dir); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(r.root, target)
+		}
+		dir = filepath.Clean(target)
+	}
+	repo := filepath.Join(dir, "repo")
 	fi, err := os.Stat(repo)
 	if err != nil {
 		return "", xerrors.WithStack(err)
@@ -231,7 +239,7 @@ func (r *Repository) repositoryDir() (string, error) {
 	}
 	repo = strings.TrimSpace(string(buf))
 	if !filepath.IsAbs(repo) {
-		repo = filepath.Join(r.root, ".jj", repo)
+		repo = filepath.Join(dir, repo)
 	}
 	return filepath.Clean(repo), nil
 }
