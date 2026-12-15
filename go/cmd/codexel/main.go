@@ -44,12 +44,22 @@ const (
 	mcpServerName      = "codexel"
 	trailerHookScript  = "codexel-agent-trailer.zsh"
 	sessionHookScript  = "codexel-agent-session.zsh"
+	opencodePlugin     = "codexel-agent-session.js"
 	caValidity         = 10 * 365 * 24 * time.Hour
 	serverCertValidity = 365 * 24 * time.Hour
 )
 
-//go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh
+//go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh codexel-agent-session.js
 var hookScripts embed.FS
+
+// agents are the coding agents configured by setup. Setup configures each agent whose Binary is found in PATH.
+var agents = []struct {
+	Binary string
+	Setup  func(ctx context.Context, home, mcpURL string) error
+}{
+	{Binary: "claude", Setup: setupClaude},
+	{Binary: "opencode", Setup: setupOpencode},
+}
 
 // claudeHooks are the hooks of Claude Code installed by setup. The script is run with Action as the argument if it is
 // not empty. PostToolUseFailure is needed because PostToolUse is not called when the command exits with non-zero status
@@ -255,9 +265,8 @@ func (c *command) shuttingDown(ctx context.Context) (fsm.State, error) {
 	return fsm.Finish()
 }
 
-// Setup creates the local CA and adds it to the trusted roots of the system, registers the MCP of the server listening
-// on --addr to Claude Code and installs the hooks which add the Agent and Agent-Session trailers and label the terminal
-// of herdr-core with the session. Adding the CA asks the password by sudo unless it is trusted already.
+// Setup creates the local CA and adds it to the trusted roots of the system, and configures the agents found in PATH to
+// use the server listening on --addr. Adding the CA asks the password by sudo unless it is trusted already.
 func (c *command) Setup(ctx context.Context) error {
 	caCert, caKey, err := caPaths()
 	if err != nil {
@@ -291,14 +300,11 @@ func (c *command) Setup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := registerMCP(ctx, u+"/mcp"); err != nil {
-		return err
-	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
-	return installHooks(home)
+	return setupAgents(ctx, home, u+"/mcp")
 }
 
 // orderedObject is the JSON object which keeps the order of the keys so that rewriting the settings of the user
@@ -411,6 +417,59 @@ func serverURL(addr string) (string, error) {
 		host = "localhost"
 	}
 	return "https://" + net.JoinHostPort(host, port), nil
+}
+
+// setupAgents runs Setup of the agents whose binary is found in PATH.
+func setupAgents(ctx context.Context, home, mcpURL string) error {
+	found := false
+	for _, a := range agents {
+		if _, err := exec.LookPath(a.Binary); err != nil {
+			logger.Log.Info("Skip the agent which is not found in PATH", slog.String("name", a.Binary))
+			continue
+		}
+		found = true
+		if err := a.Setup(ctx, home, mcpURL); err != nil {
+			return err
+		}
+		logger.Log.Info("Set up the agent", slog.String("name", a.Binary))
+	}
+	if !found {
+		logger.Log.Warn("No agent is found in PATH")
+	}
+	return nil
+}
+
+// setupClaude registers the MCP to Claude Code and installs the hooks which add the Agent and Agent-Session trailers
+// and label the terminal of herdr-core with the session.
+func setupClaude(ctx context.Context, home, mcpURL string) error {
+	if err := registerMCP(ctx, mcpURL); err != nil {
+		return err
+	}
+	return installHooks(home)
+}
+
+// setupOpencode registers the MCP to opencode globally and writes the plugin which exports the session ID for
+// jj-trailer to ~/.config/opencode/plugins. Adding the MCP replaces the existing registration with the same name.
+func setupOpencode(ctx context.Context, home, mcpURL string) error {
+	cmd := exec.CommandContext(ctx, "opencode", "mcp", "add", "--global", "--url", mcpURL, mcpServerName)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return xerrors.WithStack(err)
+	}
+
+	dir := filepath.Join(home, ".config", "opencode", "plugins")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return xerrors.WithStack(err)
+	}
+	plugin, err := hookScripts.ReadFile(opencodePlugin)
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, opencodePlugin), plugin, 0644); err != nil {
+		return xerrors.WithStack(err)
+	}
+	return nil
 }
 
 // registerMCP registers u as the MCP server to Claude Code in the user scope. The existing registration is replaced so
@@ -547,7 +606,7 @@ func main() {
 	c.Flags(cmd.Flags())
 	cmd.AddCommand(&cli.Command{
 		Use:   "setup",
-		Short: "Register the MCP of Codexel and install the hooks of the Agent and Agent-Session trailers and the session labels to Claude Code",
+		Short: "Register the MCP of Codexel and install the hooks of the Agent and Agent-Session trailers and the session labels to the agents found in PATH",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
 			return c.Setup(ctx)
 		},

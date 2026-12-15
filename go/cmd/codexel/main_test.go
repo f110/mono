@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -232,4 +233,62 @@ func TestInstallHooksWithoutSettings(t *testing.T) {
 	assertion.Len(t, settings.Hooks, 4)
 	assertion.Equal(t, settings.Hooks["SessionStart"][0].Hooks[0].Command, `zsh "$HOME/.claude/hooks/codexel-agent-session.zsh"`)
 	assertion.Equal(t, settings.Hooks["PostToolUseFailure"][0].Hooks[0].Command, `zsh "$HOME/.claude/hooks/codexel-agent-trailer.zsh" post`)
+}
+
+func TestSetupAgents(t *testing.T) {
+	cases := []struct {
+		name     string
+		binaries []string
+		wantLog  string
+	}{
+		{name: "opencode", binaries: []string{"opencode"}, wantLog: "opencode mcp add --global --url http://localhost:7480/mcp codexel\n"},
+		{
+			name:     "claude and opencode",
+			binaries: []string{"claude", "opencode"},
+			wantLog: "claude mcp remove --scope user codexel\nclaude mcp add --transport http --scope user codexel http://localhost:7480/mcp\n" +
+				"opencode mcp add --global --url http://localhost:7480/mcp codexel\n",
+		},
+		{name: "none"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			home := t.TempDir()
+			log := filepath.Join(dir, "log")
+			for _, v := range tc.binaries {
+				stub := "#!/bin/sh\necho " + v + " \"$@\" >> " + log + "\n"
+				assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, v), []byte(stub), 0755))
+			}
+			t.Setenv("PATH", dir)
+
+			assertion.MustNoError(t, setupAgents(t.Context(), home, "http://localhost:7480/mcp"))
+
+			buf, err := os.ReadFile(log)
+			if tc.wantLog == "" {
+				assertion.True(t, os.IsNotExist(err))
+			} else {
+				assertion.MustNoError(t, err)
+				assertion.Equal(t, string(buf), tc.wantLog)
+			}
+			_, err = os.Stat(filepath.Join(home, ".claude", "settings.json"))
+			assertion.Equal(t, err == nil, slices.Contains(tc.binaries, "claude"))
+			plugin, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "plugins", "codexel-agent-session.js"))
+			if slices.Contains(tc.binaries, "opencode") {
+				assertion.MustNoError(t, err)
+				want, err := hookScripts.ReadFile("codexel-agent-session.js")
+				assertion.MustNoError(t, err)
+				assertion.Equal(t, plugin, want)
+			} else {
+				assertion.True(t, os.IsNotExist(err))
+			}
+		})
+	}
+}
+
+func TestSetupAgentsFailsToRegisterMCPToOpencode(t *testing.T) {
+	dir := t.TempDir()
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, "opencode"), []byte("#!/bin/sh\nexit 1\n"), 0755))
+	t.Setenv("PATH", dir)
+
+	assertion.MustError(t, setupAgents(t.Context(), t.TempDir(), "http://localhost:7480/mcp"))
 }

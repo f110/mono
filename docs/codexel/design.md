@@ -491,10 +491,12 @@ Finish で approved になった場合も、同じく `Agent-Session` から作�
 - `go/issue/mcp` と同じく、Codexel のサーバーが MCP エンドポイント (`/mcp`) を提供する
 - ツール: レビューの一覧、未解決のコメントの一覧、コメントの追加、返信、resolve、次のラウンドの開始
 - MCP サーバーとして登録するには Codexel のアドレスが毎回同じである必要があるので、`--addr` の既定値は固定のポートにする (番号は #123 で決める)
-- 登録は `codexel setup` で行う (#131)。`claude mcp add --transport http --scope user codexel <URL>` を実行する
-    - `~/.claude.json` は Claude Code の内部状態を含み、動いている Claude Code も書き込むので、直接編集せず `claude` コマンドに任せる
+- 登録は `codexel setup` で行う (#131)。PATH にあるエージェントそれぞれに登録する
+    - Claude Code: `claude mcp add --transport http --scope user codexel <URL>` を実行する
+        - `~/.claude.json` は Claude Code の内部状態を含み、動いている Claude Code も書き込むので、直接編集せず `claude` コマンドに任せる
+        - 既に登録されている場合は `claude mcp remove --scope user codexel` で消してから登録し直す。何度実行しても同じ結果になり、`--addr` を変えたら URL も追従する
+    - opencode: `opencode mcp add --global --url <URL> codexel` を実行する。同じ名前の登録は上書きされるので何度実行しても同じ結果になる
     - URL は `--addr` (サーバーと同じフラグ) から `https://<addr>/mcp` にする。ホストが空や `0.0.0.0` / `::` の場合は `localhost` にする
-    - 既に登録されている場合は `claude mcp remove --scope user codexel` で消してから登録し直す。何度実行しても同じ結果になり、`--addr` を変えたら URL も追従する
 
 #### レビューエージェント (#190)
 
@@ -567,6 +569,7 @@ Agent-Session: <セッション ID>
   `$OPENCODE_SESSION_ID` があれば `opencode` とその値にする。他のエージェントは対応する時に追加する。どれにも当てはまらなければエラーにする
 - opencode はセッション ID を環境変数で渡さないので、プラグインの `shell.env` フックで `input.sessionID` を `OPENCODE_SESSION_ID` に設定する。
   この値は herdr の opencode 統合が `agent_session` として報告する sessionID と同じ
+    - インストールは `codexel setup` (§9.3) で行う。プラグインを `~/.config/opencode/plugins/codexel-agent-session.js` に書く。ファイルは上書きする
 - 既に `Agent-Session` がある場合は追加しない (既存の `-t` は重複を許すので、重複しない専用フラグにする)
 
 Claude Code では、エージェントへの指示ではなく Bash ツールのフックで `jj-trailer --agent-session` を実行する。
@@ -739,6 +742,7 @@ codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
     - サーバーの証明書は起動のたびにローカル CA で発行する。対象は `localhost` `127.0.0.1` `::1` と `--addr` のホスト (未指定のアドレスを除く)
     - ローカル CA がなければ起動できない
 - `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。ローカル CA の作成と登録、MCP の登録 (§5.4) と、Trailer を付けるフック (§6.1) とセッションのラベルを付けるフック (§3.2) のインストールを行う
+    - 対象は PATH にあるエージェント (`claude`, `opencode`) で、見つかったものそれぞれに設定する。フックは Claude Code、`OPENCODE_SESSION_ID` を設定するプラグインは opencode に入れる
 
 ### 9.4 ローカル CA
 

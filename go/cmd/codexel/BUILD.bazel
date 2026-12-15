@@ -7,6 +7,7 @@ go_library(
     embedsrcs = [
         "codexel-agent-trailer.zsh",
         "codexel-agent-session.zsh",
+        "codexel-agent-session.js",
     ],
     importpath = "go.f110.dev/mono/go/cmd/codexel",
     visibility = ["//visibility:private"],
