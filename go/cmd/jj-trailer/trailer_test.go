@@ -214,6 +214,13 @@ func TestAddAgentSession(t *testing.T) {
 			wantChanged: true,
 		},
 		{
+			name:        "pi",
+			desc:        "Subject",
+			env:         map[string]string{"PI_SESSION_ID": "019b2c3d-0000-7000-8000-000000000000"},
+			want:        "Subject\n\nAgent: pi\nAgent-Session: 019b2c3d-0000-7000-8000-000000000000",
+			wantChanged: true,
+		},
+		{
 			name:        "Agent-Session already present",
 			desc:        "Subject\n\nAgent: claude\nAgent-Session: old",
 			env:         map[string]string{"CLAUDE_CODE_SESSION_ID": "new"},

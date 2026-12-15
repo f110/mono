@@ -85,6 +85,7 @@ var agentSessionEnvs = []struct {
 }{
 	{env: "CLAUDE_CODE_SESSION_ID", agent: "claude"},
 	{env: "OPENCODE_SESSION_ID", agent: "opencode"},
+	{env: "PI_SESSION_ID", agent: "pi"},
 }
 
 // addAgentSession appends Agent and Agent-Session trailers resolved from the environment variables.

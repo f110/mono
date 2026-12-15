@@ -566,7 +566,7 @@ Agent-Session: <セッション ID>
 付与は `jj-trailer` に `--agent-session` フラグを追加して行う。エージェントが実行しやすいように、引数なしで付けられるようにする。
 
 - 環境変数からエージェントの種類とセッション ID を決める。`$CLAUDE_CODE_SESSION_ID` があれば `claude` とその値にする。
-  `$OPENCODE_SESSION_ID` があれば `opencode` とその値にする。他のエージェントは対応する時に追加する。どれにも当てはまらなければエラーにする
+  `$OPENCODE_SESSION_ID` があれば `opencode` とその値にする。`$PI_SESSION_ID` があれば `pi` とその値にする (pi は Bash ツールのコマンドに渡す)。他のエージェントは対応する時に追加する。どれにも当てはまらなければエラーにする
 - opencode はセッション ID を環境変数で渡さないので、プラグインの `shell.env` フックで `input.sessionID` を `OPENCODE_SESSION_ID` に設定する。
   この値は herdr の opencode 統合が `agent_session` として報告する sessionID と同じ
     - インストールは `codexel setup` (§9.3) で行う。プラグインを `~/.config/opencode/plugins/codexel-agent-session.js` に書く。ファイルは上書きする
