@@ -155,6 +155,12 @@ hc label "$HC_TERMINAL_ID" agent_session.agent=claude "agent_session.value=<sess
 - インストールは `codexel setup` (§9.3) で行う。スクリプトを `~/.claude/hooks/codexel-agent-session.zsh` に書き、
   `~/.claude/settings.json` の `hooks` の SessionStart に matcher `*` で登録する。登録の方法は Trailer のフック (§6.1) と同じ
 
+pi では拡張 (§6.1) の `session_start` で同じラベルを付ける。種類は `pi`、セッション ID は `ctx.sessionManager.getSessionId()` にする。
+
+- `/new` や `/resume` でセッションが変わると `session_start` が再び呼ばれるので、ラベルも更新される
+- TUI (`ctx.mode` が `tui`) のセッションだけがラベルを付ける。同じターミナルでほかのプログラムが起動した pi がラベルを上書きしないようにするため。herdr の pi 統合と同じ条件
+- `$HC_TERMINAL_ID` がないか `hc` が PATH になければ何もしない
+
 ### 3.3 リポジトリとの対応
 
 エージェントの `cwd` からリポジトリ (§4.1) を引き、開いているリポジトリと対応付ける。リポジトリ画面にはそのリポジトリで動いている
@@ -496,6 +502,7 @@ Finish で approved になった場合も、同じく `Agent-Session` から作�
         - `~/.claude.json` は Claude Code の内部状態を含み、動いている Claude Code も書き込むので、直接編集せず `claude` コマンドに任せる
         - 既に登録されている場合は `claude mcp remove --scope user codexel` で消してから登録し直す。何度実行しても同じ結果になり、`--addr` を変えたら URL も追従する
     - opencode: `opencode mcp add --global --url <URL> codexel` を実行する。同じ名前の登録は上書きされるので何度実行しても同じ結果になる
+    - pi: `pi mcp add codexel --url <URL>` を実行する。ユーザーレベル (`~/.pi/agent/mcp.json`) に登録され、同じ名前の登録は上書きされる
     - URL は `--addr` (サーバーと同じフラグ) から `https://<addr>/mcp` にする。ホストが空や `0.0.0.0` / `::` の場合は `localhost` にする
 
 #### レビューエージェント (#190)
@@ -592,6 +599,14 @@ Claude Code では、エージェントへの指示ではなく Bash ツール�
     - 既にこのスクリプトを実行する登録があれば消してから登録し直す。何度実行しても同じ結果になる
     - スクリプトは上書きする。手で編集した内容は残らない
 
+pi でも、Claude Code と同じスクリプトを拡張から実行する。pi にはフックを登録する設定がなく、拡張のイベントで Bash ツールの前後を受け取るため。
+
+- `tool_call` (`toolName` が `bash`): `zsh <スクリプト> pre` を実行し、標準入力に `{"tool_use_id": <toolCallId>, "cwd": <ctx.cwd>}` を渡す
+- `tool_result` (`toolName` が `bash`): `zsh <スクリプト> post` を実行し、標準入力に `{"tool_use_id": <toolCallId>}` を渡す。`tool_result` は失敗したコマンドでも呼ばれる
+    - 拡張のプロセスには `PI_SESSION_ID` がないので、`ctx.sessionManager.getSessionId()` を `PI_SESSION_ID` として渡す
+- インストールは `codexel setup` (§9.3) で行う。拡張を `~/.pi/agent/extensions/codexel/index.ts`、スクリプトを同じディレクトリの
+  `codexel-agent-trailer.zsh` に書く。pi はこのディレクトリを拡張として読み込む。どちらも上書きする
+
 制約:
 
 - Bash ツールで実行されたコマンドだけが対象になる
@@ -599,7 +614,7 @@ Claude Code では、エージェントへの指示ではなく Bash ツール�
 - エージェントのコマンドの実行中に、同じリポジトリで人が説明を変えたコミットにも付く可能性がある
 - `jj-trailer` は既に `Agent-Session` がある説明には付けないので、別のセッションの Trailer を引き継いだコミット (`jj split` の残りの部分など) はそのままになる
 - Bash 1 回あたり約 100ms、Trailer を 1 つ付けると約 200ms 実行時間が増える
-- Claude Code 以外のエージェントでは、エージェントへの指示を CLAUDE.md 等に書く (例: コミット後に `jj-trailer --agent-session -r <rev>` を実行する)
+- Claude Code と pi 以外のエージェントでは、エージェントへの指示を CLAUDE.md 等に書く (例: コミット後に `jj-trailer --agent-session -r <rev>` を実行する)
 
 ### 6.2 Codexel での読み取り
 
@@ -742,7 +757,7 @@ codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
     - サーバーの証明書は起動のたびにローカル CA で発行する。対象は `localhost` `127.0.0.1` `::1` と `--addr` のホスト (未指定のアドレスを除く)
     - ローカル CA がなければ起動できない
 - `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。ローカル CA の作成と登録、MCP の登録 (§5.4) と、Trailer を付けるフック (§6.1) とセッションのラベルを付けるフック (§3.2) のインストールを行う
-    - 対象は PATH にあるエージェント (`claude`, `opencode`) で、見つかったものそれぞれに設定する。フックは Claude Code、`OPENCODE_SESSION_ID` を設定するプラグインは opencode に入れる
+    - 対象は PATH にあるエージェント (`claude`, `opencode`, `pi`) で、見つかったものそれぞれに設定する。フックは Claude Code、`OPENCODE_SESSION_ID` を設定するプラグインは opencode、フックと同じことをする拡張は pi に入れる
 
 ### 9.4 ローカル CA
 

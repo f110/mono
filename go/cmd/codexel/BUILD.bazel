@@ -8,6 +8,7 @@ go_library(
         "codexel-agent-trailer.zsh",
         "codexel-agent-session.zsh",
         "codexel-agent-session.js",
+        "codexel-pi.ts",
     ],
     importpath = "go.f110.dev/mono/go/cmd/codexel",
     visibility = ["//visibility:private"],

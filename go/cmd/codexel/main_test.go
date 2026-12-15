@@ -248,6 +248,7 @@ func TestSetupAgents(t *testing.T) {
 			wantLog: "claude mcp remove --scope user codexel\nclaude mcp add --transport http --scope user codexel http://localhost:7480/mcp\n" +
 				"opencode mcp add --global --url http://localhost:7480/mcp codexel\n",
 		},
+		{name: "pi", binaries: []string{"pi"}, wantLog: "pi mcp add codexel --url http://localhost:7480/mcp\n"},
 		{name: "none"},
 	}
 	for _, tc := range cases {
@@ -280,6 +281,17 @@ func TestSetupAgents(t *testing.T) {
 				assertion.Equal(t, plugin, want)
 			} else {
 				assertion.True(t, os.IsNotExist(err))
+			}
+			for name, src := range map[string]string{"index.ts": "codexel-pi.ts", "codexel-agent-trailer.zsh": "codexel-agent-trailer.zsh"} {
+				got, err := os.ReadFile(filepath.Join(home, ".pi", "agent", "extensions", "codexel", name))
+				if slices.Contains(tc.binaries, "pi") {
+					assertion.MustNoError(t, err)
+					want, err := hookScripts.ReadFile(src)
+					assertion.MustNoError(t, err)
+					assertion.Equal(t, got, want)
+				} else {
+					assertion.True(t, os.IsNotExist(err))
+				}
 			}
 		})
 	}

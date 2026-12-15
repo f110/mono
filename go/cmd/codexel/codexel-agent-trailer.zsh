@@ -1,8 +1,9 @@
 #!/bin/zsh
 # installed by codexel setup; reinstalling overwrites this file.
 #
-# Hook of the Bash tool of Claude Code. Adds the Agent and Agent-Session trailers by `jj-trailer --agent-session` to the
-# commits whose description is changed by the command.
+# Hook of the Bash tool of Claude Code and pi. Adds the Agent and Agent-Session trailers by `jj-trailer --agent-session`
+# to the commits whose description is changed by the command. The input is the JSON of the hook of Claude Code, and the
+# extension of pi gives tool_use_id and cwd in the same form.
 #   pre:  records the latest operation of the repository of cwd
 #   post: runs jj-trailer for the commits which are not visible at the recorded operation and whose description differs
 #         from the one at the recorded operation

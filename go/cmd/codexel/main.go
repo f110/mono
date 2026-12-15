@@ -45,11 +45,12 @@ const (
 	trailerHookScript  = "codexel-agent-trailer.zsh"
 	sessionHookScript  = "codexel-agent-session.zsh"
 	opencodePlugin     = "codexel-agent-session.js"
+	piExtension        = "codexel-pi.ts"
 	caValidity         = 10 * 365 * 24 * time.Hour
 	serverCertValidity = 365 * 24 * time.Hour
 )
 
-//go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh codexel-agent-session.js
+//go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh codexel-agent-session.js codexel-pi.ts
 var hookScripts embed.FS
 
 // agents are the coding agents configured by setup. Setup configures each agent whose Binary is found in PATH.
@@ -59,6 +60,7 @@ var agents = []struct {
 }{
 	{Binary: "claude", Setup: setupClaude},
 	{Binary: "opencode", Setup: setupOpencode},
+	{Binary: "pi", Setup: setupPi},
 }
 
 // claudeHooks are the hooks of Claude Code installed by setup. The script is run with Action as the argument if it is
@@ -468,6 +470,34 @@ func setupOpencode(ctx context.Context, home, mcpURL string) error {
 	}
 	if err := os.WriteFile(filepath.Join(dir, opencodePlugin), plugin, 0644); err != nil {
 		return xerrors.WithStack(err)
+	}
+	return nil
+}
+
+// setupPi registers the MCP to pi in the user level and writes the extension which labels the terminal of herdr-core
+// with the session and adds the Agent and Agent-Session trailers to ~/.pi/agent/extensions/codexel. The extension runs
+// the same trailer script as the hooks of Claude Code. Adding the MCP replaces the existing registration with the same
+// name.
+func setupPi(ctx context.Context, home, mcpURL string) error {
+	cmd := exec.CommandContext(ctx, "pi", "mcp", "add", mcpServerName, "--url", mcpURL)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return xerrors.WithStack(err)
+	}
+
+	dir := filepath.Join(home, ".pi", "agent", "extensions", "codexel")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return xerrors.WithStack(err)
+	}
+	for name, src := range map[string]string{"index.ts": piExtension, trailerHookScript: trailerHookScript} {
+		buf, err := hookScripts.ReadFile(src)
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), buf, 0644); err != nil {
+			return xerrors.WithStack(err)
+		}
 	}
 	return nil
 }
