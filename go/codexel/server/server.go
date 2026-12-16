@@ -625,7 +625,7 @@ func toCoreAgent(t *herdrcore.Terminal, workspaces []*api.Workspace) *api.Agent 
 		}
 	}
 	cwd := t.Cwd
-	if t.Foreground != nil {
+	if t.Foreground != nil && t.Foreground.Cwd != "" {
 		cwd = t.Foreground.Cwd
 	}
 	workspaceID := t.Labels[labelHerdrSpace]

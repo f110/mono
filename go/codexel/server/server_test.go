@@ -398,14 +398,15 @@ func TestHerdrCore(t *testing.T) {
 			`{"address":"t1","argv":["/bin/zsh"],"cwd":"/repo","state":"live","status":{"app":"claude-code","state":"working"},"title":"Claude Code",` +
 			`"labels":{"herdr.space":"sp2","herdr.tab":"tb1","agent_session.agent":"claude","agent_session.value":"sess"},"foreground":{"pid":10,"name":"claude","argv":["claude"],"cwd":"/repo/sub"}},` +
 			`{"address":"t2","argv":["/bin/zsh"],"cwd":"/repo","state":"live","status":null,"labels":{}},` +
-			`{"address":"t3","argv":["codex"],"cwd":"/repo","state":"live","status":{"app":"codex","state":"blocked"},"labels":{"herdr.space":"sp1"}}]}`
+			`{"address":"t3","argv":["codex"],"cwd":"/repo","state":"live","status":{"app":"codex","state":"blocked"},"labels":{"herdr.space":"sp1"}},` +
+			`{"address":"t5","argv":["/bin/zsh"],"cwd":"/repo","state":"live","status":{"app":"claude-code","state":"idle"},"labels":{},"foreground":{"pid":11,"name":"claude","argv":["claude"],"cwd":""}}]}`
 		core, _ := startHerdrCore(t, map[string][]string{"terminal.list": {terminals}, "doc.get": {spaces}})
 		h := NewAgentHandler(nil, core, nil, nil, "")
 
 		res, err := h.List(t.Context(), connect.NewRequest(&api.RequestListAgents{}))
 		assertion.MustNoError(t, err)
 		agents := res.Msg.GetAgents()
-		assertion.MustLen(t, agents, 2)
+		assertion.MustLen(t, agents, 3)
 		assertion.Equal(t, agents[0].GetPaneId(), "t1")
 		assertion.Equal(t, agents[0].GetWorkspaceId(), "sp2")
 		assertion.Equal(t, agents[0].GetWorkspaceLabel(), "mono")
@@ -420,6 +421,7 @@ func TestHerdrCore(t *testing.T) {
 		assertion.Equal(t, agents[1].GetKind(), "codex")
 		assertion.Equal(t, agents[1].GetSessionId(), "")
 		assertion.Equal(t, agents[1].GetStatus(), api.AgentStatus_AGENT_STATUS_BLOCKED)
+		assertion.Equal(t, agents[2].GetCwd(), "/repo")
 	})
 
 	t.Run("List workspaces", func(t *testing.T) {
