@@ -550,15 +550,15 @@ const Version = "1"
 		return res
 	}
 	assertion.Equal(t, toSymbols(res.Msg.GetSymbols()), []symbol{
-		{Name: "(*Other).Do", Kind: "method", Line: 14, Start: 16, End: 18},
-		{Name: "List", Kind: "struct", Line: 3, Start: 5, End: 9, Children: []symbol{
-			{Name: "Len", Kind: "method", Line: 12, Start: 17, End: 20},
-			{Name: "Name", Kind: "field", Line: 5, Start: 1, End: 5},
-			{Name: "Push", Kind: "method", Line: 10, Start: 18, End: 22},
-			{Name: "values", Kind: "field", Line: 4, Start: 1, End: 7},
-		}},
-		{Name: "New", Kind: "function", Line: 8, Start: 5, End: 8},
 		{Name: "Version", Kind: "constant", Line: 16, Start: 6, End: 13},
+		{Name: "List", Kind: "struct", Line: 3, Start: 5, End: 9, Children: []symbol{
+			{Name: "Name", Kind: "field", Line: 5, Start: 1, End: 5},
+			{Name: "values", Kind: "field", Line: 4, Start: 1, End: 7},
+			{Name: "Len", Kind: "method", Line: 12, Start: 17, End: 20},
+			{Name: "Push", Kind: "method", Line: 10, Start: 18, End: 22},
+		}},
+		{Name: "(*Other).Do", Kind: "method", Line: 14, Start: 16, End: 18},
+		{Name: "New", Kind: "function", Line: 8, Start: 5, End: 8},
 	})
 }
 

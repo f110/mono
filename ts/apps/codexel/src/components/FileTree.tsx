@@ -416,9 +416,10 @@ const LocationList = ({
   )
 }
 
-// StructurePanel shows the symbols declared in the Go file sorted by the name. The methods are shown under the type of
-// the receiver, and the symbols which have the children can be folded. The line of the symbol clicked is passed to
-// onJump. The symbols are available only while navigable is true because gopls analyzes the files of the working copy.
+// StructurePanel shows the symbols declared in the Go file grouped by the kind and sorted by the name in each group.
+// The methods are shown under the type of the receiver, and the symbols which have the children can be folded. The line
+// of the symbol clicked is passed to onJump. The symbols are available only while navigable is true because gopls
+// analyzes the files of the working copy.
 const StructurePanel = ({
   repoPath,
   revision,

@@ -911,6 +911,10 @@ func (h *RepositoryHandler) languageServer(ctx context.Context, repo *jujutsu.Re
 // without the type parameters and the name of the method.
 var methodName = regexp.MustCompile(`^\(\*?([^)\[]+)(?:\[[^)]*\])?\)\.(.+)$`)
 
+// symbolKindOrder is the order of the kinds of the symbols in the same level. The kinds follow the order of the
+// declarations in the Go file, and the types are in the same group because all of them are declared by type.
+var symbolKindOrder = map[string]int{"constant": 1, "variable": 2, "struct": 3, "interface": 3, "class": 3, "field": 4, "method": 5, "function": 6}
+
 var rebaseSources = map[api.RebaseSource]jujutsu.RebaseSource{
 	api.RebaseSource_REBASE_SOURCE_REVISIONS:   jujutsu.RebaseRevisions,
 	api.RebaseSource_REBASE_SOURCE_DESCENDANTS: jujutsu.RebaseSourceDescendants,
@@ -1099,11 +1103,10 @@ func fileEvents(root string, diffs []*jujutsu.FileDiff) []lsp.FileEvent {
 	return events
 }
 
-// toSourceLocations returns the locations in root with the content of the lines. The locations outside of root (e.g.
-// the standard library) are excluded because the file browser can't show them.
-// toDocumentSymbols converts the symbols of gopls sorted by the name. gopls returns the methods as the symbols next to
-// the type of the receiver with the name like (*T).Name, so the methods are moved to the children of the type with the
-// name of the method. The methods of the type declared in the other file are kept as they are.
+// toDocumentSymbols converts the symbols of gopls grouped by the kind and sorted by the name in each group. gopls
+// returns the methods as the symbols next to the type of the receiver with the name like (*T).Name, so the methods are
+// moved to the children of the type with the name of the method. The methods of the type declared in the other file
+// are kept as they are.
 func toDocumentSymbols(symbols []lsp.DocumentSymbol) []*api.DocumentSymbol {
 	res := make([]*api.DocumentSymbol, 0, len(symbols))
 	types := make(map[string]*api.DocumentSymbol)
@@ -1138,11 +1141,17 @@ func toDocumentSymbols(symbols []lsp.DocumentSymbol) []*api.DocumentSymbol {
 
 func sortDocumentSymbols(symbols []*api.DocumentSymbol) []*api.DocumentSymbol {
 	slices.SortStableFunc(symbols, func(a, b *api.DocumentSymbol) int {
-		return cmp.Or(strings.Compare(strings.ToLower(a.GetName()), strings.ToLower(b.GetName())), strings.Compare(a.GetName(), b.GetName()))
+		return cmp.Or(
+			cmp.Compare(symbolKindOrder[a.GetKind()], symbolKindOrder[b.GetKind()]),
+			strings.Compare(strings.ToLower(a.GetName()), strings.ToLower(b.GetName())),
+			strings.Compare(a.GetName(), b.GetName()),
+		)
 	})
 	return symbols
 }
 
+// toSourceLocations returns the locations in root with the content of the lines. The locations outside of root (e.g.
+// the standard library) are excluded because the file browser can't show them.
 func toSourceLocations(root string, locations []lsp.Location) ([]*api.SourceLocation, error) {
 	roots := []string{root}
 	if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != root {
