@@ -174,7 +174,7 @@ func TestSearchFiles(t *testing.T) {
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "a.go"), []byte("package a\n\nfunc (a) Foo() {}\n"), 0644))
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "many.txt"), []byte(strings.Repeat("x\n", maxSearchMatches+1)), 0644))
 	runCommand(t, repo, "jj", "util", "snapshot")
-	h :=NewRepositoryHandler(newConfig(t, repo))
+	h := NewRepositoryHandler(newConfig(t, repo))
 
 	search := func(pattern string, regex bool) (*api.ResponseSearchFiles, error) {
 		res, err := h.SearchFiles(t.Context(), connect.NewRequest(api.RequestSearchFiles_builder{
@@ -484,6 +484,81 @@ func TestGetSemanticTokens(t *testing.T) {
 		{Start: 35, End: 42, Type: "namespace"},
 		{Start: 51, End: 52, Type: "parameter"},
 		{Start: 62, End: 63, Type: "variable"},
+	})
+}
+
+func TestGetDocumentSymbols(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+	if _, err := exec.LookPath("gopls"); err != nil {
+		t.Skipf("Skip %s because gopls is not found", t.Name())
+	}
+
+	repo, _ := newStackRepository(t)
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.com/x\n\ngo 1.21\n"), 0644))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "a.go"), []byte(`package x
+
+type List[T any] struct {
+	values []T
+	Name   string
+}
+
+func New() *List[int] { return nil }
+
+func (l *List[T]) Push(v T) {}
+
+func (l List[T]) Len() int { return 0 }
+
+func (o *Other) Do() {}
+
+const Version = "1"
+`), 0644))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(repo, "b.go"), []byte("package x\n\ntype Other struct{}\n"), 0644))
+	h := NewRepositoryHandler(newConfig(t, repo))
+	t.Cleanup(func() {
+		for _, v := range h.languageServers {
+			_ = v.client.Close()
+		}
+	})
+	wc := runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@", "--template=commit_id.short()")
+
+	req := api.RequestGetDocumentSymbols_builder{Path: new(repo), Revision: new(wc), File: new("a.go")}.Build()
+	res, err := h.GetDocumentSymbols(t.Context(), connect.NewRequest(req))
+	assertion.MustNoError(t, err)
+	type symbol struct {
+		Name     string
+		Kind     string
+		Line     int32
+		Start    int32
+		End      int32
+		Children []symbol
+	}
+	var toSymbols func([]*api.DocumentSymbol) []symbol
+	toSymbols = func(symbols []*api.DocumentSymbol) []symbol {
+		var res []symbol
+		for _, v := range symbols {
+			res = append(res, symbol{
+				Name:     v.GetName(),
+				Kind:     v.GetKind(),
+				Line:     v.GetLine(),
+				Start:    v.GetStartCharacter(),
+				End:      v.GetEndCharacter(),
+				Children: toSymbols(v.GetChildren()),
+			})
+		}
+		return res
+	}
+	assertion.Equal(t, toSymbols(res.Msg.GetSymbols()), []symbol{
+		{Name: "(*Other).Do", Kind: "method", Line: 14, Start: 16, End: 18},
+		{Name: "List", Kind: "struct", Line: 3, Start: 5, End: 9, Children: []symbol{
+			{Name: "Len", Kind: "method", Line: 12, Start: 17, End: 20},
+			{Name: "Name", Kind: "field", Line: 5, Start: 1, End: 5},
+			{Name: "Push", Kind: "method", Line: 10, Start: 18, End: 22},
+			{Name: "values", Kind: "field", Line: 4, Start: 1, End: 7},
+		}},
+		{Name: "New", Kind: "function", Line: 8, Start: 5, End: 8},
+		{Name: "Version", Kind: "constant", Line: 16, Start: 6, End: 13},
 	})
 }
 

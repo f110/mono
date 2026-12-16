@@ -1,12 +1,14 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -722,6 +724,20 @@ func (h *RepositoryHandler) GetSemanticTokens(ctx context.Context, req *connect.
 	return connect.NewResponse(api.ResponseGetSemanticTokens_builder{Tokens: res}.Build()), nil
 }
 
+func (h *RepositoryHandler) GetDocumentSymbols(ctx context.Context, req *connect.Request[api.RequestGetDocumentSymbols]) (*connect.Response[api.ResponseGetDocumentSymbols], error) {
+	client, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
+	if err != nil {
+		return nil, err
+	}
+	symbols, err := client.DocumentSymbols(ctx, filepath.Join(req.Msg.GetPath(), req.Msg.GetFile()))
+	if resErr, ok := errors.AsType[*lsp.ResponseError](err); ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(resErr.Message))
+	} else if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return connect.NewResponse(api.ResponseGetDocumentSymbols_builder{Symbols: toDocumentSymbols(symbols)}.Build()), nil
+}
+
 func (h *RepositoryHandler) ListWorkspaces(ctx context.Context, req *connect.Request[api.RequestListRepositoryWorkspaces]) (*connect.Response[api.ResponseListRepositoryWorkspaces], error) {
 	repo, err := openedRepository(h.config, req.Msg.GetPath())
 	if err != nil {
@@ -890,6 +906,10 @@ func (h *RepositoryHandler) languageServer(ctx context.Context, repo *jujutsu.Re
 	}
 	return s.client, nil
 }
+
+// methodName matches the name of the method returned by gopls. The groups are the name of the type of the receiver
+// without the type parameters and the name of the method.
+var methodName = regexp.MustCompile(`^\(\*?([^)\[]+)(?:\[[^)]*\])?\)\.(.+)$`)
 
 var rebaseSources = map[api.RebaseSource]jujutsu.RebaseSource{
 	api.RebaseSource_REBASE_SOURCE_REVISIONS:   jujutsu.RebaseRevisions,
@@ -1081,6 +1101,48 @@ func fileEvents(root string, diffs []*jujutsu.FileDiff) []lsp.FileEvent {
 
 // toSourceLocations returns the locations in root with the content of the lines. The locations outside of root (e.g.
 // the standard library) are excluded because the file browser can't show them.
+// toDocumentSymbols converts the symbols of gopls sorted by the name. gopls returns the methods as the symbols next to
+// the type of the receiver with the name like (*T).Name, so the methods are moved to the children of the type with the
+// name of the method. The methods of the type declared in the other file are kept as they are.
+func toDocumentSymbols(symbols []lsp.DocumentSymbol) []*api.DocumentSymbol {
+	res := make([]*api.DocumentSymbol, 0, len(symbols))
+	types := make(map[string]*api.DocumentSymbol)
+	var methods [][]string
+	for _, v := range symbols {
+		s := api.DocumentSymbol_builder{
+			Name:           new(v.Name),
+			Kind:           new(v.Kind),
+			Line:           new(int32(v.Line + 1)),
+			StartCharacter: new(int32(v.StartCharacter)),
+			EndCharacter:   new(int32(v.EndCharacter)),
+			Children:       toDocumentSymbols(v.Children),
+		}.Build()
+		if m := methodName.FindStringSubmatch(v.Name); v.Kind == "method" && m != nil {
+			methods = append(methods, m)
+		}
+		res = append(res, s)
+		types[v.Name] = s
+	}
+	for _, m := range methods {
+		t, ok := types[m[1]]
+		if !ok {
+			continue
+		}
+		method := types[m[0]]
+		method.SetName(m[2])
+		t.SetChildren(sortDocumentSymbols(append(t.GetChildren(), method)))
+		res = slices.DeleteFunc(res, func(s *api.DocumentSymbol) bool { return s == method })
+	}
+	return sortDocumentSymbols(res)
+}
+
+func sortDocumentSymbols(symbols []*api.DocumentSymbol) []*api.DocumentSymbol {
+	slices.SortStableFunc(symbols, func(a, b *api.DocumentSymbol) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.GetName()), strings.ToLower(b.GetName())), strings.Compare(a.GetName(), b.GetName()))
+	})
+	return symbols
+}
+
 func toSourceLocations(root string, locations []lsp.Location) ([]*api.SourceLocation, error) {
 	roots := []string{root}
 	if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != root {

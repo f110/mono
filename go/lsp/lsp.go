@@ -42,6 +42,11 @@ var (
 	semanticTokenModifiers = []string{
 		"declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary",
 	}
+	// symbolKinds is the names of SymbolKind of the protocol. SymbolKind is the index from 1.
+	symbolKinds = []string{
+		"file", "module", "namespace", "package", "class", "method", "property", "field", "constructor", "enum", "interface", "function", "variable",
+		"constant", "string", "number", "boolean", "array", "object", "key", "null", "enumMember", "struct", "event", "operator", "typeParameter",
+	}
 )
 
 // Client is the connection to the language server. The positions are the lines and the characters counted in UTF-16
@@ -137,6 +142,15 @@ func (c *Client) SemanticTokens(ctx context.Context, path string) ([]SemanticTok
 	return decodeSemanticTokens(res.Data, c.legend), nil
 }
 
+// DocumentSymbols returns the symbols declared in the file. The symbols declared in the symbol are its children.
+func (c *Client) DocumentSymbols(ctx context.Context, path string) ([]DocumentSymbol, error) {
+	var res []documentSymbol
+	if err := c.call(ctx, "textDocument/documentSymbol", map[string]any{"textDocument": textDocumentIdentifier{URI: fileURI(path)}}, &res); err != nil {
+		return nil, err
+	}
+	return toDocumentSymbols(res), nil
+}
+
 // DidChangeWatchedFiles notifies the language server of the changes of the files which are not opened.
 func (c *Client) DidChangeWatchedFiles(events []FileEvent) error {
 	type fileEvent struct {
@@ -188,6 +202,7 @@ func (c *Client) initialize(ctx context.Context, dir string, options map[string]
 					"tokenModifiers": semanticTokenModifiers,
 					"formats":        []string{"relative"},
 				},
+				"documentSymbol": map[string]bool{"hierarchicalDocumentSymbolSupport": true},
 			},
 		},
 	}
@@ -348,6 +363,18 @@ type SemanticToken struct {
 	Modifiers []string
 }
 
+// DocumentSymbol is the symbol declared in the file. Line, StartCharacter and EndCharacter are the range of the name.
+// Line is counted from 0, and the characters are counted in UTF-16 code units. Kind is the name of SymbolKind defined
+// by the protocol (e.g. struct, method and field), and is empty if it is unknown.
+type DocumentSymbol struct {
+	Name           string
+	Kind           string
+	Line           int
+	StartCharacter int
+	EndCharacter   int
+	Children       []DocumentSymbol
+}
+
 // ResponseError is the error returned by the language server for the request.
 type ResponseError struct {
 	Code    int    `json:"code"`
@@ -406,6 +433,13 @@ type locationOrLink struct {
 	Range                lspRange  `json:"range"`
 	TargetURI            string    `json:"targetUri"`
 	TargetSelectionRange *lspRange `json:"targetSelectionRange"`
+}
+
+type documentSymbol struct {
+	Name           string           `json:"name"`
+	Kind           int              `json:"kind"`
+	SelectionRange lspRange         `json:"selectionRange"`
+	Children       []documentSymbol `json:"children"`
 }
 
 func readMessage(r *bufio.Reader) (*message, error) {
@@ -508,4 +542,26 @@ func decodeSemanticTokens(data []int, legend semanticTokensLegend) []SemanticTok
 		tokens = append(tokens, t)
 	}
 	return tokens
+}
+
+func toDocumentSymbols(symbols []documentSymbol) []DocumentSymbol {
+	if len(symbols) == 0 {
+		return nil
+	}
+	res := make([]DocumentSymbol, 0, len(symbols))
+	for _, v := range symbols {
+		var kind string
+		if v.Kind >= 1 && v.Kind <= len(symbolKinds) {
+			kind = symbolKinds[v.Kind-1]
+		}
+		res = append(res, DocumentSymbol{
+			Name:           v.Name,
+			Kind:           kind,
+			Line:           v.SelectionRange.Start.Line,
+			StartCharacter: v.SelectionRange.Start.Character,
+			EndCharacter:   v.SelectionRange.End.Character,
+			Children:       toDocumentSymbols(v.Children),
+		})
+	}
+	return res
 }

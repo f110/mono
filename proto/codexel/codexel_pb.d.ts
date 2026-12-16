@@ -2369,6 +2369,97 @@ export declare type SemanticToken = Message<"mono.codexel.SemanticToken"> & {
 export declare const SemanticTokenSchema: GenMessage<SemanticToken>;
 
 /**
+ * @generated from message mono.codexel.RequestGetDocumentSymbols
+ */
+export declare type RequestGetDocumentSymbols = Message<"mono.codexel.RequestGetDocumentSymbols"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * revision is the commit ID of the working copy.
+   *
+   * @generated from field: string revision = 2;
+   */
+  revision: string;
+
+  /**
+   * file is the path of the file relative to the root of the workspace.
+   *
+   * @generated from field: string file = 3;
+   */
+  file: string;
+};
+
+/**
+ * Describes the message mono.codexel.RequestGetDocumentSymbols.
+ * Use `create(RequestGetDocumentSymbolsSchema)` to create a new message.
+ */
+export declare const RequestGetDocumentSymbolsSchema: GenMessage<RequestGetDocumentSymbols>;
+
+/**
+ * @generated from message mono.codexel.ResponseGetDocumentSymbols
+ */
+export declare type ResponseGetDocumentSymbols = Message<"mono.codexel.ResponseGetDocumentSymbols"> & {
+  /**
+   * @generated from field: repeated mono.codexel.DocumentSymbol symbols = 1;
+   */
+  symbols: DocumentSymbol[];
+};
+
+/**
+ * Describes the message mono.codexel.ResponseGetDocumentSymbols.
+ * Use `create(ResponseGetDocumentSymbolsSchema)` to create a new message.
+ */
+export declare const ResponseGetDocumentSymbolsSchema: GenMessage<ResponseGetDocumentSymbols>;
+
+/**
+ * DocumentSymbol is the symbol declared in the file. line is the line number of the name from 1. start_character and
+ * end_character are the offsets of the name in the line counted in UTF-16 code units from 0. kind is the name of
+ * SymbolKind defined by LSP (e.g. struct, method and field).
+ *
+ * @generated from message mono.codexel.DocumentSymbol
+ */
+export declare type DocumentSymbol = Message<"mono.codexel.DocumentSymbol"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: int32 line = 3;
+   */
+  line: number;
+
+  /**
+   * @generated from field: int32 start_character = 4;
+   */
+  startCharacter: number;
+
+  /**
+   * @generated from field: int32 end_character = 5;
+   */
+  endCharacter: number;
+
+  /**
+   * @generated from field: repeated mono.codexel.DocumentSymbol children = 6;
+   */
+  children: DocumentSymbol[];
+};
+
+/**
+ * Describes the message mono.codexel.DocumentSymbol.
+ * Use `create(DocumentSymbolSchema)` to create a new message.
+ */
+export declare const DocumentSymbolSchema: GenMessage<DocumentSymbol>;
+
+/**
  * @generated from message mono.codexel.ConflictedFile
  */
 export declare type ConflictedFile = Message<"mono.codexel.ConflictedFile"> & {
@@ -5170,6 +5261,18 @@ export declare const RepositoryService: GenService<{
     methodKind: "unary";
     input: typeof RequestGetSemanticTokensSchema;
     output: typeof ResponseGetSemanticTokensSchema;
+  },
+  /**
+   * GetDocumentSymbols returns the symbols declared in the file by gopls. The symbols are sorted by the name, and the
+   * methods are the children of the type of the receiver declared in the file. The constraints of the file are the same
+   * as FindLocations.
+   *
+   * @generated from rpc mono.codexel.RepositoryService.GetDocumentSymbols
+   */
+  getDocumentSymbols: {
+    methodKind: "unary";
+    input: typeof RequestGetDocumentSymbolsSchema;
+    output: typeof ResponseGetDocumentSymbolsSchema;
   },
   /**
    * ListWorkspaces returns the workspaces of jj.

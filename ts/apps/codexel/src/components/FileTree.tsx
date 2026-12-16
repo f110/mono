@@ -21,7 +21,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import SearchIcon from '@mui/icons-material/Search'
-import { LocationKind, RepositoryService, type SearchMatch, type SourceLocation } from '../connect/codexel_pb.js'
+import { LocationKind, RepositoryService, type DocumentSymbol, type SearchMatch, type SourceLocation } from '../connect/codexel_pb.js'
 import {
   fileBrowserState,
   fileLocation,
@@ -118,6 +118,9 @@ export const FileTreePanel = ({
 }
 
 const decoder = new TextDecoder()
+
+// structureKey is the key of the local storage which keeps whether the structure panel is open.
+const structureKey = 'codexel.files.structure'
 
 // SymbolRange is the identifier in the line. line is from 1, and start and end are the offsets in the line counted in
 // UTF-16 code units.
@@ -412,6 +415,109 @@ const LocationList = ({
   )
 }
 
+// StructurePanel shows the symbols declared in the Go file sorted by the name. The methods are shown under the type of
+// the receiver, and the symbols which have the children can be folded. The line of the symbol clicked is passed to
+// onJump. The symbols are available only while navigable is true because gopls analyzes the files of the working copy.
+const StructurePanel = ({
+  repoPath,
+  revision,
+  file,
+  navigable,
+  onJump,
+}: {
+  repoPath: string
+  revision: string
+  file: string
+  navigable: boolean
+  onJump: (line: number) => void
+}) => {
+  const go = file.endsWith('.go')
+  const { data, error } = useQuery(
+    RepositoryService.method.getDocumentSymbols,
+    { path: repoPath, revision, file },
+    { enabled: go && navigable, staleTime: Infinity, retry: false },
+  )
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  const toggle = (key: string) =>
+    setFolded((s) => {
+      const next = new Set(s)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
+  const rows = (symbols: DocumentSymbol[], depth: number, parent: string): ReactNode[] =>
+    symbols.flatMap((s) => {
+      const key = `${parent}/${s.name}`
+      const foldable = s.children.length > 0
+      return [
+        <Box
+          key={key}
+          onClick={() => onJump(s.line)}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            pl: 1 + depth * 2,
+            fontFamily: 'monospace',
+            fontSize: 13,
+            lineHeight: '24px',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            '&:hover': { bgcolor: 'action.hover' },
+          }}
+        >
+          {foldable ? (
+            <IconButton
+              size="small"
+              sx={{ p: 0 }}
+              onClick={(e) => {
+                e.stopPropagation()
+                toggle(key)
+              }}
+            >
+              {folded.has(key) ? <ChevronRightIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
+            </IconButton>
+          ) : (
+            <Box sx={{ width: 16, flexShrink: 0 }} />
+          )}
+          {s.name}
+          <Typography component="span" variant="caption" color="text.secondary">
+            {s.kind}
+          </Typography>
+        </Box>,
+        ...(foldable && !folded.has(key) ? rows(s.children, depth + 1, key) : []),
+      ]
+    })
+
+  return (
+    <Box sx={{ width: 280, flexShrink: 0, overflow: 'auto', borderLeft: 1, borderColor: 'divider', py: 0.5 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ px: 1, pb: 0.5 }}>
+        Structure
+      </Typography>
+      {!go ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+          The structure is available only for the Go files.
+        </Typography>
+      ) : !navigable ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+          The structure is available only at the working copy (@). Open the file from the tree of @.
+        </Typography>
+      ) : error ? (
+        <Typography variant="body2" color="error" sx={{ px: 1 }}>
+          {error.message}
+        </Typography>
+      ) : !data ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
+          Loading...
+        </Typography>
+      ) : (
+        rows(data.symbols, 0, '')
+      )}
+    </Box>
+  )
+}
+
 // FileSearchDialog searches the content of the files at the revision. The pattern is searched by Enter as the substring,
 // or as the regular expression while regex is on. ↑/↓ moves and Enter opens the line passed to onOpen.
 const FileSearchDialog = ({
@@ -634,6 +740,15 @@ export const useFileBrowser = ({
   const [preview, setPreview] = useState(true)
   const [symbol, setSymbol] = useState<SelectedSymbol>()
   const [searching, setSearching] = useState(false)
+  const [structure, setStructure] = useState(() => localStorage.getItem(structureKey) === 'true')
+  const toggleStructure = useCallback(
+    () =>
+      setStructure((s) => {
+        localStorage.setItem(structureKey, String(!s))
+        return !s
+      }),
+    [],
+  )
   const search = useCallback(() => setSearching(true), [])
   const treeRevision = hidden ? workingCopy : revision
   const { nodes, filter, setFilter, toggle, expand } = useFileTree(repoPath, treeRevision?.commitId, active ? parentDirs(active.file) : [])
@@ -792,6 +907,9 @@ export const useFileBrowser = ({
         case 's':
           setSearching(true)
           break
+        case 'S':
+          toggleStructure()
+          break
         case '/':
           filterRef.current?.focus()
           break
@@ -806,7 +924,7 @@ export const useFileBrowser = ({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [hidden, nodes, selected, toggle, tabs, active, open, close, onClose])
+  }, [hidden, nodes, selected, toggle, tabs, active, open, close, onClose, toggleStructure])
 
   const tree = treeRevision && (
     <Box sx={{ width: 280, flexShrink: 0, overflow: 'auto', borderRight: 1, borderColor: 'divider' }}>
@@ -874,6 +992,9 @@ export const useFileBrowser = ({
           />
         ))}
       </Tabs>
+      <ToggleButton size="small" value="structure" selected={structure} onChange={toggleStructure} title="S" sx={{ py: 0.25, ml: 1, flexShrink: 0 }}>
+        Structure
+      </ToggleButton>
       <Button size="small" sx={{ mx: 1, flexShrink: 0 }} onClick={closeAll}>
         Close all
       </Button>
@@ -881,46 +1002,58 @@ export const useFileBrowser = ({
   )
 
   const content = (
-    <Box
-      ref={contentRef}
-      onScroll={(e) => {
-        if (active && !hidden) {
-          scrolls.current.set(active.file, e.currentTarget.scrollTop)
-        }
-      }}
-      sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}
-    >
-      {revision && active ? (
-        <FileView
-          key={`${revision.commitId}:${active.file}:${active.seq}`}
+    <Stack direction="row" sx={{ flex: 1, minHeight: 0 }}>
+      <Box
+        ref={contentRef}
+        onScroll={(e) => {
+          if (active && !hidden) {
+            scrolls.current.set(active.file, e.currentTarget.scrollTop)
+          }
+        }}
+        sx={{ flex: 1, minWidth: 0, overflow: 'auto' }}
+      >
+        {revision && active ? (
+          <FileView
+            key={`${revision.commitId}:${active.file}:${active.seq}`}
+            repoPath={repoPath}
+            revision={revision.commitId}
+            file={active.file}
+            scrollRef={contentRef}
+            scrollTop={active.scrollTop}
+            line={active.line}
+            symbol={symbol?.file === active.file && symbol.commitId === revision.commitId ? symbol : undefined}
+            preview={preview}
+            onTogglePreview={() => setPreview((p) => !p)}
+            onHistory={() => onHistory(active.file)}
+            onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
+            semantic={active.file.endsWith('.go') && revision.commitId === workingCopy?.commitId}
+          />
+        ) : (
+          <Typography color="text.secondary" sx={{ p: 2 }}>
+            Select the file from the tree
+          </Typography>
+        )}
+        {symbol && symbol.commitId === revision?.commitId && (
+          <SymbolMenu
+            repoPath={repoPath}
+            symbol={symbol}
+            navigable={symbol.commitId === workingCopy?.commitId}
+            onJump={(l) => open(l.file, l.line)}
+            onClose={() => setSymbol(undefined)}
+          />
+        )}
+      </Box>
+      {structure && revision && active && (
+        <StructurePanel
+          key={active.file}
           repoPath={repoPath}
           revision={revision.commitId}
           file={active.file}
-          scrollRef={contentRef}
-          scrollTop={active.scrollTop}
-          line={active.line}
-          symbol={symbol?.file === active.file && symbol.commitId === revision.commitId ? symbol : undefined}
-          preview={preview}
-          onTogglePreview={() => setPreview((p) => !p)}
-          onHistory={() => onHistory(active.file)}
-          onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
-          semantic={active.file.endsWith('.go') && revision.commitId === workingCopy?.commitId}
-        />
-      ) : (
-        <Typography color="text.secondary" sx={{ p: 2 }}>
-          Select the file from the tree
-        </Typography>
-      )}
-      {symbol && symbol.commitId === revision?.commitId && (
-        <SymbolMenu
-          repoPath={repoPath}
-          symbol={symbol}
-          navigable={symbol.commitId === workingCopy?.commitId}
-          onJump={(l) => open(l.file, l.line)}
-          onClose={() => setSymbol(undefined)}
+          navigable={revision.commitId === workingCopy?.commitId}
+          onJump={(line) => open(active.file, line)}
         />
       )}
-    </Box>
+    </Stack>
   )
 
   const searchDialog = searching && treeRevision && (

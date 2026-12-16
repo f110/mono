@@ -123,6 +123,7 @@ const screens: { routeId: string; sections: Section[] }[] = [
           ['x', 'Close the tab'],
           ['m', 'Toggle the preview of Markdown'],
           ['s', 'Search the files'],
+          ['S', 'Toggle the structure of the file'],
           ['/', 'Focus the filter'],
           ['1 / Esc', 'Show the log'],
         ],

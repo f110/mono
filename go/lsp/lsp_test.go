@@ -196,6 +196,44 @@ func TestSemanticTokens(t *testing.T) {
 	})
 }
 
+func TestDocumentSymbols(t *testing.T) {
+	c, s := newFakeClient(t)
+
+	type result struct {
+		symbols []DocumentSymbol
+		err     error
+	}
+	done := make(chan result)
+	go func() {
+		symbols, err := c.DocumentSymbols(t.Context(), "/src/mono/main.go")
+		done <- result{symbols, err}
+	}()
+
+	req := s.read(t)
+	assertion.Equal[any](t, req["method"], "textDocument/documentSymbol")
+	assertion.Equal[any](t, req["params"], map[string]any{"textDocument": map[string]any{"uri": "file:///src/mono/main.go"}})
+	nameRange := func(line, start, end int) map[string]any {
+		return map[string]any{"start": map[string]int{"line": line, "character": start}, "end": map[string]int{"line": line, "character": end}}
+	}
+	s.write(t, map[string]any{"jsonrpc": "2.0", "id": req["id"], "result": []any{
+		map[string]any{"name": "Client", "kind": 23, "range": nameRange(2, 0, 30), "selectionRange": nameRange(2, 5, 11), "children": []any{
+			map[string]any{"name": "cmd", "kind": 8, "range": nameRange(3, 1, 10), "selectionRange": nameRange(3, 1, 4)},
+		}},
+		map[string]any{"name": "(*Client).Close", "kind": 6, "range": nameRange(6, 0, 40), "selectionRange": nameRange(6, 18, 23)},
+		map[string]any{"name": "unknown", "kind": 100, "range": nameRange(8, 0, 10), "selectionRange": nameRange(8, 4, 11)},
+	}})
+
+	res := <-done
+	assertion.MustNoError(t, res.err)
+	assertion.Equal(t, res.symbols, []DocumentSymbol{
+		{Name: "Client", Kind: "struct", Line: 2, StartCharacter: 5, EndCharacter: 11, Children: []DocumentSymbol{
+			{Name: "cmd", Kind: "field", Line: 3, StartCharacter: 1, EndCharacter: 4},
+		}},
+		{Name: "(*Client).Close", Kind: "method", Line: 6, StartCharacter: 18, EndCharacter: 23},
+		{Name: "unknown", Line: 8, StartCharacter: 4, EndCharacter: 11},
+	})
+}
+
 func TestParseLocations(t *testing.T) {
 	cases := []struct {
 		name string

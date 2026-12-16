@@ -110,6 +110,10 @@ service RepositoryService {
   // GetSemanticTokens returns the tokens of the file classified by gopls. The constraints of the file are the same as
   // FindLocations.
   rpc GetSemanticTokens(RequestGetSemanticTokens) returns (ResponseGetSemanticTokens);
+  // GetDocumentSymbols returns the symbols declared in the file by gopls. The symbols are sorted by the name, and the
+  // methods are the children of the type of the receiver declared in the file. The constraints of the file are the same
+  // as FindLocations.
+  rpc GetDocumentSymbols(RequestGetDocumentSymbols) returns (ResponseGetDocumentSymbols);
 
   // ListWorkspaces returns the workspaces of jj.
   rpc ListWorkspaces(RequestListRepositoryWorkspaces) returns (ResponseListRepositoryWorkspaces);
@@ -823,6 +827,30 @@ message SemanticToken {
   int32           end_character   = 3;
   string          type            = 4;
   repeated string modifiers       = 5;
+}
+
+message RequestGetDocumentSymbols {
+  string path = 1;
+  // revision is the commit ID of the working copy.
+  string revision = 2;
+  // file is the path of the file relative to the root of the workspace.
+  string file = 3;
+}
+
+message ResponseGetDocumentSymbols {
+  repeated DocumentSymbol symbols = 1;
+}
+
+// DocumentSymbol is the symbol declared in the file. line is the line number of the name from 1. start_character and
+// end_character are the offsets of the name in the line counted in UTF-16 code units from 0. kind is the name of
+// SymbolKind defined by LSP (e.g. struct, method and field).
+message DocumentSymbol {
+  string                  name            = 1;
+  string                  kind            = 2;
+  int32                   line            = 3;
+  int32                   start_character = 4;
+  int32                   end_character   = 5;
+  repeated DocumentSymbol children        = 6;
 }
 
 message ConflictedFile {
