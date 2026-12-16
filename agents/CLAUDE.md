@@ -49,5 +49,7 @@
 
 ## 変更のマージ・破棄後
 
-- 不要になっているのでjj workspaceは削除する。チェックアウトしたツリーも削除する
+- Bazelを使用していてサーバープロセスが生きている場合は終了する。
+    - 対象のjj workspaceのディレクトリで `bazel shutdown` を実行する
+- 不要になっているのでjj workspaceは `jj workspace remove` で削除する。
 - 起動したエージェントを終了する (`hc kill ticket-<N>`、終了後に `hc rm ticket-<N>`)
