@@ -8,7 +8,7 @@ Prime the context for the **Build** project (the in-house CI tool) so the *next*
 
 # Steps
 
-1. Read `docs/build.md` in full. This is the cross-cutting architecture doc covering `go/build` (backend), `ts/apps/build` (frontend), and `proto/build` (schema).
+1. Read `../../docs/build/build.md` in full. This is the cross-cutting architecture doc covering `go/build` (backend), `ts/apps/build` (frontend), and `proto/build` (schema).
 
 2. Do **not** start any work: don't read source files, run builds, or make changes yet.
 
@@ -16,5 +16,5 @@ Prime the context for the **Build** project (the in-house CI tool) so the *next*
 
 # Notes
 
-- Keep stage 1 minimal: only `docs/build.md`. Pull in specific source under `go/build`, `proto/build`, or `ts/apps/build` on demand once the task arrives.
-- `docs/build.md` is the single source of truth; don't copy its content elsewhere.
+- Keep stage 1 minimal: only `../../docs/build/build.md`. Pull in specific source under `go/build`, `proto/build`, or `ts/apps/build` on demand once the task arrives.
+- `../../docs/build/build.md` is the single source of truth; don't copy its content elsewhere.

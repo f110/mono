@@ -3,30 +3,30 @@
 自作のCIツール。Bazelの `test` / `run` を Kubernetes Job として実行するためのシステム。GitHub の Webhook
 や手動操作をトリガーにビルドを起動し、ログ・テスト結果を保存して Web ダッシュボードで閲覧できる。
 
-このドキュメントは `go/build`（バックエンド）、`ts/apps/build`（フロントエンド）、`proto/build`（スキーマ）の
+このドキュメントは `../../go/build`（バックエンド）、`ts/apps/build`（フロントエンド）、`proto/build`（スキーマ）の
 3 つを横断してアーキテクチャを記述する。
 
 ## 全体像
 
-![Build システムのアーキテクチャ図](./build_architecture.svg)
+![Build システムのアーキテクチャ図](build_architecture.svg)
 
 主要なバイナリは 2 つ。
 
-- **builder** (`go/build/cmd/builder`): 中核プロセス。API サーバー、Webhook 受信、ビルドのコーディネート、
+- **builder** (`../../go/build/cmd/builder`): 中核プロセス。API サーバー、Webhook 受信、ビルドのコーディネート、
   各種ワーカーを 1 プロセス内で起動する。複数レプリカで動かし、
   リーダー選出で実際にビルドを駆動するワーカーを 1 つに絞る。
-- **bff** (`go/build/cmd/bff`): ブラウザ向けの Backend For Frontend。Connect プロトコルを話し、内部では
+- **bff** (`../../go/build/cmd/bff`): ブラウザ向けの Backend For Frontend。Connect プロトコルを話し、内部では
   builder の gRPC API と git-data-service を呼び出す。
 
 補助バイナリとして **buildctl**（CLI クライアント）、**sidecar**（Job 内で clone / 認証 / レポート生成を行う）、
 **git-data-service**（`build` のサブコマンド。builder に登録されたリポジトリを gRPC で提供する）、
 **git-data-updater**（`build` のサブコマンド。git-data-service のリポジトリを定期 fetch する）がある。
 
-## バックエンド (`go/build`)
+## バックエンド (`../../go/build`)
 
 ### パッケージ構成
 
-公開パッケージはエントリポイント (`cmd/*`) と API 定義 (`api`, `model`) だけで、実装は `internal/` 以下に置き `go/build` の外から import できないようにしている。
+公開パッケージはエントリポイント (`cmd/*`) と API 定義 (`api`, `model`) だけで、実装は `internal/` 以下に置き `../../go/build` の外から import できないようにしている。
 
 | パッケージ                      | 役割                                                                     |
 |----------------------------|------------------------------------------------------------------------|
@@ -155,12 +155,12 @@ builder / git-data-service / git-data-updater / bff / artifact-updater は設定
   起動時にファイルを読む
 - Kubernetes では base の Deployment が ConfigMap `build-<コンポーネント>-config` の `config.cue` を `/etc/build` にマウントする。
   ConfigMap は overlay が作る
-- ローカル開発環境の設定ファイルは `go/build/dev/config` にある。ファイルのパスはリポジトリのルートからの相対パスなので、
+- ローカル開発環境の設定ファイルは `../../go/build/dev/config` にある。ファイルのパスはリポジトリのルートからの相対パスなので、
   `make run-api` などはリポジトリのルートで起動する（`bazel run --run_in_cwd`）
 
 ### git-data-service 連携
 
-`go/git` の git-data-service は、リポジトリのオブジェクト（参照・コミット・統計）を gRPC で提供する。
+`../../go/git` の git-data-service は、リポジトリのオブジェクト（参照・コミット・統計）を gRPC で提供する。
 build システムでは 3 通りの使われ方をする。
 
 - **サーバー**: `build git-data-service` が builder とは別プロセスでサーバーを起動する。
@@ -199,7 +199,7 @@ write-back bot など成果物の更新を受けたいものが subscribe する
 | 項目 | 値 |
 | --- | --- |
 | subject | `build.artifact.published` |
-| payload | `mono.build.model.ArtifactPublishedEvent`（`proto/build/model/msg.proto`）を protobuf の wire format でエンコードしたもの |
+| payload | `mono.build.model.ArtifactPublishedEvent`（`../../proto/build/model/msg.proto`）を protobuf の wire format でエンコードしたもの |
 | stream | `build`（subjects: `build.artifact.published`、retention: limits、max_age: 168h、max_bytes: 64MiB） |
 
 - payload は成果物を識別する `artifact_id` と `task_id` だけを持つ。成果物の type、hash（digest）、Bazel の label（`name`）、
@@ -212,7 +212,7 @@ write-back bot など成果物の更新を受けたいものが subscribe する
 
 ### 成果物の更新を書き戻す bot (`artifactupdater` パッケージ)
 
-`build-artifact-updater`（`go/cmd/build-artifact-updater`）は成果物の publish イベントを受けて、Build に登録された
+`build-artifact-updater`（`../../go/cmd/build-artifact-updater`）は成果物の publish イベントを受けて、Build に登録された
 リポジトリのファイルを更新し、デフォルトブランチへ直接 push する。Bazel のビルドは不要なので Build の Job は使わない。
 どの成果物でどのファイルをどう更新するかは、更新されるリポジトリの `.build/*.cue` の `on_artifact_published` に書く。
 bot は `ListArtifactPublishedRules` で成果物の repository からルールとリポジトリを引き、ルールのあるリポジトリだけを clone する。
@@ -330,16 +330,16 @@ Job が Complete / Failed になると JobWatcher 経由で `BazelBuilder.syncJo
 つまり **ログは Pod ログ（3 コンテナ連結）→ MinIO**、**テスト結果は BEP →（report sidecar が JSON 化）→ Pod ログ →
 `test_report` テーブル** という 2 経路で回収される。
 
-## Protobuf スキーマ (`proto/build`)
+## Protobuf スキーマ (`../../proto/build`)
 
 `edition = "2023"` / `api_level = API_OPAQUE`（builder パターンの生成コード）を使用。1 つの proto から Go と
 TypeScript の両方を生成する（BUILD.bazel の `proto_library` + `go` 生成 + `ts_proto_library`、`make update-deps`）。
 
 | proto | パッケージ | 用途 | 生成先 |
 | --- | --- | --- | --- |
-| `model/msg.proto` | `mono.build.model` | 共有ドメイン型（`Repository`, `Task`, `Job`, `TestReport`, `GithubEvent`, `ExternalReleaseTrigger`, `Artifact` と enum）と成果物の publish イベント（`ArtifactPublishedEvent`） | `go/build/model`, `ts/apps/build/src/model` |
-| `api/api.proto` | `mono.build.api` | builder の内部 gRPC `API` サービス | `go/build/api` |
-| `bff/bff.proto` | `mono.build.bff` | ブラウザ向け Connect `BFF` サービス | `go/build/internal/bff`, `ts/apps/build/src/connect` |
+| `model/msg.proto` | `mono.build.model` | 共有ドメイン型（`Repository`, `Task`, `Job`, `TestReport`, `GithubEvent`, `ExternalReleaseTrigger`, `Artifact` と enum）と成果物の publish イベント（`ArtifactPublishedEvent`） | `../../go/build/model`, `ts/apps/build/src/model` |
+| `api/api.proto` | `mono.build.api` | builder の内部 gRPC `API` サービス | `../../go/build/api` |
+| `bff/bff.proto` | `mono.build.bff` | ブラウザ向け Connect `BFF` サービス | `../../go/build/internal/bff`, `ts/apps/build/src/connect` |
 
 `api` と `bff` はよく似た RPC を持つが役割が異なる。`API` は builder 内部向け（DAO に近い素の形）、`BFF` は
 ブラウザ向けに整形した形（`BFFTask` は `Repository` を埋め込み、リビジョン URL や `Duration` を計算済み）。
@@ -347,7 +347,7 @@ TypeScript の両方を生成する（BUILD.bazel の `proto_library` + `go` 生
 （例: `ListTasks` は Task→Repository を解決して `BFFTask` を組み立て、`GetLogs` は MinIO から本文を取得）。
 `api` と `bff` の `ServerConfig` は同一形状で、パッケージだけが異なる（`convertServerConfig` で詰め替え）。
 
-## フロントエンド (`ts/apps/build`)
+## フロントエンド (`../../ts/apps/build`)
 
 React + Vite + TanStack Router + TanStack Query + Connect (`@connectrpc/connect-query`) + MUI 構成
 （pnpm workspace / turbo）。ビルドした静的アセットは `build/build` イメージの `/assets` に同梱され、
@@ -391,19 +391,19 @@ Connect リクエストを送る。
 ボタンで Job を完了状態にしてフィクスチャのログ/テストレポートを流し込むことで、JobWatcher→`syncJob`→
 `postProcess` の一連をローカルで確認できる。
 
-### 起動する追加コンポーネント (`go/cmd/monodev/kwok.go`)
+### 起動する追加コンポーネント (`../../go/cmd/monodev/kwok.go`)
 
 - **kwok-pki**（oneshot）: `BUILD_WORKING_DIRECTORY/.kwok` に自己署名サーバ証明書（kwok 用 + apiserver の
   `--kubelet-certificate-authority`）、SA 署名鍵、static token、kubeconfig を生成。
 - **kube-apiserver**（手組み component、既存の `etcd` を再利用）: `--authorization-mode=AlwaysAllow` の
   dev 向け設定で secure-port 6443 を待受。
 - **kwok-logs-crd**（oneshot）: kwok の `Logs` CRD を適用する。`--enable-crds=Logs` は CRD を *watch* させる
-  だけで CRD 定義は作らないため、別途 apply が必要（CRD YAML は `go/cmd/monodev/kwok_logs_crd.yaml` に同梱）。
+  だけで CRD 定義は作らないため、別途 apply が必要（CRD YAML は `../../go/cmd/monodev/kwok_logs_crd.yaml` に同梱）。
 - **kwok**（component）: `--manage-all-nodes` で fake node を管理し、`--enable-crds=Logs` で Pod ログ配信を担う。
 - **kwok-node**（oneshot）: fake node `kwok-node` を登録。
 
 `etcd` / `minio` と同様に、`kube-apiserver`（envtest 配布物 v1.29.4）と `kwok`（v0.6.0）のバイナリは Bazel の
-toolset extension が取得し、`//:env_build`（`development_environments.bzl`）が `--kube-apiserver` / `--kwok`
+toolset extension が取得し、`//:env_build`（`../../development_environments.bzl`）が `--kube-apiserver` / `--kwok`
 フラグでパスを渡す。したがって `bazel run //:env_build` で一式が起動する（PATH への手動導入は不要）。builder 側は
 `dev` を設定せず、`kubeconfig: ".kwok/kubeconfig"` と `emulate_job_control: true` で起動する（`go/build/dev/config/builder.cue`）。
 
@@ -411,7 +411,7 @@ toolset extension が取得し、`//:env_build`（`development_environments.bzl`
 
 1. ブラウザの dev ボタン → bff `BFF.CompleteTask` → api `API.CompleteTask`（`ServerConfig.emulate_job_control`
    が真のときのみ有効）。
-2. `BazelBuilder.CompleteTask`（`go/build/internal/coordinator/emulate.go`）が対象 Job に対し、セレクタ一致の Pod
+2. `BazelBuilder.CompleteTask`（`../../go/build/internal/coordinator/emulate.go`）が対象 Job に対し、セレクタ一致の Pod
    （終端 status・image・hostIP）を 1 個作成し、kwok の `Logs` オブジェクトで 3 コンテナを
    `go/build/dev/jobresult/{pre-process.log,main.log,report.json}` にマッピング、Job の `Complete`/`Failed`
    condition を書き込む。フィクスチャはプレーンテキストで持ち、kwok が要求する CRI ログ形式
