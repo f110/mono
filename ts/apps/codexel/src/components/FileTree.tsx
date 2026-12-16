@@ -37,6 +37,7 @@ import { FileIcon, FolderIcon } from './FileIcon.tsx'
 import { ignoreKey, isInputSubmitKey } from '../lib/keys.ts'
 import { isMarkdown } from './FileDiffView.tsx'
 import { Markdown } from './Markdown.tsx'
+import { SymbolIcon } from './SymbolIcon.tsx'
 
 // FileTreePanel shows the files of the revision. The keys are handled by the parent. filter shows the matching files
 // flatly instead of the tree.
@@ -481,10 +482,8 @@ const StructurePanel = ({
           ) : (
             <Box sx={{ width: 16, flexShrink: 0 }} />
           )}
+          <SymbolIcon kind={s.kind} />
           {s.name}
-          <Typography component="span" variant="caption" color="text.secondary">
-            {s.kind}
-          </Typography>
         </Box>,
         ...(foldable && !folded.has(key) ? rows(s.children, depth + 1, key) : []),
       ]
