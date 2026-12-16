@@ -23,6 +23,14 @@ deb_packages.bzl: deb_packages.yaml
 
 .PHONY: update-deps gen
 
+INSTALL_DIR ?= $(HOME)/local/bin
+
+.PHONY: install-codexel
+install-codexel:
+	$(BAZEL) build //go/cmd/codexel
+	install -d $(INSTALL_DIR)
+	install -m 0755 $$($(BAZEL) cquery --output=files //go/cmd/codexel 2>/dev/null) $(INSTALL_DIR)/codexel
+
 push-unifibackup:
 	bazel run --platforms=@rules_go//go/toolchain:linux_arm64 //containers/unifibackup:push
 

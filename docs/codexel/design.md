@@ -749,6 +749,8 @@ lightjj の HTTP API を 1:1 で Connect の RPC に写す。git push/fetch や 
 codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
 ```
 
+- `make install-codexel` でビルドしたバイナリを `~/local/bin` (`INSTALL_DIR` で変更できる) にコピーし、そこから起動する
+    - `bazel run` で起動すると Bazel のサンドボックス内で実行され、暴走しやすいため
 - 起動したらブラウザを開く
 - `--issue-url` は Trailer の `#N` をリンクにする Issue トラッカーの URL (§6.3)
 - 常に TLS で配信し、ブラウザは HTTP/2 で接続する
