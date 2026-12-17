@@ -155,11 +155,12 @@ func TestRemoveWorkspaceRejectsOpenedWorkspace(t *testing.T) {
 }
 
 func TestGetFileRejectsPathOutsideRepository(t *testing.T) {
-	h := NewRepositoryHandler(newConfig(t, "/src/mono"))
+	repo := t.TempDir()
+	h := NewRepositoryHandler(newConfig(t, repo))
 
 	for _, file := range []string{"../ops/secret", "go/../../ops/secret", "/etc/passwd", ".."} {
 		t.Run(file, func(t *testing.T) {
-			_, err := h.GetFile(t.Context(), connect.NewRequest(api.RequestGetFile_builder{Path: new("/src/mono"), Revision: new("@"), File: new(file)}.Build()))
+			_, err := h.GetFile(t.Context(), connect.NewRequest(api.RequestGetFile_builder{Path: new(repo), Revision: new("@"), File: new(file)}.Build()))
 			assertion.MustError(t, err)
 			connectErr, ok := errors.AsType[*connect.Error](err)
 			assertion.True(t, ok)
@@ -167,6 +168,30 @@ func TestGetFileRejectsPathOutsideRepository(t *testing.T) {
 			assertion.Contains(t, connectErr.Message(), "outside of the repository")
 		})
 	}
+}
+
+func TestGetFileReadsLibrary(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skipf("Skip %s because go is not found", t.Name())
+	}
+	modCache := t.TempDir()
+	t.Setenv("GOMODCACHE", modCache)
+	assertion.MustNoError(t, os.MkdirAll(filepath.Join(modCache, "example.com", "x@v1.0.0"), 0755))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(modCache, "example.com", "x@v1.0.0", "x.go"), []byte("package x\n"), 0644))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(filepath.Dir(modCache), "secret"), []byte("secret"), 0644))
+	repo := t.TempDir()
+	h := NewRepositoryHandler(newConfig(t, repo))
+	get := func(file string) (*connect.Response[api.ResponseGetFile], error) {
+		return h.GetFile(t.Context(), connect.NewRequest(api.RequestGetFile_builder{Path: new(repo), Revision: new("@"), File: new(file)}.Build()))
+	}
+
+	res, err := get(filepath.Join(modCache, "example.com", "x@v1.0.0", "x.go"))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, string(res.Msg.GetContent()), "package x\n")
+
+	_, err = get(modCache + "/../secret")
+	assertion.MustError(t, err)
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
 }
 
 func TestSearchFiles(t *testing.T) {
@@ -333,7 +358,8 @@ func TestSetLocalMerge(t *testing.T) {
 }
 
 func TestFindLocationsRejectsUnsupportedFile(t *testing.T) {
-	h := NewRepositoryHandler(newConfig(t, "/src/mono"))
+	repo := t.TempDir()
+	h := NewRepositoryHandler(newConfig(t, repo))
 
 	cases := []struct {
 		file    string
@@ -346,7 +372,7 @@ func TestFindLocationsRejectsUnsupportedFile(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.file, func(t *testing.T) {
 			req := api.RequestFindLocations_builder{
-				Path:     new("/src/mono"),
+				Path:     new(repo),
 				Revision: new("abc"),
 				File:     new(tc.file),
 				Line:     new(int32(1)),
@@ -443,6 +469,19 @@ func TestFindLocations(t *testing.T) {
 		{File: "b.go", Line: 3, Start: 27, End: 32, Text: "func Use() string { return Hello() }"},
 		{File: "c.go", Line: 3, Start: 15, End: 20, Text: "var greeting = Hello()"},
 	})
+
+	writeFile("d.go", "package x\n\nimport \"strings\"\n\nvar upper = strings.ToUpper(\"a\")\n")
+	wc = workingCopy()
+	got, err = find(wc, "d.go", 5, 22, api.LocationKind_LOCATION_KIND_DEFINITION)
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, got, 1)
+	assertion.True(t, filepath.IsAbs(got[0].GetFile()))
+	assertion.True(t, strings.HasSuffix(got[0].GetFile(), "/src/strings/strings.go"))
+	assertion.Contains(t, got[0].GetText(), "func ToUpper(")
+
+	got, err = find(wc, got[0].GetFile(), got[0].GetLine(), got[0].GetStartCharacter(), api.LocationKind_LOCATION_KIND_REFERENCE)
+	assertion.MustNoError(t, err)
+	assertion.True(t, slices.ContainsFunc(got, func(l *api.SourceLocation) bool { return l.GetFile() == "d.go" }))
 }
 
 func TestGetSemanticTokens(t *testing.T) {
@@ -579,22 +618,28 @@ func TestFileEvents(t *testing.T) {
 	})
 }
 
-func TestToSourceLocationsExcludesOutsideOfRepository(t *testing.T) {
+func TestToSourceLocations(t *testing.T) {
 	root := t.TempDir()
 	assertion.MustNoError(t, os.MkdirAll(filepath.Join(root, "pkg"), 0755))
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(root, "pkg", "a.go"), []byte("package pkg\r\n\r\nfunc 日本語() {}\r\n"), 0644))
+	goroot := t.TempDir()
+	assertion.MustNoError(t, os.MkdirAll(filepath.Join(goroot, "src", "fmt"), 0755))
+	assertion.MustNoError(t, os.WriteFile(filepath.Join(goroot, "src", "fmt", "print.go"), []byte("package fmt\n\nfunc Println() {}\n"), 0644))
 
-	got, err := toSourceLocations(root, []lsp.Location{
+	got, err := toSourceLocations(root, []string{goroot}, []lsp.Location{
 		{Path: filepath.Join(root, "pkg", "a.go"), StartLine: 2, StartCharacter: 5, EndLine: 2, EndCharacter: 8},
 		{Path: filepath.Join(root, "pkg", "a.go"), StartLine: 2, StartCharacter: 0, EndLine: 3, EndCharacter: 0},
+		{Path: filepath.Join(goroot, "src", "fmt", "print.go"), StartLine: 2, StartCharacter: 5, EndLine: 2, EndCharacter: 12},
 		{Path: "/usr/local/go/src/fmt/print.go", StartLine: 1, StartCharacter: 0, EndLine: 1, EndCharacter: 1},
 	})
 	assertion.MustNoError(t, err)
-	assertion.MustLen(t, got, 2)
+	assertion.MustLen(t, got, 3)
 	assertion.Equal(t, got[0].GetFile(), "pkg/a.go")
 	assertion.Equal(t, got[0].GetLine(), int32(3))
 	assertion.Equal(t, got[0].GetStartCharacter(), int32(5))
 	assertion.Equal(t, got[0].GetEndCharacter(), int32(8))
 	assertion.Equal(t, got[0].GetText(), "func 日本語() {}")
 	assertion.Equal(t, got[1].GetEndCharacter(), int32(13))
+	assertion.Equal(t, got[2].GetFile(), filepath.ToSlash(filepath.Join(goroot, "src", "fmt", "print.go")))
+	assertion.Equal(t, got[2].GetText(), "func Println() {}")
 }

@@ -2025,12 +2025,15 @@ export declare type RequestGetFile = Message<"mono.codexel.RequestGetFile"> & {
   path: string;
 
   /**
+   * revision is ignored for the file in GOROOT or GOMODCACHE because it is read from the disk.
+   *
    * @generated from field: string revision = 2;
    */
   revision: string;
 
   /**
-   * file is the path of the file relative to the root of the workspace.
+   * file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+   * GOMODCACHE returned by FindLocations.
    *
    * @generated from field: string file = 3;
    */
@@ -2197,7 +2200,8 @@ export declare type RequestFindLocations = Message<"mono.codexel.RequestFindLoca
   revision: string;
 
   /**
-   * file is the path of the file relative to the root of the workspace.
+   * file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+   * GOMODCACHE returned by FindLocations.
    *
    * @generated from field: string file = 3;
    */
@@ -2244,7 +2248,8 @@ export declare type ResponseFindLocations = Message<"mono.codexel.ResponseFindLo
 export declare const ResponseFindLocationsSchema: GenMessage<ResponseFindLocations>;
 
 /**
- * SourceLocation is the symbol in the file. line is the line number from 1. start_character and end_character are the
+ * SourceLocation is the symbol in the file. file is the path relative to the root of the workspace, or the absolute
+ * path if the file is in GOROOT or GOMODCACHE. line is the line number from 1. start_character and end_character are the
  * offsets of the symbol in the line counted in UTF-16 code units from 0. text is the content of the line.
  *
  * @generated from message mono.codexel.SourceLocation
@@ -2299,7 +2304,8 @@ export declare type RequestGetSemanticTokens = Message<"mono.codexel.RequestGetS
   revision: string;
 
   /**
-   * file is the path of the file relative to the root of the workspace.
+   * file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+   * GOMODCACHE returned by FindLocations.
    *
    * @generated from field: string file = 3;
    */
@@ -2385,7 +2391,8 @@ export declare type RequestGetDocumentSymbols = Message<"mono.codexel.RequestGet
   revision: string;
 
   /**
-   * file is the path of the file relative to the root of the workspace.
+   * file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+   * GOMODCACHE returned by FindLocations.
    *
    * @generated from field: string file = 3;
    */

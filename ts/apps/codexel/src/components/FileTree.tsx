@@ -25,6 +25,7 @@ import { LocationKind, RepositoryService, type DocumentSymbol, type SearchMatch,
 import {
   fileBrowserState,
   fileLocation,
+  isLibraryFile,
   parentDirs,
   saveFileBrowserState,
   visibleNodes,
@@ -130,7 +131,7 @@ type SymbolRange = { line: number; start: number; end: number }
 // FileView shows the content of the file at the revision with the syntax highlighting. Markdown is rendered while preview
 // is on. scrollRef is scrolled to line if it is given, and to scrollTop otherwise after the content is loaded. symbol is
 // highlighted, and the identifier clicked in the code is passed to onClickSymbol. The identifiers are colored by gopls if
-// semantic is true.
+// semantic is true. The History button is shown only if onHistory is given.
 export const FileView = ({
   repoPath,
   revision,
@@ -154,7 +155,7 @@ export const FileView = ({
   symbol?: SymbolRange
   preview: boolean
   onTogglePreview: () => void
-  onHistory: () => void
+  onHistory?: () => void
   onClickSymbol?: (symbol: SymbolRange & { name: string; position: PopoverPosition }) => void
   semantic: boolean
 }) => {
@@ -197,9 +198,11 @@ export const FileView = ({
             Preview
           </ToggleButton>
         )}
-        <Button size="small" onClick={onHistory}>
-          History
-        </Button>
+        {onHistory && (
+          <Button size="small" onClick={onHistory}>
+            History
+          </Button>
+        )}
       </Stack>
       {error && <Typography color="error">{error.message}</Typography>}
       {binary ? (
@@ -396,7 +399,7 @@ const LocationList = ({
         </Typography>
       ) : data.locations.length === 0 ? (
         <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
-          Not found in the repository
+          Not found
         </Typography>
       ) : (
         data.locations.map((l, i) => (
@@ -1024,7 +1027,7 @@ export const useFileBrowser = ({
             symbol={symbol?.file === active.file && symbol.commitId === revision.commitId ? symbol : undefined}
             preview={preview}
             onTogglePreview={() => setPreview((p) => !p)}
-            onHistory={() => onHistory(active.file)}
+            onHistory={isLibraryFile(active.file) ? undefined : () => onHistory(active.file)}
             onClickSymbol={active.file.endsWith('.go') ? (s) => setSymbol({ ...s, file: active.file, commitId: revision.commitId }) : undefined}
             semantic={active.file.endsWith('.go') && revision.commitId === workingCopy?.commitId}
           />

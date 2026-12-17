@@ -42,8 +42,16 @@ export const visibleNodes = (files: string[], expanded: Set<string>): TreeNode[]
 // fileRevset returns the revset of the revisions which change the file.
 export const fileRevset = (path: string) => `files(root-file:"${path.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}")`
 
-// parentDirs returns the directories which contain the file from the top.
+// isLibraryFile returns whether the file is in the libraries (GOROOT or GOMODCACHE) found by the code navigation. The
+// path of the file in the libraries is absolute, and the file is read from the disk instead of the revision.
+export const isLibraryFile = (path: string) => path.startsWith('/')
+
+// parentDirs returns the directories in the tree which contain the file from the top. The file in the libraries is not
+// in the tree.
 export const parentDirs = (path: string): string[] => {
+  if (isLibraryFile(path)) {
+    return []
+  }
   const parts = path.split('/')
   return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'))
 }

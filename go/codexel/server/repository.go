@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -614,16 +615,32 @@ func (h *RepositoryHandler) GetFile(ctx context.Context, req *connect.Request[ap
 	if req.Msg.GetRevision() == "" || req.Msg.GetFile() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("revision and file are required"))
 	}
-	if !filepath.IsLocal(req.Msg.GetFile()) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("the file is outside of the repository: %s", req.Msg.GetFile()))
-	}
 	repo, err := openedRepository(h.config, req.Msg.GetPath())
 	if err != nil {
 		return nil, err
 	}
-	content, err := repo.File(ctx, req.Msg.GetRevision(), req.Msg.GetFile())
+	if filepath.IsLocal(req.Msg.GetFile()) {
+		content, err := repo.File(ctx, req.Msg.GetRevision(), req.Msg.GetFile())
+		if err != nil {
+			return nil, toJujutsuError(err)
+		}
+		return connect.NewResponse(api.ResponseGetFile_builder{Content: content}.Build()), nil
+	}
+
+	root, rel, err := libraryFile(ctx, req.Msg.GetPath(), req.Msg.GetFile())
 	if err != nil {
-		return nil, toJujutsuError(err)
+		return nil, err
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	defer r.Close()
+	content, err := r.ReadFile(rel)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	} else if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return connect.NewResponse(api.ResponseGetFile_builder{Content: content}.Build()), nil
 }
@@ -670,12 +687,11 @@ func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Requ
 	if req.Msg.GetLine() < 1 || req.Msg.GetCharacter() < 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("line and character are required"))
 	}
-	client, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
+	client, file, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
 	if err != nil {
 		return nil, err
 	}
 
-	file := filepath.Join(req.Msg.GetPath(), req.Msg.GetFile())
 	line, character := int(req.Msg.GetLine())-1, int(req.Msg.GetCharacter())
 	var locations []lsp.Location
 	switch req.Msg.GetKind() {
@@ -693,7 +709,11 @@ func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Requ
 	} else if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	res, err := toSourceLocations(req.Msg.GetPath(), locations)
+	libraries, err := libraryRoots(ctx, req.Msg.GetPath())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	res, err := toSourceLocations(req.Msg.GetPath(), libraries, locations)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -701,11 +721,11 @@ func (h *RepositoryHandler) FindLocations(ctx context.Context, req *connect.Requ
 }
 
 func (h *RepositoryHandler) GetSemanticTokens(ctx context.Context, req *connect.Request[api.RequestGetSemanticTokens]) (*connect.Response[api.ResponseGetSemanticTokens], error) {
-	client, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
+	client, file, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
 	if err != nil {
 		return nil, err
 	}
-	tokens, err := client.SemanticTokens(ctx, filepath.Join(req.Msg.GetPath(), req.Msg.GetFile()))
+	tokens, err := client.SemanticTokens(ctx, file)
 	if resErr, ok := errors.AsType[*lsp.ResponseError](err); ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(resErr.Message))
 	} else if err != nil {
@@ -725,11 +745,11 @@ func (h *RepositoryHandler) GetSemanticTokens(ctx context.Context, req *connect.
 }
 
 func (h *RepositoryHandler) GetDocumentSymbols(ctx context.Context, req *connect.Request[api.RequestGetDocumentSymbols]) (*connect.Response[api.ResponseGetDocumentSymbols], error) {
-	client, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
+	client, file, err := h.workingCopyLanguageServer(ctx, req.Msg.GetPath(), req.Msg.GetRevision(), req.Msg.GetFile())
 	if err != nil {
 		return nil, err
 	}
-	symbols, err := client.DocumentSymbols(ctx, filepath.Join(req.Msg.GetPath(), req.Msg.GetFile()))
+	symbols, err := client.DocumentSymbols(ctx, file)
 	if resErr, ok := errors.AsType[*lsp.ResponseError](err); ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(resErr.Message))
 	} else if err != nil {
@@ -835,36 +855,42 @@ func (h *RepositoryHandler) mutate(path string, fn func(*jujutsu.Repository) (st
 	return mutate(h.config, path, fn)
 }
 
-// workingCopyLanguageServer returns gopls of the repository of path for the Go file in the repository. revision must be
-// the current working copy because gopls analyzes the files in the directory.
-func (h *RepositoryHandler) workingCopyLanguageServer(ctx context.Context, path, revision, file string) (*lsp.Client, error) {
+// workingCopyLanguageServer returns gopls of the repository of path and the absolute path of the Go file. file is the
+// path in the repository or the absolute path in the libraries. revision must be the current working copy because gopls
+// analyzes the files in the directory.
+func (h *RepositoryHandler) workingCopyLanguageServer(ctx context.Context, path, revision, file string) (*lsp.Client, string, error) {
 	if revision == "" || file == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("revision and file are required"))
-	}
-	if !filepath.IsLocal(file) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("the file is outside of the repository: %s", file))
+		return nil, "", connect.NewError(connect.CodeInvalidArgument, errors.New("revision and file are required"))
 	}
 	if filepath.Ext(file) != ".go" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("only the Go files are supported: %s", file))
+		return nil, "", connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("only the Go files are supported: %s", file))
 	}
 	repo, err := openedRepository(h.config, path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	abs := filepath.Join(path, file)
+	if !filepath.IsLocal(file) {
+		dir, rel, err := libraryFile(ctx, path, file)
+		if err != nil {
+			return nil, "", err
+		}
+		abs = filepath.Join(dir, rel)
 	}
 	rows, err := repo.Log(ctx, "@", 1)
 	if err != nil {
-		return nil, toJujutsuError(err)
+		return nil, "", toJujutsuError(err)
 	}
 	if len(rows) != 1 || rows[0].Commit.CommitID != revision {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("only the current working copy is supported"))
+		return nil, "", connect.NewError(connect.CodeFailedPrecondition, errors.New("only the current working copy is supported"))
 	}
 	client, err := h.languageServer(ctx, repo, path, revision)
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("gopls is not found in PATH"))
+		return nil, "", connect.NewError(connect.CodeFailedPrecondition, errors.New("gopls is not found in PATH"))
 	} else if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, "", connect.NewError(connect.CodeInternal, err)
 	}
-	return client, nil
+	return client, abs, nil
 }
 
 // languageServer returns gopls of the repository whose working copy is commitID. gopls is notified of the files changed
@@ -1150,40 +1176,33 @@ func sortDocumentSymbols(symbols []*api.DocumentSymbol) []*api.DocumentSymbol {
 	return symbols
 }
 
-// toSourceLocations returns the locations in root with the content of the lines. The locations outside of root (e.g.
-// the standard library) are excluded because the file browser can't show them.
-func toSourceLocations(root string, locations []lsp.Location) ([]*api.SourceLocation, error) {
-	roots := []string{root}
-	if resolved, err := filepath.EvalSymlinks(root); err == nil && resolved != root {
-		roots = append(roots, resolved)
-	}
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, xerrors.WithStack(err)
-	}
-	defer r.Close()
-
+// toSourceLocations returns the locations in root or libraries with the content of the lines. The file of the location
+// in libraries is the absolute path. The other locations are excluded because the file browser can't show them.
+func toSourceLocations(root string, libraries []string, locations []lsp.Location) ([]*api.SourceLocation, error) {
+	roots := withResolvedSymlinks([]string{root})
 	files := make(map[string][]string)
 	res := make([]*api.SourceLocation, 0, len(locations))
 	for _, v := range locations {
-		var file string
-		for _, d := range roots {
-			if rel, err := filepath.Rel(d, v.Path); err == nil && filepath.IsLocal(rel) {
-				file = rel
-				break
-			}
-		}
-		if file == "" {
+		file := v.Path
+		dir, rel, ok := relativeTo(roots, v.Path)
+		if ok {
+			file = rel
+		} else if dir, rel, ok = relativeTo(libraries, v.Path); !ok {
 			continue
 		}
-		lines, ok := files[file]
+		lines, ok := files[v.Path]
 		if !ok {
-			b, err := r.ReadFile(file)
+			f, err := os.OpenInRoot(dir, rel)
+			if err != nil {
+				return nil, xerrors.WithStack(err)
+			}
+			b, err := io.ReadAll(f)
+			f.Close()
 			if err != nil {
 				return nil, xerrors.WithStack(err)
 			}
 			lines = strings.Split(string(b), "\n")
-			files[file] = lines
+			files[v.Path] = lines
 		}
 		var text string
 		if v.StartLine < len(lines) {
@@ -1202,6 +1221,62 @@ func toSourceLocations(root string, locations []lsp.Location) ([]*api.SourceLoca
 		}.Build())
 	}
 	return res, nil
+}
+
+// libraryRoots returns GOROOT and GOMODCACHE of the repository of dir, where gopls finds the standard library and the
+// modules. The directories resolved the symlinks are also returned because gopls may return either path. Nothing is
+// returned if go is not found.
+func libraryRoots(ctx context.Context, dir string) ([]string, error) {
+	cmd := exec.CommandContext(ctx, "go", "env", "GOROOT", "GOMODCACHE")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, nil
+	} else if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	var roots []string
+	for v := range strings.Lines(string(out)) {
+		if v = strings.TrimRight(v, "\r\n"); v != "" {
+			roots = append(roots, v)
+		}
+	}
+	return withResolvedSymlinks(roots), nil
+}
+
+// libraryFile returns the directory of the libraries containing the absolute path file and the path relative to it.
+func libraryFile(ctx context.Context, repoPath, file string) (string, string, error) {
+	if filepath.IsAbs(file) {
+		libraries, err := libraryRoots(ctx, repoPath)
+		if err != nil {
+			return "", "", connect.NewError(connect.CodeInternal, err)
+		}
+		if dir, rel, ok := relativeTo(libraries, file); ok {
+			return dir, rel, nil
+		}
+	}
+	return "", "", connect.NewError(connect.CodeInvalidArgument, xerrors.Newf("the file is outside of the repository and the libraries: %s", file))
+}
+
+// relativeTo returns the directory in dirs containing path and the path relative to it.
+func relativeTo(dirs []string, path string) (string, string, bool) {
+	for _, d := range dirs {
+		if rel, err := filepath.Rel(d, path); err == nil && filepath.IsLocal(rel) {
+			return d, rel, true
+		}
+	}
+	return "", "", false
+}
+
+// withResolvedSymlinks returns dirs and the directories resolved the symlinks of them.
+func withResolvedSymlinks(dirs []string) []string {
+	res := slices.Clone(dirs)
+	for _, v := range dirs {
+		if resolved, err := filepath.EvalSymlinks(v); err == nil && resolved != v {
+			res = append(res, resolved)
+		}
+	}
+	return res
 }
 
 // openedRepository returns the repository only if it is opened. It prevents running jj in any directory.

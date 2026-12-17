@@ -734,8 +734,10 @@ message ResponseEvolog {
 
 message RequestGetFile {
   string path     = 1;
+  // revision is ignored for the file in GOROOT or GOMODCACHE because it is read from the disk.
   string revision = 2;
-  // file is the path of the file relative to the root of the workspace.
+  // file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+  // GOMODCACHE returned by FindLocations.
   string file = 3;
 }
 
@@ -784,7 +786,8 @@ message RequestFindLocations {
   string path = 1;
   // revision is the commit ID of the working copy.
   string revision = 2;
-  // file is the path of the file relative to the root of the workspace.
+  // file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+  // GOMODCACHE returned by FindLocations.
   string file = 3;
   // line is the line number from 1. character is the offset in the line counted in UTF-16 code units from 0.
   int32        line      = 4;
@@ -796,7 +799,8 @@ message ResponseFindLocations {
   repeated SourceLocation locations = 1;
 }
 
-// SourceLocation is the symbol in the file. line is the line number from 1. start_character and end_character are the
+// SourceLocation is the symbol in the file. file is the path relative to the root of the workspace, or the absolute
+// path if the file is in GOROOT or GOMODCACHE. line is the line number from 1. start_character and end_character are the
 // offsets of the symbol in the line counted in UTF-16 code units from 0. text is the content of the line.
 message SourceLocation {
   string file            = 1;
@@ -810,7 +814,8 @@ message RequestGetSemanticTokens {
   string path = 1;
   // revision is the commit ID of the working copy.
   string revision = 2;
-  // file is the path of the file relative to the root of the workspace.
+  // file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+  // GOMODCACHE returned by FindLocations.
   string file = 3;
 }
 
@@ -833,7 +838,8 @@ message RequestGetDocumentSymbols {
   string path = 1;
   // revision is the commit ID of the working copy.
   string revision = 2;
-  // file is the path of the file relative to the root of the workspace.
+  // file is the path of the file relative to the root of the workspace, or the absolute path of the file in GOROOT or
+  // GOMODCACHE returned by FindLocations.
   string file = 3;
 }
 
