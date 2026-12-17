@@ -743,3 +743,37 @@ func TestDefaultBranch(t *testing.T) {
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, branch, "master")
 }
+
+func TestFindGitHubRepository(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+
+	cases := []struct {
+		Name   string
+		Remote string
+		Want   *GitHubRepository
+	}{
+		{Name: "GitHub", Remote: "https://github.com/f110/mono.git", Want: &GitHubRepository{Host: "github.com", Owner: "f110", Name: "mono"}},
+		{Name: "GitHubEnterprise", Remote: "https://github.example.codes/f110/mono.git", Want: &GitHubRepository{Host: "github.example.codes", Owner: "f110", Name: "mono"}},
+		{Name: "NotLoggedIn", Remote: "https://git.example.com/f110/mono.git"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			repo, _, _ := newStackRepository(t)
+			bin := t.TempDir()
+			gh := "#!/bin/sh\n[ \"$4\" = github.example.codes ] && echo token && exit 0\nexit 1\n"
+			assertion.MustNoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0755))
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			runCommand(t, repo, "jj", "git", "remote", "add", "upstream", tc.Remote)
+
+			got, err := FindGitHubRepository(t.Context(), repo)
+			if tc.Want == nil {
+				assertion.Error(t, err)
+				return
+			}
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, got, tc.Want)
+		})
+	}
+}

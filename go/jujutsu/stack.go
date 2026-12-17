@@ -21,7 +21,6 @@ import (
 
 	"github.com/google/go-github/v85/github"
 	"go.f110.dev/xerrors"
-	"golang.org/x/oauth2"
 
 	"go.f110.dev/mono/go/fsm"
 	githubutil "go.f110.dev/mono/go/github"
@@ -50,7 +49,7 @@ type PullRequestSubmitter struct {
 	*fsm.FSM
 
 	Dir string
-	// Repository is the repository on GitHub (owner/name or the URL). It is found from the remotes if it is empty.
+	// Repository is the repository on GitHub (owner/name on github.com or the URL). It is found from the remotes if it is empty.
 	Repository string
 	// DefaultBranch is found from trunk() or GitHub if it is empty.
 	DefaultBranch string
@@ -71,6 +70,7 @@ type PullRequestSubmitter struct {
 	// GitHubClient is the client of GitHub. The client with the token of gh is used if it is nil.
 	GitHubClient *github.Client
 
+	repositoryHost  string
 	repositoryOwner string
 	repositoryName  string
 
@@ -143,29 +143,17 @@ func (c *PullRequestSubmitter) Submit(ctx context.Context) (*SubmitResult, error
 }
 
 func (c *PullRequestSubmitter) init(ctx context.Context) (fsm.State, error) {
-	if strings.HasPrefix(c.Repository, "https://github.com") {
-		u, err := url.Parse(c.Repository)
-		if err != nil {
-			return fsm.Error(xerrors.WithStack(err))
-		}
-		s := strings.Split(u.Path, "/")
-		if len(s) == 3 {
-			c.repositoryOwner = s[1]
-			c.repositoryName = s[2]
-		}
-	} else if strings.Contains(c.Repository, "/") {
-		s := strings.Split(c.Repository, "/")
-		if len(s) == 2 {
-			c.repositoryOwner = s[0]
-			c.repositoryName = s[1]
-		}
+	if r := parseGitHubURL(c.Repository); r != nil {
+		c.repositoryHost, c.repositoryOwner, c.repositoryName = r.Host, r.Owner, r.Name
+	} else if s := strings.Split(c.Repository, "/"); len(s) == 2 {
+		c.repositoryHost, c.repositoryOwner, c.repositoryName = "github.com", s[0], s[1]
 	}
 	if c.repositoryOwner == "" || c.repositoryName == "" {
-		var err error
-		c.repositoryOwner, c.repositoryName, err = GitHubRepository(ctx, c.Dir)
+		r, err := FindGitHubRepository(ctx, c.Dir)
 		if err != nil {
 			return fsm.Error(err)
 		}
+		c.repositoryHost, c.repositoryOwner, c.repositoryName = r.Host, r.Owner, r.Name
 	}
 
 	return fsm.Next(c.stateGetToken)
@@ -175,16 +163,11 @@ func (c *PullRequestSubmitter) getToken(ctx context.Context) (fsm.State, error) 
 	if c.GitHubClient != nil {
 		return fsm.Next(c.stateGetMetadata)
 	}
-	token, err := githubutil.CLIToken(ctx)
+	client, err := githubutil.NewCLIClient(ctx, c.repositoryHost)
 	if err != nil {
 		return fsm.Error(err)
 	}
-
-	if token == "" {
-		return fsm.Error(xerrors.New("could not get api token"))
-	}
-	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})
-	c.GitHubClient = github.NewClient(oauth2.NewClient(ctx, ts))
+	c.GitHubClient = client
 
 	return fsm.Next(c.stateGetMetadata)
 }
@@ -322,7 +305,7 @@ func (c *PullRequestSubmitter) pushCommit(ctx context.Context) (fsm.State, error
 					continue
 				}
 
-				body := fmt.Sprintf("Update changes: https://github.com/%s/%s/compare/%s..%s", c.repositoryOwner, c.repositoryName, pr.pullRequest.HeadSHA, pr.CommitID)
+				body := fmt.Sprintf("Update changes: https://%s/%s/%s/compare/%s..%s", c.repositoryHost, c.repositoryOwner, c.repositoryName, pr.pullRequest.HeadSHA, pr.CommitID)
 				logger.Log.Debug("Make a new comment", slog.Int("number", pr.pullRequest.ID))
 				_, _, err = c.GitHubClient.Issues.CreateComment(ctx, c.repositoryOwner, c.repositoryName, pr.pullRequest.ID, &github.IssueComment{Body: &body})
 				if err != nil {
@@ -743,7 +726,7 @@ func DefaultBranch(ctx context.Context, ghClient *github.Client, dir, owner, nam
 
 	repo, _, err := ghClient.Repositories.Get(ctx, owner, name)
 	if err != nil {
-		logger.Log.Error("Could not get repository metadata from api.github.com", logger.E(err))
+		logger.Log.Error("Could not get repository metadata from GitHub", logger.E(err))
 		return "", err
 	}
 	return repo.GetDefaultBranch(), nil
@@ -786,41 +769,33 @@ func Stack(ctx context.Context, withoutNoSend bool, dir, defaultBranch, changeID
 	return commits, nil
 }
 
-// GitHubRepository returns the owner and the name of the repository on GitHub from the remotes of the repository.
-func GitHubRepository(ctx context.Context, dir string) (string, string, error) {
+// FindGitHubRepository returns the repository on GitHub from the remotes of the repository. The remote whose host is not
+// github.com is regarded as GitHub Enterprise Server if gh has logged in to the host.
+func FindGitHubRepository(ctx context.Context, dir string) (*GitHubRepository, error) {
 	c := exec.CommandContext(ctx, "jj", "git", "remote", "list")
 	c.Dir = dir
-	r, err := c.CombinedOutput()
+	out, err := c.CombinedOutput()
 	if err != nil {
-		return "", "", xerrors.WithMessage(err, "failed to get remote list")
+		return nil, xerrors.WithMessage(err, "failed to get remote list")
 	}
-	s := bufio.NewScanner(bytes.NewReader(r))
-	var owner, name string
-	for s.Scan() {
-		line := s.Text()
-		s := strings.Split(line, " ")
-		if len(s) == 1 {
+	for line := range strings.Lines(string(out)) {
+		_, remoteURL, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
 			continue
 		}
-		u, err := url.Parse(s[1])
-		if err != nil {
+		r := parseGitHubURL(remoteURL)
+		if r == nil {
 			continue
 		}
-		if u.Host != "github.com" {
-			continue
+		if r.Host != "github.com" {
+			if _, err := githubutil.CLIToken(ctx, r.Host); err != nil {
+				continue
+			}
 		}
-		s = strings.Split(u.Path, "/")
-		owner, name = s[1], s[2]
-		if before, ok := strings.CutSuffix(name, ".git"); ok {
-			name = before
-		}
-		break
-	}
-	if owner == "" || name == "" {
-		return "", "", xerrors.New("could not find repository owner and name")
+		return r, nil
 	}
 
-	return owner, name, nil
+	return nil, xerrors.New("could not find repository owner and name")
 }
 
 // PullRequestTemplates returns the paths of the templates of the pull request in the repository. It returns only the
@@ -897,6 +872,13 @@ type SubmittedPullRequest struct {
 	ChangeID string
 	URL      string
 	Action   PullRequestAction
+}
+
+// GitHubRepository is the repository on GitHub or GitHub Enterprise Server.
+type GitHubRepository struct {
+	Host  string
+	Owner string
+	Name  string
 }
 
 // StackCommit is the commit in the stack. ChangeID and CommitID are the full IDs.
@@ -1061,4 +1043,18 @@ func appendDelta(current, desired []int) (delta []int, ok bool) {
 		return nil, false
 	}
 	return desired[len(current):], true
+}
+
+// parseGitHubURL returns the repository of the URL. It returns nil if the URL is not the URL of the repository.
+func parseGitHubURL(s string) *GitHubRepository {
+	u, err := url.Parse(s)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	owner, name, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+	name = strings.TrimSuffix(name, ".git")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return nil
+	}
+	return &GitHubRepository{Host: u.Hostname(), Owner: owner, Name: name}
 }

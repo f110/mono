@@ -14,7 +14,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/go-github/v85/github"
 	"go.f110.dev/xerrors"
-	"golang.org/x/oauth2"
 
 	"go.f110.dev/mono/go/codexel/api"
 	"go.f110.dev/mono/go/codexel/config"
@@ -211,11 +210,11 @@ func submitRevision(ctx context.Context, repo *jujutsu.Repository, client *githu
 		return "", nil, "The revisions are not in a line", nil
 	}
 	top := heads[0].Commit.ChangeID
-	owner, name, err := jujutsu.GitHubRepository(ctx, repo.Root())
+	ghRepo, err := jujutsu.FindGitHubRepository(ctx, repo.Root())
 	if err != nil {
 		return "", nil, "", connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	defaultBranch, err := jujutsu.DefaultBranch(ctx, client, repo.Root(), owner, name)
+	defaultBranch, err := jujutsu.DefaultBranch(ctx, client, repo.Root(), ghRepo.Owner, ghRepo.Name)
 	if err != nil {
 		return "", nil, "", connect.NewError(connect.CodeInternal, err)
 	}
@@ -236,11 +235,11 @@ func submitRevision(ctx context.Context, repo *jujutsu.Repository, client *githu
 }
 
 func newGitHubClient(ctx context.Context) (*github.Client, error) {
-	token, err := githubutil.CLIToken(ctx)
+	client, err := githubutil.NewCLIClient(ctx, "github.com")
 	if err != nil {
 		return nil, xerrors.WithMessage(err, "could not get the token of GitHub by gh")
 	}
-	return github.NewClient(oauth2.NewClient(ctx, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}))), nil
+	return client, nil
 }
 
 // isWholeStack reports whether revisions are all commits of the stack. The revisions may be the prefixes of the commit

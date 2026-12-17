@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/go-github/v85/github"
 	"go.f110.dev/xerrors"
+	"golang.org/x/oauth2"
 )
 
 type TokenProvider struct {
@@ -32,13 +33,34 @@ func (p *TokenProvider) Token(ctx context.Context) (string, error) {
 	return "", xerrors.New("does not configure with any credential")
 }
 
-// CLIToken returns the token which GitHub CLI (gh) has.
-func CLIToken(ctx context.Context) (string, error) {
-	v, err := exec.CommandContext(ctx, "gh", "auth", "token").CombinedOutput()
+// CLIToken returns the token of host which GitHub CLI (gh) has.
+func CLIToken(ctx context.Context, host string) (string, error) {
+	v, err := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", host).CombinedOutput()
 	if err != nil {
 		return "", xerrors.WithStack(err)
 	}
 	return strings.TrimSpace(string(v)), nil
+}
+
+// NewCLIClient returns the client of host with the token which GitHub CLI (gh) has. The client of GitHub Enterprise
+// Server is returned if host is not github.com.
+func NewCLIClient(ctx context.Context, host string) (*github.Client, error) {
+	token, err := CLIToken(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return nil, xerrors.New("could not get api token")
+	}
+	client := github.NewClient(oauth2.NewClient(ctx, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})))
+	if host == "github.com" {
+		return client, nil
+	}
+	client, err = client.WithEnterpriseURLs("https://"+host+"/", "https://"+host+"/")
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	return client, nil
 }
 
 type App struct {

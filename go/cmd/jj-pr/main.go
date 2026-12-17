@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/go-github/v85/github"
 	"go.f110.dev/xerrors"
-	"golang.org/x/oauth2"
 
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/cli/flag"
@@ -91,18 +90,15 @@ func jujutsuPRStack(rootCmd *cli.Command) {
 	stackCmd := &cli.Command{
 		Use: "stack",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			token, err := githubutil.CLIToken(ctx)
+			repo, err := jujutsu.FindGitHubRepository(ctx, dir)
 			if err != nil {
 				return err
 			}
-			ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})
-			ghClient := github.NewClient(oauth2.NewClient(ctx, ts))
-
-			owner, repoName, err := jujutsu.GitHubRepository(ctx, dir)
+			ghClient, err := githubutil.NewCLIClient(ctx, repo.Host)
 			if err != nil {
 				return err
 			}
-			defaultBranch, err := jujutsu.DefaultBranch(ctx, ghClient, dir, owner, repoName)
+			defaultBranch, err := jujutsu.DefaultBranch(ctx, ghClient, dir, repo.Owner, repo.Name)
 			if err != nil {
 				return err
 			}
@@ -132,7 +128,7 @@ func jujutsuPRList(rootCmd *cli.Command) {
 	listCmd := &cli.Command{
 		Use: "list",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
-			owner, repoName, err := jujutsu.GitHubRepository(ctx, dir)
+			repo, err := jujutsu.FindGitHubRepository(ctx, dir)
 			if err != nil {
 				return err
 			}
@@ -148,11 +144,10 @@ func jujutsuPRList(rootCmd *cli.Command) {
 				localBookmarks[v] = struct{}{}
 			}
 
-			token, err := githubutil.CLIToken(ctx)
+			ghClient, err := githubutil.NewCLIClient(ctx, repo.Host)
 			if err != nil {
 				return err
 			}
-			ghClient := github.NewClient(oauth2.NewClient(ctx, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})))
 
 			me, _, err := ghClient.Users.Get(ctx, "")
 			if err != nil {
@@ -161,7 +156,7 @@ func jujutsuPRList(rootCmd *cli.Command) {
 
 			opt := &github.PullRequestListOptions{}
 			for {
-				prs, res, err := ghClient.PullRequests.List(ctx, owner, repoName, opt)
+				prs, res, err := ghClient.PullRequests.List(ctx, repo.Owner, repo.Name, opt)
 				if err != nil {
 					return err
 				}
