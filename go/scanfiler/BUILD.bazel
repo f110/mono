@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "scanfiler",
+    srcs = ["scanfiler.go"],
+    embedsrcs = ["schema.cue"],
+    importpath = "go.f110.dev/mono/go/scanfiler",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//go/dropbox",
+        "//go/logger",
+        "//go/sakuraai",
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_cuelang_go//cue",
+        "@org_cuelang_go//cue/cuecontext",
+        "@org_golang_x_text//unicode/norm",
+    ],
+)
+
+go_test(
+    name = "scanfiler_test",
+    srcs = ["scanfiler_test.go"],
+    embed = [":scanfiler"],
+    deps = [
+        "//go/dropbox",
+        "//go/logger",
+        "//go/sakuraai",
+        "//go/testing/assertion",
+    ],
+)
