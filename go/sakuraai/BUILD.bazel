@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sakuraai",
+    srcs = ["sakuraai.go"],
+    importpath = "go.f110.dev/mono/go/sakuraai",
+    visibility = ["//visibility:public"],
+    deps = ["@dev_f110_go_xerrors//:xerrors"],
+)
+
+go_test(
+    name = "sakuraai_test",
+    srcs = ["sakuraai_test.go"],
+    embed = [":sakuraai"],
+    deps = ["//go/testing/assertion"],
+)
