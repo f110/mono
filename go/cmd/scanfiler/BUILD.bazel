@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "scanfiler_lib",
+    srcs = ["main.go"],
+    importpath = "go.f110.dev/mono/go/cmd/scanfiler",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//go/cli",
+        "//go/dropbox",
+        "//go/logger",
+        "//go/sakuraai",
+        "//go/scanfiler",
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_golang_x_oauth2//:oauth2",
+    ],
+)
+
+go_binary(
+    name = "scanfiler",
+    embed = [":scanfiler_lib"],
+    visibility = ["//visibility:public"],
+)
