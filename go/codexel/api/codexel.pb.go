@@ -20061,6 +20061,7 @@ type ResponseGetStatus struct {
 	state                      protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_MissingBinaries []string               `protobuf:"bytes,1,rep,name=missing_binaries,json=missingBinaries"`
 	xxx_hidden_IssueUrl        *string                `protobuf:"bytes,2,opt,name=issue_url,json=issueUrl"`
+	xxx_hidden_SetupProblems   []string               `protobuf:"bytes,3,rep,name=setup_problems,json=setupProblems"`
 	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
 	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
@@ -20109,13 +20110,24 @@ func (x *ResponseGetStatus) GetIssueUrl() string {
 	return ""
 }
 
+func (x *ResponseGetStatus) GetSetupProblems() []string {
+	if x != nil {
+		return x.xxx_hidden_SetupProblems
+	}
+	return nil
+}
+
 func (x *ResponseGetStatus) SetMissingBinaries(v []string) {
 	x.xxx_hidden_MissingBinaries = v
 }
 
 func (x *ResponseGetStatus) SetIssueUrl(v string) {
 	x.xxx_hidden_IssueUrl = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ResponseGetStatus) SetSetupProblems(v []string) {
+	x.xxx_hidden_SetupProblems = v
 }
 
 func (x *ResponseGetStatus) HasIssueUrl() bool {
@@ -20135,6 +20147,7 @@ type ResponseGetStatus_builder struct {
 
 	MissingBinaries []string
 	IssueUrl        *string
+	SetupProblems   []string
 }
 
 func (b0 ResponseGetStatus_builder) Build() *ResponseGetStatus {
@@ -20143,9 +20156,10 @@ func (b0 ResponseGetStatus_builder) Build() *ResponseGetStatus {
 	_, _ = b, x
 	x.xxx_hidden_MissingBinaries = b.MissingBinaries
 	if b.IssueUrl != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_IssueUrl = b.IssueUrl
 	}
+	x.xxx_hidden_SetupProblems = b.SetupProblems
 	return m0
 }
 
@@ -21924,10 +21938,11 @@ const file_proto_codexel_codexel_proto_rawDesc = "" +
 	"\x06viewed\x18\x04 \x01(\bR\x06viewed\"A\n" +
 	"\x11ResponseSetViewed\x12,\n" +
 	"\x06review\x18\x01 \x01(\v2\x14.mono.codexel.ReviewR\x06review\"\x12\n" +
-	"\x10RequestGetStatus\"[\n" +
+	"\x10RequestGetStatus\"\x82\x01\n" +
 	"\x11ResponseGetStatus\x12)\n" +
 	"\x10missing_binaries\x18\x01 \x03(\tR\x0fmissingBinaries\x12\x1b\n" +
-	"\tissue_url\x18\x02 \x01(\tR\bissueUrl\"5\n" +
+	"\tissue_url\x18\x02 \x01(\tR\bissueUrl\x12%\n" +
+	"\x0esetup_problems\x18\x03 \x03(\tR\rsetupProblems\"5\n" +
 	"\x1fRequestListPullRequestTemplates\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\"@\n" +
 	" ResponseListPullRequestTemplates\x12\x1c\n" +

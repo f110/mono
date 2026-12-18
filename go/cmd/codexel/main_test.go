@@ -297,6 +297,116 @@ func TestSetupAgents(t *testing.T) {
 	}
 }
 
+func TestCheckAgents(t *testing.T) {
+	assertion.MustNoError(t, logger.Init())
+	const mcpURL = "http://localhost:7480/mcp"
+	cases := []struct {
+		name     string
+		binaries []string
+		setup    bool
+		files    map[string]string
+		want     []string
+	}{
+		{name: "none"},
+		{
+			name:     "not set up",
+			binaries: []string{"claude", "opencode", "pi"},
+			want: []string{
+				"claude: ~/.claude/hooks/codexel-agent-trailer.zsh is not installed",
+				"claude: ~/.claude/hooks/codexel-agent-session.zsh is not installed",
+				"claude: the hook of SessionStart is not registered in ~/.claude/settings.json",
+				"claude: the hook of PreToolUse is not registered in ~/.claude/settings.json",
+				"claude: the hook of PostToolUse is not registered in ~/.claude/settings.json",
+				"claude: the hook of PostToolUseFailure is not registered in ~/.claude/settings.json",
+				"claude: the MCP is not registered in ~/.claude.json",
+				"opencode: ~/.config/opencode/plugins/codexel-agent-session.js is not installed",
+				"opencode: the MCP is not registered in ~/.config/opencode/opencode.json",
+				"pi: ~/.pi/agent/extensions/codexel/index.ts is not installed",
+				"pi: ~/.pi/agent/extensions/codexel/codexel-agent-trailer.zsh is not installed",
+				"pi: the MCP is not registered in ~/.pi/agent/mcp.json",
+			},
+		},
+		{
+			name:     "set up",
+			binaries: []string{"claude", "opencode", "pi"},
+			setup:    true,
+			files: map[string]string{
+				".claude.json": `{"mcpServers": {"codexel": {"type": "http", "url": "http://localhost:7480/mcp"}}}`,
+				".config/opencode/opencode.jsonc": `{
+  // comment
+  "mcp": {"servers": {"codexel": {"type": "remote", "url": "http://localhost:7480/mcp"}}},
+}`,
+				".pi/agent/mcp.json": `{"mcpServers": {"codexel": {"url": "http://localhost:7480/mcp"}}}`,
+			},
+		},
+		{
+			name:     "outdated",
+			binaries: []string{"claude", "pi"},
+			setup:    true,
+			files: map[string]string{
+				".claude/hooks/codexel-agent-session.zsh": "old",
+				".claude.json":                          `{"mcpServers": {"codexel": {"type": "http", "url": "http://localhost:8080/mcp"}}}`,
+				".pi/agent/extensions/codexel/index.ts": "old",
+				".pi/agent/mcp.json":                    `{"mcpServers": {"codexel": {"url": "http://localhost:7480/mcp"}}}`,
+				".claude/settings.json":                 `{"hooks": {"SessionStart": [{"matcher": "*", "hooks": [{"type": "command", "command": "zsh \"$HOME/.claude/hooks/codexel-agent-session.zsh\""}]}]}}`,
+			},
+			want: []string{
+				"claude: ~/.claude/hooks/codexel-agent-session.zsh is outdated",
+				"claude: the hook of PreToolUse is not registered in ~/.claude/settings.json",
+				"claude: the hook of PostToolUse is not registered in ~/.claude/settings.json",
+				"claude: the hook of PostToolUseFailure is not registered in ~/.claude/settings.json",
+				"claude: the MCP in ~/.claude.json is http://localhost:8080/mcp, not http://localhost:7480/mcp",
+				"pi: ~/.pi/agent/extensions/codexel/index.ts is outdated",
+			},
+		},
+		{
+			name:     "both configs of opencode",
+			binaries: []string{"opencode"},
+			setup:    true,
+			files: map[string]string{
+				".config/opencode/opencode.json":  `{"mcp": {"servers": {"codexel": {"type": "remote", "url": "http://localhost:7480/mcp"}}}}`,
+				".config/opencode/opencode.jsonc": `{"model": "x"}`,
+			},
+		},
+		{
+			name:     "broken configs",
+			binaries: []string{"claude", "opencode"},
+			files: map[string]string{
+				".claude.json":                    `{"mcpServers": {`,
+				".claude/settings.json":           `{"hooks": `,
+				".config/opencode/opencode.jsonc": ``,
+			},
+			want: []string{
+				"claude: ~/.claude/hooks/codexel-agent-trailer.zsh is not installed",
+				"claude: ~/.claude/hooks/codexel-agent-session.zsh is not installed",
+				"claude: failed to parse ~/.claude/settings.json: unexpected end of JSON input",
+				"claude: failed to parse ~/.claude.json: hujson: line 1, column 17: parsing value: unexpected EOF",
+				"opencode: ~/.config/opencode/plugins/codexel-agent-session.js is not installed",
+				"opencode: failed to parse ~/.config/opencode/opencode.jsonc: hujson: line 1, column 1: parsing value: unexpected EOF",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			home := t.TempDir()
+			for _, v := range tc.binaries {
+				assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, v), []byte("#!/bin/sh\n"), 0755))
+			}
+			t.Setenv("PATH", dir)
+			if tc.setup {
+				assertion.MustNoError(t, setupAgents(t.Context(), home, mcpURL))
+			}
+			for name, content := range tc.files {
+				assertion.MustNoError(t, os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0755))
+				assertion.MustNoError(t, os.WriteFile(filepath.Join(home, name), []byte(content), 0644))
+			}
+
+			assertion.Equal(t, checkAgents(home, mcpURL), tc.want)
+		})
+	}
+}
+
 func TestSetupAgentsFailsToRegisterMCPToOpencode(t *testing.T) {
 	dir := t.TempDir()
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, "opencode"), []byte("#!/bin/sh\nexit 1\n"), 0755))

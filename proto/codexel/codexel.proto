@@ -1313,6 +1313,9 @@ message ResponseGetStatus {
   repeated string missing_binaries = 1;
   // issue_url is the URL of the Web UI of the Issue tracker. The ticket N is issue_url/N. It is empty if not specified.
   string issue_url = 2;
+  // setup_problems are what codexel setup has not configured or what is older than the running Codexel. Only the agents
+  // found in PATH are checked.
+  repeated string setup_problems = 3;
 }
 
 message RequestListPullRequestTemplates {

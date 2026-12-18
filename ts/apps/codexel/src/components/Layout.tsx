@@ -22,6 +22,7 @@ const screenKeys: Record<string, '/agents' | '/repositories' | '/reviews' | '/pu
 export const Layout = () => {
   const { data } = useQuery(SystemService.method.getStatus, {})
   const missingBinaries = data?.missingBinaries ?? []
+  const setupProblems = data?.setupProblems ?? []
   const [helpOpen, setHelpOpen] = useState(false)
   const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null)
   const theme = useHighlightTheme()
@@ -108,6 +109,16 @@ export const Layout = () => {
       {missingBinaries.length > 0 && (
         <Alert severity="warning" square>
           Not found in PATH: {missingBinaries.join(', ')}. Restart Codexel after installing them.
+        </Alert>
+      )}
+      {setupProblems.length > 0 && (
+        <Alert severity="warning" square>
+          Not set up. Run codexel setup and restart Codexel.
+          <Box component="ul" sx={{ m: 0, pl: 2 }}>
+            {setupProblems.map((v) => (
+              <li key={v}>{v}</li>
+            ))}
+          </Box>
         </Alert>
       )}
       <Box component="main" sx={{ flex: 1, minHeight: 0 }}>

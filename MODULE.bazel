@@ -110,6 +110,7 @@ use_repo(
     "com_github_sirupsen_logrus",
     "com_github_spf13_pflag",
     "com_github_stretchr_testify",
+    "com_github_tailscale_hujson",
     "com_github_yuin_goldmark",
     "com_github_yuin_goldmark_highlighting",
     "com_github_zitadel_oidc_v3",

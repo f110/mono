@@ -4173,6 +4173,14 @@ export declare type ResponseGetStatus = Message<"mono.codexel.ResponseGetStatus"
    * @generated from field: string issue_url = 2;
    */
   issueUrl: string;
+
+  /**
+   * setup_problems are what codexel setup has not configured or what is older than the running Codexel. Only the agents
+   * found in PATH are checked.
+   *
+   * @generated from field: repeated string setup_problems = 3;
+   */
+  setupProblems: string[];
 };
 
 /**

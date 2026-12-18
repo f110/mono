@@ -762,7 +762,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 | `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, `FindLocations`, `GetSemanticTokens`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
 | `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `Watch` (stream, ラウンドの開始), `RoundDiff`, `SetViewed` |
 | `PullRequestService` | `List`, `Refresh`, `ListTemplates`, `Validate`, `Submit` |
-| `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、`--issue-url`) |
+| `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、起動時に見つかった `codexel setup` の不足 (§9.3)、`--issue-url`) |
 
 lightjj の HTTP API を 1:1 で Connect の RPC に写す。git push/fetch や alias のようにストリーミング出力があるものは server streaming にする。
 
@@ -807,6 +807,13 @@ codexel [--addr localhost:<固定ポート>] [--no-browser] [--issue-url <URL>]
     - ローカル CA がなければ起動できない
 - `codexel setup [--addr ...]` はエージェントに Codexel を使わせるための設定を行う。ローカル CA の作成と登録、MCP の登録 (§5.4) と、Trailer を付けるフック (§6.1) とセッションのラベルを付けるフック (§3.2) のインストールを行う
     - 対象は PATH にあるエージェント (`claude`, `opencode`, `pi`) で、見つかったものそれぞれに設定する。フックは Claude Code、`OPENCODE_SESSION_ID` を設定するプラグインは opencode、フックと同じことをする拡張は pi に入れる
+- 起動時に PATH にあるエージェントそれぞれについて `codexel setup` の不足を調べ、画面上部に警告する。`codexel setup` を実行して再起動するよう促す
+    - フック・プラグイン・拡張のファイルがない、または埋め込んだものと内容が違う (古い)
+    - Claude Code の `~/.claude/settings.json` にフックが登録されていない
+    - MCP が登録されていない、または URL が `--addr` から作る URL と違う。登録先は Claude Code は `~/.claude.json`、opencode は `~/.config/opencode/opencode.json` (なく `opencode.jsonc` がある場合は `opencode.jsonc`)、pi は `~/.pi/agent/mcp.json` を読む。`opencode mcp add --global` が書き込むファイルと同じ
+        - `claude mcp get` は MCP サーバーに接続して確認するため、起動前の Codexel に接続しにいく。`opencode mcp list` はバックグラウンドのサービスを経由し、設定を返さないことがある。そのためコマンドではなく設定ファイルを読む
+        - opencode の設定はコメントと末尾のカンマを許す JSONC なので `github.com/tailscale/hujson` で JSON にしてから読む
+    - 設定ファイルが読めない・壊れている場合も不足として表示し、残りの確認を続ける。1 つのファイルのせいで他の警告が消えないようにするため
 
 ### 9.4 ローカル CA
 

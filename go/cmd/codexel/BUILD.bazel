@@ -27,6 +27,7 @@ go_library(
         "//go/herdr",
         "//go/herdrcore",
         "//go/logger",
+        "@com_github_tailscale_hujson//:hujson",
         "@dev_f110_go_xerrors//:xerrors",
     ],
 )

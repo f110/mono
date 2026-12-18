@@ -46,9 +46,9 @@ const (
 
 // New returns the handler of the API and the frontend. The agents are operated through herdr-core if it is running,
 // otherwise through herdr. claudeProjectsDir is the directory of the transcripts of Claude Code. MCP for the coding
-// agents is served at /mcp. missingBinaries are the binaries not found at startup. issueURL is the URL of the Web UI of
-// the Issue tracker to link the tickets.
-func New(herdrClient *herdr.Client, coreClient *herdrcore.Client, conf *config.File, reviews *review.Store, pullRequests *pullrequest.Store, frontend fs.FS, claudeProjectsDir string, missingBinaries []string, issueURL string) http.Handler {
+// agents is served at /mcp. missingBinaries are the binaries not found at startup. setupProblems are what codexel setup
+// has not configured at startup. issueURL is the URL of the Web UI of the Issue tracker to link the tickets.
+func New(herdrClient *herdr.Client, coreClient *herdrcore.Client, conf *config.File, reviews *review.Store, pullRequests *pullrequest.Store, frontend fs.FS, claudeProjectsDir string, missingBinaries, setupProblems []string, issueURL string) http.Handler {
 	mux := http.NewServeMux()
 	reviewHandler := NewReviewHandler(conf, reviews, herdrClient, coreClient)
 	mux.Handle(api.NewReviewServiceHandler(reviewHandler))
@@ -56,7 +56,7 @@ func New(herdrClient *herdr.Client, coreClient *herdrcore.Client, conf *config.F
 	mux.Handle(api.NewAgentServiceHandler(NewAgentHandler(herdrClient, coreClient, conf, reviews, claudeProjectsDir)))
 	mux.Handle(api.NewRepositoryServiceHandler(NewRepositoryHandler(conf)))
 	mux.Handle(api.NewPullRequestServiceHandler(NewPullRequestHandler(conf, pullRequests)))
-	mux.Handle(api.NewSystemServiceHandler(NewSystemHandler(missingBinaries, issueURL)))
+	mux.Handle(api.NewSystemServiceHandler(NewSystemHandler(missingBinaries, setupProblems, issueURL)))
 	mux.Handle("/", newFrontendHandler(frontend))
 	return mux
 }
@@ -734,15 +734,16 @@ func toConnectError(err error) error {
 
 type SystemHandler struct {
 	missingBinaries []string
+	setupProblems   []string
 	issueURL        string
 }
 
 var _ api.SystemServiceHandler = (*SystemHandler)(nil)
 
-func NewSystemHandler(missingBinaries []string, issueURL string) *SystemHandler {
-	return &SystemHandler{missingBinaries: missingBinaries, issueURL: issueURL}
+func NewSystemHandler(missingBinaries, setupProblems []string, issueURL string) *SystemHandler {
+	return &SystemHandler{missingBinaries: missingBinaries, setupProblems: setupProblems, issueURL: issueURL}
 }
 
 func (h *SystemHandler) GetStatus(_ context.Context, _ *connect.Request[api.RequestGetStatus]) (*connect.Response[api.ResponseGetStatus], error) {
-	return connect.NewResponse(api.ResponseGetStatus_builder{MissingBinaries: h.missingBinaries, IssueUrl: new(h.issueURL)}.Build()), nil
+	return connect.NewResponse(api.ResponseGetStatus_builder{MissingBinaries: h.missingBinaries, SetupProblems: h.setupProblems, IssueUrl: new(h.issueURL)}.Build()), nil
 }

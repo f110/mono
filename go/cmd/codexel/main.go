@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tailscale/hujson"
 	"go.f110.dev/xerrors"
 
 	"go.f110.dev/mono/go/certutil"
@@ -53,14 +54,16 @@ const (
 //go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh codexel-agent-session.js codexel-pi.ts
 var hookScripts embed.FS
 
-// agents are the coding agents configured by setup. Setup configures each agent whose Binary is found in PATH.
+// agents are the coding agents configured by setup. Setup configures each agent whose Binary is found in PATH. Check
+// returns what Setup has not configured, what is older than the running Codexel and what can't be read.
 var agents = []struct {
 	Binary string
 	Setup  func(ctx context.Context, home, mcpURL string) error
+	Check  func(home, mcpURL string) []string
 }{
-	{Binary: "claude", Setup: setupClaude},
-	{Binary: "opencode", Setup: setupOpencode},
-	{Binary: "pi", Setup: setupPi},
+	{Binary: "claude", Setup: setupClaude, Check: checkClaude},
+	{Binary: "opencode", Setup: setupOpencode, Check: checkOpencode},
+	{Binary: "pi", Setup: setupPi, Check: checkPi},
 }
 
 // claudeHooks are the hooks of Claude Code installed by setup. The script is run with Action as the argument if it is
@@ -189,7 +192,19 @@ func (c *command) init(ctx context.Context) (fsm.State, error) {
 	for _, v := range missing {
 		logger.Log.Warn("Binary is not found in PATH", slog.String("name", v))
 	}
-	c.handler = server.New(herdr.NewClient(socket), herdrcore.NewClient(coreSocket), config.NewFile(confPath), c.reviews, c.pullRequests, static.FS(), claudeProjectsDir, missing, c.IssueURL)
+	u, err := serverURL(c.Addr)
+	if err != nil {
+		return fsm.Error(err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fsm.Error(xerrors.WithStack(err))
+	}
+	problems := checkAgents(home, u+"/mcp")
+	for _, v := range problems {
+		logger.Log.Warn("Not set up", slog.String("problem", v))
+	}
+	c.handler = server.New(herdr.NewClient(socket), herdrcore.NewClient(coreSocket), config.NewFile(confPath), c.reviews, c.pullRequests, static.FS(), claudeProjectsDir, missing, problems, c.IssueURL)
 	return fsm.Next(stateImportLegacyFiles)
 }
 
@@ -441,6 +456,21 @@ func setupAgents(ctx context.Context, home, mcpURL string) error {
 	return nil
 }
 
+// checkAgents returns what setupAgents has not configured to the agents whose binary is found in PATH. Each problem is
+// prefixed with the binary of the agent.
+func checkAgents(home, mcpURL string) []string {
+	var problems []string
+	for _, a := range agents {
+		if _, err := exec.LookPath(a.Binary); err != nil {
+			continue
+		}
+		for _, v := range a.Check(home, mcpURL) {
+			problems = append(problems, a.Binary+": "+v)
+		}
+	}
+	return problems
+}
+
 // setupClaude registers the MCP to Claude Code and installs the hooks which add the Agent and Agent-Session trailers
 // and label the terminal of herdr-core with the session.
 func setupClaude(ctx context.Context, home, mcpURL string) error {
@@ -448,6 +478,37 @@ func setupClaude(ctx context.Context, home, mcpURL string) error {
 		return err
 	}
 	return installHooks(home)
+}
+
+// checkClaude returns the hook scripts which are not installed or outdated, the hooks which are not registered in
+// ~/.claude/settings.json and the MCP which is not registered in ~/.claude.json. ~/.claude.json is read but not
+// edited because Claude Code writes its internal state to it. The hooks are not checked if settings.json can't be read.
+func checkClaude(home, mcpURL string) []string {
+	problems := checkFiles(home, [2]string{".claude/hooks/" + trailerHookScript, trailerHookScript}, [2]string{".claude/hooks/" + sessionHookScript, sessionHookScript})
+
+	var settings struct {
+		Hooks map[string][]hookGroup `json:"hooks"`
+	}
+	buf, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		buf, err = []byte("{}"), nil
+	}
+	if err != nil {
+		problems = append(problems, fmt.Sprintf("failed to read ~/.claude/settings.json: %v", err))
+	} else if err := json.Unmarshal(buf, &settings); err != nil {
+		problems = append(problems, fmt.Sprintf("failed to parse ~/.claude/settings.json: %v", err))
+	} else {
+		for _, a := range claudeHooks {
+			command := claudeHookCommand(a.Script, a.Action)
+			registered := slices.ContainsFunc(settings.Hooks[a.Event], func(g hookGroup) bool {
+				return g.Matcher == a.Matcher && slices.ContainsFunc(g.Hooks, func(h hookCommand) bool { return h.Command == command })
+			})
+			if !registered {
+				problems = append(problems, fmt.Sprintf("the hook of %s is not registered in ~/.claude/settings.json", a.Event))
+			}
+		}
+	}
+	return append(problems, checkMCP(home, ".claude.json", mcpURL, "mcpServers")...)
 }
 
 // setupOpencode registers the MCP to opencode globally and writes the plugin which exports the session ID for
@@ -472,6 +533,20 @@ func setupOpencode(ctx context.Context, home, mcpURL string) error {
 		return xerrors.WithStack(err)
 	}
 	return nil
+}
+
+// checkOpencode returns the plugin which is not installed or outdated and the MCP which is not registered in the global
+// config. The global config is opencode.json if it exists or opencode.jsonc doesn't exist, otherwise opencode.jsonc, as
+// opencode mcp add writes.
+func checkOpencode(home, mcpURL string) []string {
+	problems := checkFiles(home, [2]string{".config/opencode/plugins/" + opencodePlugin, opencodePlugin})
+	conf := ".config/opencode/opencode.json"
+	if _, err := os.Stat(filepath.Join(home, conf)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(filepath.Join(home, ".config/opencode/opencode.jsonc")); err == nil {
+			conf = ".config/opencode/opencode.jsonc"
+		}
+	}
+	return append(problems, checkMCP(home, conf, mcpURL, "mcp", "servers")...)
 }
 
 // setupPi registers the MCP to pi in the user level and writes the extension which labels the terminal of herdr-core
@@ -500,6 +575,14 @@ func setupPi(ctx context.Context, home, mcpURL string) error {
 		}
 	}
 	return nil
+}
+
+// checkPi returns the files of the extension which are not installed or outdated and the MCP which is not registered in
+// ~/.pi/agent/mcp.json.
+func checkPi(home, mcpURL string) []string {
+	dir := ".pi/agent/extensions/codexel/"
+	problems := checkFiles(home, [2]string{dir + "index.ts", piExtension}, [2]string{dir + trailerHookScript, trailerHookScript})
+	return append(problems, checkMCP(home, ".pi/agent/mcp.json", mcpURL, "mcpServers")...)
 }
 
 // registerMCP registers u as the MCP server to Claude Code in the user scope. The existing registration is replaced so
@@ -569,11 +652,7 @@ func installHooks(home string) error {
 				kept = append(kept, g)
 			}
 		}
-		command := fmt.Sprintf("zsh \"$HOME/.claude/hooks/%s\"", a.Script)
-		if a.Action != "" {
-			command += " " + a.Action
-		}
-		g, err := marshalJSON(hookGroup{Matcher: a.Matcher, Hooks: []hookCommand{{Type: "command", Command: command}}})
+		g, err := marshalJSON(hookGroup{Matcher: a.Matcher, Hooks: []hookCommand{{Type: "command", Command: claudeHookCommand(a.Script, a.Action)}}})
 		if err != nil {
 			return err
 		}
@@ -597,6 +676,74 @@ func installHooks(home string) error {
 	}
 	if err := os.WriteFile(path, out.Bytes(), 0644); err != nil {
 		return xerrors.WithStack(err)
+	}
+	return nil
+}
+
+// claudeHookCommand returns the command of the hook of Claude Code which runs script in ~/.claude/hooks with action.
+func claudeHookCommand(script, action string) string {
+	command := fmt.Sprintf("zsh \"$HOME/.claude/hooks/%s\"", script)
+	if action != "" {
+		command += " " + action
+	}
+	return command
+}
+
+// checkFiles returns the files which are not installed or differ from the embedded ones. Each file is the pair of the
+// path relative to home and the name in hookScripts. The file which can't be read is also the problem.
+func checkFiles(home string, files ...[2]string) []string {
+	var problems []string
+	for _, f := range files {
+		want, err := hookScripts.ReadFile(f[1])
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("failed to read the embedded %s: %v", f[1], err))
+			continue
+		}
+		got, err := os.ReadFile(filepath.Join(home, f[0]))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			problems = append(problems, fmt.Sprintf("~/%s is not installed", f[0]))
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("failed to read ~/%s: %v", f[0], err))
+		case !bytes.Equal(got, want):
+			problems = append(problems, fmt.Sprintf("~/%s is outdated", f[0]))
+		}
+	}
+	return problems
+}
+
+// checkMCP returns the problem if the url of the MCP of Codexel in the config at path relative to home is not mcpURL.
+// keys are the keys of the object of the MCP servers. The config which can't be read or parsed is also the problem. The
+// config is parsed as JSONC because opencode allows the comments and the trailing commas.
+func checkMCP(home, path, mcpURL string, keys ...string) []string {
+	buf, err := os.ReadFile(filepath.Join(home, path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return []string{fmt.Sprintf("the MCP is not registered in ~/%s", path)}
+	} else if err != nil {
+		return []string{fmt.Sprintf("failed to read ~/%s: %v", path, err)}
+	}
+	buf, err = hujson.Standardize(buf)
+	if err != nil {
+		return []string{fmt.Sprintf("failed to parse ~/%s: %v", path, err)}
+	}
+	v := json.RawMessage(buf)
+	for _, k := range append(keys, mcpServerName) {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(v, &obj); err != nil {
+			return []string{fmt.Sprintf("failed to parse ~/%s: %v", path, err)}
+		}
+		if v = obj[k]; v == nil {
+			return []string{fmt.Sprintf("the MCP is not registered in ~/%s", path)}
+		}
+	}
+	var server struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(v, &server); err != nil {
+		return []string{fmt.Sprintf("failed to parse ~/%s: %v", path, err)}
+	}
+	if server.URL != mcpURL {
+		return []string{fmt.Sprintf("the MCP in ~/%s is %s, not %s", path, server.URL, mcpURL)}
 	}
 	return nil
 }
