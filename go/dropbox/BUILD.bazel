@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "dropbox",
+    srcs = ["dropbox.go"],
+    importpath = "go.f110.dev/mono/go/dropbox",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_golang_x_oauth2//:oauth2",
+    ],
+)
+
+go_test(
+    name = "dropbox_test",
+    srcs = ["dropbox_test.go"],
+    embed = [":dropbox"],
+    deps = ["//go/testing/assertion"],
+)
