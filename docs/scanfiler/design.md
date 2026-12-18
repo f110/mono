@@ -116,12 +116,14 @@ ScanSnap Cloud もファイル名を付けるが時折間違っており、人�
 ocrmypdf に、OCR エンジンを Apple Vision に差し替えるプラグイン (ocrmypdf-appleocr) を組み合わせる。
 
 ```
-ocrmypdf --plugin ocrmypdf_appleocr --redo-ocr -l jpn+eng \
+ocrmypdf --ocr-engine appleocr --redo-ocr -l jpn+eng \
   --appleocr-recognition-mode accurate \
   --output-type pdf --optimize 0 \
   --sidecar <text> <input> <output>
 ```
 
+- `--ocr-engine appleocr`: プラグインはインストールするとエントリポイントで読み込まれるので `--plugin` は指定しない (指定すると二重登録でエラーになる)。
+  既定の `auto` は Apple Vision を選ぶとは限らないので明示する
 - Apple Vision にするのは、日本語の認識精度が Tesseract より高く、ローカルで動くため。
   ScanSnap Cloud のテキスト層 (Tesseract と同じ `GlyphLessFont` 方式) と比べて、表の数字や罫線の誤認識がなくなることをサンプルで確認した
 - `--redo-ocr`: ScanSnap Cloud が埋め込んだ見えないテキストを捨てて作り直す。ページ画像はそのまま使う。
@@ -130,7 +132,12 @@ ocrmypdf --plugin ocrmypdf_appleocr --redo-ocr -l jpn+eng \
 - `--appleocr-recognition-mode accurate`: サンプルで精度を確認したモード。プラグインの既定は `livetext` で、精度の比較はしていない
 - `--sidecar`: 認識したテキストを情報抽出 (§6) の入力に使う。PDF からテキストを取り出し直す必要がなくなる
 
-ocrmypdf とプラグインは同じ Python 環境に入れる必要がある。プラグインは MacPorts にないので、両方を pipx で入れる (`pipx install ocrmypdf` と `pipx inject ocrmypdf ocrmypdf-appleocr`)。
+ocrmypdf とプラグインは同じ Python 環境に入れる必要がある。ocrmypdf とプラグインが依存する pyobjc は MacPorts で入れ、MacPorts にないプラグインだけを同じ Python の user site に pip で入れる。
+
+```
+sudo port install ocrmypdf py314-pyobjc py314-pip
+/opt/local/bin/python3.14 -m pip install --user --no-deps ocrmypdf-appleocr
+```
 
 ## 6. 書類情報の抽出
 
@@ -251,7 +258,6 @@ ocrmypdf: "/path/to/ocrmypdf"
 ## 10. 未決事項
 
 - 定期起動の方法。起動や動作の様子が見えない launchd は使わない
-- ocrmypdf-appleocr と `--redo-ocr`・`--sidecar` を組み合わせて動くか
 - ocrmypdf-appleocr を使うときに Tesseract と Ghostscript のインストールが必要か
 - 作り直したテキスト層の日本語で Spotlight と Dropbox の検索がヒットするか
 - `gpt-oss-120b` が `response_format` の JSON Schema に従うか
