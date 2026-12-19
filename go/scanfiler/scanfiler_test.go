@@ -26,7 +26,6 @@ func TestMain(m *testing.M) {
 
 func TestParseExtraction(t *testing.T) {
 	scanned := time.Date(2026, 3, 31, 16, 0, 0, 0, time.UTC)
-	text := "納品請求書\n発行日 令和8年 3月 1日\n入庫日 2026年2月20日"
 	cases := []struct {
 		name    string
 		content string
@@ -34,22 +33,20 @@ func TestParseExtraction(t *testing.T) {
 		title   string
 		invalid bool
 	}{
-		{name: "issued date", content: `{"issued_date":"2026-03-01","issued_date_text":"令和8年3月1日","title":"納品請求書"}`, date: "2026-03-01", title: "納品請求書"},
-		{name: "no issued date", content: `{"issued_date":null,"issued_date_text":null,"title":"納品請求書"}`, date: "2026-04-01", title: "納品請求書"},
-		{name: "same day as scanned in JST", content: `{"issued_date":"2026-04-01","issued_date_text":"令和8年 3月 1日","title":"a"}`, date: "2026-04-01", title: "a"},
-		{name: "sanitized title", content: `{"issued_date":null,"issued_date_text":null,"title":" a/b "}`, date: "2026-04-01", title: "a_b"},
+		{name: "issued date", content: `{"issued_date":"2026-03-01","title":"納品請求書"}`, date: "2026-03-01", title: "納品請求書"},
+		{name: "no issued date", content: `{"issued_date":null,"title":"納品請求書"}`, date: "2026-04-01", title: "納品請求書"},
+		{name: "same day as scanned in JST", content: `{"issued_date":"2026-04-01","title":"a"}`, date: "2026-04-01", title: "a"},
+		{name: "sanitized title", content: `{"issued_date":null,"title":" a/b "}`, date: "2026-04-01", title: "a_b"},
 		{name: "not JSON", content: `納品請求書`, invalid: true},
-		{name: "missing field", content: `{"issued_date":null,"title":"a"}`, invalid: true},
-		{name: "wrong type", content: `{"issued_date":1,"issued_date_text":null,"title":"a"}`, invalid: true},
-		{name: "empty title", content: `{"issued_date":null,"issued_date_text":null,"title":" "}`, invalid: true},
-		{name: "invalid date", content: `{"issued_date":"2026-02-30","issued_date_text":"令和8年3月1日","title":"a"}`, invalid: true},
-		{name: "after scanned", content: `{"issued_date":"2026-04-02","issued_date_text":"令和8年3月1日","title":"a"}`, invalid: true},
-		{name: "text not found", content: `{"issued_date":"2026-03-01","issued_date_text":"2026年3月1日","title":"a"}`, invalid: true},
-		{name: "no text", content: `{"issued_date":"2026-03-01","issued_date_text":null,"title":"a"}`, invalid: true},
+		{name: "missing field", content: `{"title":"a"}`, invalid: true},
+		{name: "wrong type", content: `{"issued_date":1,"title":"a"}`, invalid: true},
+		{name: "empty title", content: `{"issued_date":null,"title":" "}`, invalid: true},
+		{name: "invalid date", content: `{"issued_date":"2026-02-30","title":"a"}`, invalid: true},
+		{name: "after scanned", content: `{"issued_date":"2026-04-02","title":"a"}`, invalid: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			info, err := parseExtraction(tc.content, text, scanned)
+			info, err := parseExtraction(tc.content, scanned)
 			if tc.invalid {
 				var invalidErr *InvalidResultError
 				assertion.True(t, errors.As(err, &invalidErr))
@@ -134,9 +131,9 @@ func TestRun(t *testing.T) {
 			Messages []sakuraai.Message `json:"messages"`
 		}
 		_ = json.NewDecoder(req.Body).Decode(&body)
-		content := `{"issued_date":"2026-03-01","issued_date_text":"2026年3月1日","title":"納品請求書"}`
+		content := `{"issued_date":"2026-03-01","title":"納品請求書"}`
 		if strings.Contains(body.Messages[1].Content, "unknown") {
-			content = `{"issued_date":"2026-03-02","issued_date_text":"2026年3月2日","title":"納品請求書"}`
+			content = `{"issued_date":"2026-04-02","title":"納品請求書"}`
 		}
 		assertion.True(t, strings.Contains(body.Messages[1].Content, "既存の書類名の一覧:\n納品請求書\n"))
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": content}}}})

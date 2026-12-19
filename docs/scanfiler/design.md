@@ -164,7 +164,6 @@ sudo port install ocrmypdf py314-pyobjc py314-pip
 | フィールド | 型 | 内容 |
 |---|---|---|
 | `issued_date` | string (`YYYY-MM-DD`) か null | 発行年月日。和暦は西暦に直す。読み取れなければ null |
-| `issued_date_text` | string か null | 発行年月日の根拠になった記載をテキストからそのまま抜き出したもの |
 | `title` | string | 書類名。既存の書類名に同じ種類のものがあればそれを使う |
 
 - 発行年月日は発行日・作成日・請求日など書類が発行された日で、支払期限・対象期間・入庫日などの他の日付は含めないと system プロンプトに書く。
@@ -176,7 +175,6 @@ sudo port install ocrmypdf py314-pyobjc py314-pip
 
 - JSON として読めて、スキーマに合う
 - `issued_date` が日付として正しく、スキャン日より後ではない。発行前の書類はスキャンできないため
-- `issued_date` があるとき、`issued_date_text` が sidecar のテキストに含まれる (空白を除いて比べる)。テキストにない日付を作っていないことを確かめる
 - `title` が空でない
 
 ## 7. ファイル名と整理先

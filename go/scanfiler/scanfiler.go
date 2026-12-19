@@ -43,7 +43,6 @@ OCR で読み取った書類のテキストから次の項目を抽出し、JSON
 - issued_date: 書類の発行年月日を YYYY-MM-DD 形式で。和暦は西暦に直してください。
   発行日・作成日・請求日など書類が発行された日だけを対象にし、支払期限・対象期間・入庫日・有効期限などの他の日付は含めないでください。
   読み取れなければ null にしてください。
-- issued_date_text: issued_date の根拠になった記載をテキストからそのまま抜き出したもの。issued_date が null なら null にしてください。
 - title: 書類名。既存の書類名の一覧に同じ種類の書類があれば、その名前をそのまま使ってください。なければ書類の種類が分かる簡潔な名前を付けてください。`
 )
 
@@ -69,10 +68,9 @@ var (
   "type": "object",
   "properties": {
     "issued_date": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
-    "issued_date_text": {"type": ["string", "null"]},
     "title": {"type": "string"}
   },
-  "required": ["issued_date", "issued_date_text", "title"],
+  "required": ["issued_date", "title"],
   "additionalProperties": false
 }`)
 )
@@ -266,7 +264,7 @@ func (f *Filer) analyze(ctx context.Context, entry *dropbox.Metadata, titles []s
 	if err != nil {
 		return nil, err
 	}
-	return parseExtraction(content, string(text), scanDate(buf.Bytes(), entry.ServerModified))
+	return parseExtraction(content, scanDate(buf.Bytes(), entry.ServerModified))
 }
 
 func (f *Filer) ocr(ctx context.Context, input, output, sidecar string) error {
@@ -405,7 +403,7 @@ type documentInfo struct {
 }
 
 // parseExtraction parses the output of the model and validates it.
-func parseExtraction(content, text string, scanned time.Time) (*documentInfo, error) {
+func parseExtraction(content string, scanned time.Time) (*documentInfo, error) {
 	invalid := func(reason string) error {
 		return xerrors.WithStack(&InvalidResultError{Reason: reason, Content: content})
 	}
@@ -414,9 +412,9 @@ func parseExtraction(content, text string, scanned time.Time) (*documentInfo, er
 	if err := json.Unmarshal([]byte(content), &raw); err != nil {
 		return nil, invalid("not a JSON object")
 	}
-	var issuedDate, issuedDateText *string
+	var issuedDate *string
 	var title string
-	for k, v := range map[string]any{"issued_date": &issuedDate, "issued_date_text": &issuedDateText, "title": &title} {
+	for k, v := range map[string]any{"issued_date": &issuedDate, "title": &title} {
 		r, ok := raw[k]
 		if !ok {
 			return nil, invalid(k + " is missing")
@@ -440,9 +438,6 @@ func parseExtraction(content, text string, scanned time.Time) (*documentInfo, er
 	}
 	if d.After(scannedDate) {
 		return nil, invalid("issued_date is after the scanned date")
-	}
-	if issuedDateText == nil || removeSpaces(*issuedDateText) == "" || !strings.Contains(removeSpaces(text), removeSpaces(*issuedDateText)) {
-		return nil, invalid("issued_date_text is not found in the text")
 	}
 	return &documentInfo{Date: d, Title: title}, nil
 }
@@ -520,13 +515,4 @@ func uniqueTitles(entries []*dropbox.Metadata, exclude string) []string {
 
 func isPDF(name string) bool {
 	return strings.EqualFold(path.Ext(name), ".pdf")
-}
-
-func removeSpaces(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return -1
-		}
-		return r
-	}, s)
 }
