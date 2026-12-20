@@ -9,8 +9,9 @@ import (
 )
 
 type Config struct {
-	Server json.RawMessage `json:"server"`
-	Pprof  string          `json:"pprof"`
+	Server  json.RawMessage `json:"server"`
+	Pprof   string          `json:"pprof"`
+	Metrics string          `json:"metrics"`
 
 	servers []*ConfigServer
 }
@@ -20,11 +21,20 @@ func (c *Config) Servers() []*ConfigServer {
 }
 
 type ConfigServer struct {
-	Listen    string `json:"listen"`
-	Path      any    `json:"path"`
-	AccessLog string `json:"access_log"`
+	Listen    string      `json:"listen"`
+	Path      any         `json:"path"`
+	AccessLog string      `json:"access_log"`
+	ACME      *ConfigACME `json:"acme"`
 
 	path []*PathConfig
+}
+
+type ConfigACME struct {
+	Directory              string `json:"directory"`
+	Email                  string `json:"email"`
+	Domain                 string `json:"domain"`
+	CacheDir               string `json:"cache_dir"`
+	CloudflareAPITokenFile string `json:"cloudflare_api_token_file"`
 }
 
 type PathConfig struct {

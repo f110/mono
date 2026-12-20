@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,12 +15,17 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nissy/bon"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.f110.dev/xerrors"
 
+	"go.f110.dev/mono/go/acmedns"
 	"go.f110.dev/mono/go/cli/flag"
+	"go.f110.dev/mono/go/cloudflare"
 	"go.f110.dev/mono/go/ctxutil"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/http/httpserver"
@@ -28,8 +35,11 @@ import (
 type SimpleHTTPServer struct {
 	*fsm.FSM
 
-	config  *Config
-	servers []*http.Server
+	config   *Config
+	servers  []*http.Server
+	managers []*acmedns.Manager
+	ctx      context.Context
+	cancel   context.CancelFunc
 
 	// flags
 	configFile string
@@ -37,6 +47,8 @@ type SimpleHTTPServer struct {
 
 const (
 	stateInit fsm.State = iota
+	stateSetupServer
+	stateWaitCertificate
 	stateStartServer
 	stateShutdown
 )
@@ -45,9 +57,11 @@ func NewSimpleHTTPServer() *SimpleHTTPServer {
 	s := &SimpleHTTPServer{}
 	s.FSM = fsm.NewFSM(
 		map[fsm.State]fsm.StateFunc{
-			stateInit:        s.init,
-			stateStartServer: s.startServer,
-			stateShutdown:    s.shutdown,
+			stateInit:            s.init,
+			stateSetupServer:     s.setupServer,
+			stateWaitCertificate: s.waitCertificate,
+			stateStartServer:     s.startServer,
+			stateShutdown:        s.shutdown,
 		},
 		stateInit,
 		stateShutdown,
@@ -68,7 +82,7 @@ func (s *SimpleHTTPServer) init(_ context.Context) (fsm.State, error) {
 		return fsm.Error(err)
 	}
 
-	return fsm.Next(stateStartServer)
+	return fsm.Next(stateSetupServer)
 }
 
 func (s *SimpleHTTPServer) readConfig() error {
@@ -153,17 +167,39 @@ var allMethods = []string{
 	http.MethodDelete, http.MethodConnect, http.MethodOptions, http.MethodTrace,
 }
 
-func (s *SimpleHTTPServer) startServer(ctx context.Context) (fsm.State, error) {
+func (s *SimpleHTTPServer) setupServer(ctx context.Context) (fsm.State, error) {
 	if len(s.config.Servers()) == 0 {
 		return fsm.Error(errors.New("there is no server"))
 	}
 
+	s.ctx, s.cancel = context.WithCancel(ctx)
+	registry := prometheus.NewRegistry()
 	accessLogger := make(map[string]bon.Middleware)
 	for _, v := range s.config.Servers() {
 		router := bon.NewRouter()
 		server := &http.Server{
 			Addr:    v.Listen,
 			Handler: router,
+		}
+		if v.ACME != nil {
+			if v.ACME.Domain == "" || v.ACME.CacheDir == "" {
+				return fsm.Error(xerrors.NewfWithStack("domain and cache_dir of acme are required: %s", v.Listen))
+			}
+			token, err := os.ReadFile(v.ACME.CloudflareAPITokenFile)
+			if err != nil {
+				return fsm.Error(xerrors.WithStack(err))
+			}
+			solver := cloudflare.NewDNS01Solver(cloudflare.NewClient(strings.TrimSpace(string(token))))
+			manager, err := acmedns.NewManager(cmp.Or(v.ACME.Directory, acmedns.LetsEncryptURL), v.ACME.CacheDir, v.ACME.Email, []string{v.ACME.Domain}, solver)
+			if err != nil {
+				return fsm.Error(err)
+			}
+			if err := registry.Register(manager); err != nil {
+				return fsm.Error(xerrors.WithStack(err))
+			}
+			server.TLSConfig = &tls.Config{GetCertificate: manager.GetCertificate}
+			go manager.Run(s.ctx)
+			s.managers = append(s.managers, manager)
 		}
 		var middle bon.Middleware
 		if v.AccessLog != "" {
@@ -237,12 +273,14 @@ func (s *SimpleHTTPServer) startServer(ctx context.Context) (fsm.State, error) {
 				router.Handle(m, p.Path, handler, middlewares...)
 			}
 		}
-		go func() {
-			logger.Log.Info("Start server", slog.String("addr", server.Addr))
-			if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				log.Print(err)
-			}
-		}()
+		s.servers = append(s.servers, server)
+	}
+
+	if s.config.Metrics != "" {
+		server := &http.Server{
+			Addr:    s.config.Metrics,
+			Handler: promhttp.HandlerFor(registry, promhttp.HandlerOpts{}),
+		}
 		s.servers = append(s.servers, server)
 	}
 
@@ -257,10 +295,40 @@ func (s *SimpleHTTPServer) startServer(ctx context.Context) (fsm.State, error) {
 			Addr:    s.config.Pprof,
 			Handler: router,
 		}
+		s.servers = append(s.servers, server)
+	}
+	if len(s.managers) > 0 {
+		return fsm.Next(stateWaitCertificate)
+	}
+	return fsm.Next(stateStartServer)
+}
+
+func (s *SimpleHTTPServer) waitCertificate(_ context.Context) (fsm.State, error) {
+	for _, v := range s.managers {
+		select {
+		case <-v.Ready():
+		case <-s.ctx.Done():
+			return fsm.Wait()
+		}
+	}
+	if s.ctx.Err() != nil {
+		return fsm.Wait()
+	}
+	return fsm.Next(stateStartServer)
+}
+
+func (s *SimpleHTTPServer) startServer(_ context.Context) (fsm.State, error) {
+	for _, server := range s.servers {
 		go func() {
-			logger.Log.Info("Start profile server", slog.String("addr", server.Addr))
-			if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				log.Print(err)
+			logger.Log.Info("Start server", slog.String("addr", server.Addr), slog.Bool("tls", server.TLSConfig != nil))
+			var err error
+			if server.TLSConfig != nil {
+				err = server.ListenAndServeTLS("", "")
+			} else {
+				err = server.ListenAndServe()
+			}
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Log.Error("Failed to serve", slog.String("addr", server.Addr), logger.E(err))
 			}
 		}()
 	}
@@ -268,6 +336,9 @@ func (s *SimpleHTTPServer) startServer(ctx context.Context) (fsm.State, error) {
 }
 
 func (s *SimpleHTTPServer) shutdown(ctx context.Context) (fsm.State, error) {
+	if s.cancel != nil {
+		s.cancel()
+	}
 	for _, v := range s.servers {
 		if err := v.Shutdown(ctx); err != nil {
 			return fsm.Error(err)

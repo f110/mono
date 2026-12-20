@@ -10,14 +10,18 @@ go_library(
     importpath = "go.f110.dev/mono/cmd/simple-http-server",
     visibility = ["//visibility:private"],
     deps = [
+        "//go/acmedns",
         "//go/cli",
         "//go/cli/flag",
+        "//go/cloudflare",
         "//go/ctxutil",
         "//go/fsm",
         "//go/http/httpserver",
         "//go/logger",
         "//go/ucl",
         "@com_github_nissy_bon//:bon",
+        "@com_github_prometheus_client_golang//prometheus",
+        "@com_github_prometheus_client_golang//prometheus/promhttp",
         "@dev_f110_go_xerrors//:xerrors",
     ],
 )
