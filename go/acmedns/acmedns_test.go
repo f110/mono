@@ -39,6 +39,7 @@ func TestManager(t *testing.T) {
 	assertion.MustNoError(t, err)
 	_, err = m.GetCertificate(nil)
 	assertion.MustError(t, err)
+	assertion.False(t, isClosed(m.Ready()))
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -47,6 +48,7 @@ func TestManager(t *testing.T) {
 		close(done)
 	}()
 	cert := waitCertificate(t, m, nil)
+	assertion.True(t, isClosed(m.Ready()))
 	cancel()
 	<-done
 	assertion.Equal(t, cert.Leaf.DNSNames, []string{"login.f110.dev"})
@@ -71,6 +73,7 @@ func TestManager(t *testing.T) {
 		assertion.MustNoError(t, err)
 		loaded, err := m.GetCertificate(nil)
 		assertion.MustNoError(t, err)
+		assertion.True(t, isClosed(m.Ready()))
 		assertion.Equal(t, loaded.Leaf.SerialNumber.String(), cert.Leaf.SerialNumber.String())
 
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
@@ -124,6 +127,15 @@ func waitCertificate(t *testing.T, m *Manager, oldSerial *big.Int) *tls.Certific
 	}
 	t.Fatal("the certificate is not issued")
 	return nil
+}
+
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }
 
 func fileExists(p string) bool {

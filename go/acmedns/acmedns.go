@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,6 +57,8 @@ type Manager struct {
 	domains       []string
 	certFile      string
 	cert          atomic.Pointer[tls.Certificate]
+	ready         chan struct{}
+	readyOnce     sync.Once
 	notAfterDesc  *prometheus.Desc
 	retryInterval time.Duration
 }
@@ -110,13 +113,14 @@ func NewManager(directoryURL, cacheDir, email string, domains []string, solver D
 		certFile:      filepath.Join(dir, domains[0]+".pem"),
 		notAfterDesc:  prometheus.NewDesc("acme_certificate_not_after_timestamp_seconds", "The expiry of the certificate", nil, prometheus.Labels{"domain": domains[0]}),
 		retryInterval: time.Minute,
+		ready:         make(chan struct{}),
 	}
 	if b, err := os.ReadFile(m.certFile); err == nil {
 		cert, err := tls.X509KeyPair(b, b)
 		if err != nil {
 			logger.Log.Warn("Ignore the broken certificate", slog.String("path", m.certFile), logger.E(err))
 		} else {
-			m.cert.Store(&cert)
+			m.storeCertificate(&cert)
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, xerrors.WithStack(err)
@@ -131,6 +135,11 @@ func (m *Manager) GetCertificate(_ *tls.ClientHelloInfo) (*tls.Certificate, erro
 		return nil, xerrors.NewWithStack("acmedns: the certificate is not issued yet")
 	}
 	return cert, nil
+}
+
+// Ready returns the channel which is closed when the certificate becomes available.
+func (m *Manager) Ready() <-chan struct{} {
+	return m.ready
 }
 
 // Run issues the certificate if it doesn't exist, doesn't cover the domains or the remaining validity is less than 1/3.
@@ -267,8 +276,13 @@ func (m *Manager) issue(ctx context.Context) error {
 	if err := writeFileAtomic(m.certFile, buf.Bytes()); err != nil {
 		return err
 	}
-	m.cert.Store(&cert)
+	m.storeCertificate(&cert)
 	return nil
+}
+
+func (m *Manager) storeCertificate(cert *tls.Certificate) {
+	m.cert.Store(cert)
+	m.readyOnce.Do(func() { close(m.ready) })
 }
 
 func writeFileAtomic(name string, data []byte) error {
