@@ -1,4 +1,4 @@
-// Package cloudflare provides a client of the DNS API of Cloudflare.
+// Package cloudflare provides a client of the DNS API of Cloudflare and a solver of the ACME DNS-01 challenge.
 package cloudflare
 
 import (
@@ -7,9 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.f110.dev/xerrors"
 )
@@ -135,4 +139,80 @@ type Error struct {
 
 func (e *Error) Error() string {
 	return fmt.Sprintf("cloudflare: status %d: %s", e.StatusCode, e.Body)
+}
+
+// DNS01Solver solves the ACME DNS-01 challenge by the TXT record on Cloudflare.
+type DNS01Solver struct {
+	client       *Client
+	lookupTXT    func(ctx context.Context, nameServer, name string) ([]string, error)
+	pollInterval time.Duration
+}
+
+func NewDNS01Solver(client *Client) *DNS01Solver {
+	return &DNS01Solver{client: client, lookupTXT: lookupTXT, pollInterval: 5 * time.Second}
+}
+
+// Present creates the TXT record and waits until all authoritative name servers of the zone return the record.
+func (s *DNS01Solver) Present(ctx context.Context, name, value string) error {
+	zone, err := s.client.FindZone(ctx, name)
+	if err != nil {
+		return err
+	}
+	if _, err := s.client.CreateDNSRecord(ctx, zone.ID, &DNSRecord{Type: "TXT", Name: name, Content: strconv.Quote(value), TTL: 60}); err != nil {
+		return err
+	}
+
+	// The name servers are polled one by one instead of concurrently. Present has to wait for the slowest name server anyway,
+	// so the extra time is only the latency of the queries to the name servers which already have the record.
+	// The resolver is created for each query and the queries are not cached so that the stale answer is never used.
+	for _, ns := range zone.NameServers {
+		for {
+			txt, err := s.lookupTXT(ctx, ns, name)
+			if err == nil && slices.Contains(txt, value) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return xerrors.WithMessagef(xerrors.WithStack(ctx.Err()), "TXT record %s is not propagated to %s", name, ns)
+			case <-time.After(s.pollInterval):
+			}
+		}
+	}
+	return nil
+}
+
+// CleanUp deletes the TXT record which is created by Present.
+func (s *DNS01Solver) CleanUp(ctx context.Context, name, value string) error {
+	zone, err := s.client.FindZone(ctx, name)
+	if err != nil {
+		return err
+	}
+	records, err := s.client.ListDNSRecords(ctx, zone.ID, "TXT", name)
+	if err != nil {
+		return err
+	}
+	for _, v := range records {
+		if strings.Trim(v.Content, `"`) != value {
+			continue
+		}
+		if err := s.client.DeleteDNSRecord(ctx, zone.ID, v.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func lookupTXT(ctx context.Context, nameServer, name string) ([]string, error) {
+	r := &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, net.JoinHostPort(nameServer, "53"))
+		},
+	}
+	txt, err := r.LookupTXT(ctx, strings.TrimSuffix(name, ".")+".")
+	if err != nil {
+		return nil, xerrors.WithStack(err)
+	}
+	return txt, nil
 }

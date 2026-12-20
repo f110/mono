@@ -1,10 +1,16 @@
 package cloudflare
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jarcoal/httpmock"
 
@@ -55,4 +61,59 @@ func TestClient(t *testing.T) {
 	var apiErr *Error
 	assertion.True(t, errors.As(err, &apiErr))
 	assertion.Equal(t, apiErr.StatusCode, http.StatusForbidden)
+}
+
+func TestDNS01Solver(t *testing.T) {
+	tr := httpmock.NewMockTransport()
+	var records []*DNSRecord
+	tr.RegisterResponder(http.MethodGet, Endpoint+"/zones",
+		httpmock.NewStringResponder(http.StatusOK, `{"success":true,"result":[{"id":"zone1","name":"f110.dev","name_servers":["a.ns.cloudflare.com","b.ns.cloudflare.com"]}]}`))
+	tr.RegisterResponder(http.MethodPost, Endpoint+"/zones/zone1/dns_records", func(req *http.Request) (*http.Response, error) {
+		var r DNSRecord
+		if err := json.NewDecoder(req.Body).Decode(&r); err != nil {
+			return nil, err
+		}
+		r.ID = fmt.Sprintf("rec%d", len(records)+1)
+		records = append(records, &r)
+		return httpmock.NewJsonResponse(http.StatusOK, map[string]any{"success": true, "result": r})
+	})
+	tr.RegisterResponder(http.MethodGet, Endpoint+"/zones/zone1/dns_records", func(_ *http.Request) (*http.Response, error) {
+		return httpmock.NewJsonResponse(http.StatusOK, map[string]any{"success": true, "result": records})
+	})
+	tr.RegisterResponder(http.MethodDelete, `=~^`+Endpoint+`/zones/zone1/dns_records/(\w+)\z`, func(req *http.Request) (*http.Response, error) {
+		id := httpmock.MustGetSubmatch(req, 1)
+		records = slices.DeleteFunc(records, func(r *DNSRecord) bool { return r.ID == id })
+		return httpmock.NewStringResponse(http.StatusOK, `{"success":true,"result":{}}`), nil
+	})
+	solver := NewDNS01Solver(NewClientWithEndpoint(&http.Client{Transport: tr}, Endpoint, "token"))
+	solver.pollInterval = time.Millisecond
+	lookups := make(map[string]int)
+	solver.lookupTXT = func(_ context.Context, nameServer, name string) ([]string, error) {
+		lookups[nameServer]++
+		if nameServer == "b.ns.cloudflare.com" && lookups[nameServer] < 3 {
+			return nil, &net.DNSError{IsNotFound: true}
+		}
+		var txt []string
+		for _, v := range records {
+			if v.Name == name {
+				txt = append(txt, strings.Trim(v.Content, `"`))
+			}
+		}
+		return txt, nil
+	}
+
+	assertion.MustNoError(t, solver.Present(t.Context(), "_acme-challenge.login.f110.dev", "value"))
+	assertion.Equal(t, len(records), 1)
+	assertion.Equal(t, records[0].Content, `"value"`)
+	assertion.Equal(t, lookups, map[string]int{"a.ns.cloudflare.com": 1, "b.ns.cloudflare.com": 3})
+
+	records = append(records, &DNSRecord{ID: "other", Type: "TXT", Name: "_acme-challenge.login.f110.dev", Content: `"other"`})
+	assertion.MustNoError(t, solver.CleanUp(t.Context(), "_acme-challenge.login.f110.dev", "value"))
+	assertion.Equal(t, len(records), 1)
+	assertion.Equal(t, records[0].ID, "other")
+
+	solver.lookupTXT = func(_ context.Context, _, _ string) ([]string, error) { return nil, nil }
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	assertion.MustError(t, solver.Present(ctx, "_acme-challenge.login.f110.dev", "value"))
 }
