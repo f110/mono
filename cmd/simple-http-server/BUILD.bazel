@@ -1,4 +1,5 @@
 load("@rules_go//go:def.bzl", "go_binary", "go_cross_binary", "go_library", "go_test")
+load("//build/rules/artifact:def.bzl", "cd_artifact")
 
 go_library(
     name = "simple-http-server_lib",
@@ -53,4 +54,16 @@ go_cross_binary(
     platform = "@rules_go//go/toolchain:linux_amd64",
     target = ":simple-http-server",
     visibility = ["//visibility:public"],
+)
+
+go_cross_binary(
+    name = "linux_arm64",
+    platform = "@rules_go//go/toolchain:linux_arm64",
+    target = ":simple-http-server",
+)
+
+cd_artifact(
+    name = "delivery",
+    files = [":linux_arm64"],
+    repository = "repo.center.x.f110.dev/bin/simple-http-server",
 )
