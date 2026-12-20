@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "cloudflare",
+    srcs = ["cloudflare.go"],
+    importpath = "go.f110.dev/mono/go/cloudflare",
+    visibility = ["//visibility:public"],
+    deps = ["@dev_f110_go_xerrors//:xerrors"],
+)
+
+go_test(
+    name = "cloudflare_test",
+    srcs = ["cloudflare_test.go"],
+    embed = [":cloudflare"],
+    deps = [
+        "//go/testing/assertion",
+        "@com_github_jarcoal_httpmock//:httpmock",
+    ],
+)
