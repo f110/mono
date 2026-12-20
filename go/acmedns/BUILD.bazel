@@ -1,0 +1,26 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "acmedns",
+    srcs = ["acmedns.go"],
+    importpath = "go.f110.dev/mono/go/acmedns",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//go/logger",
+        "@com_github_prometheus_client_golang//prometheus",
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_golang_x_crypto//acme",
+    ],
+)
+
+go_test(
+    name = "acmedns_test",
+    srcs = ["acmedns_test.go"],
+    embed = [":acmedns"],
+    deps = [
+        "//go/logger",
+        "//go/testing/assertion",
+        "@com_github_prometheus_client_golang//prometheus",
+        "@com_github_prometheus_client_model//go",
+    ],
+)
