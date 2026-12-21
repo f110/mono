@@ -15,7 +15,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/bff"
 	"go.f110.dev/mono/go/build/internal/componentconfig"
 	"go.f110.dev/mono/go/cli"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
 )
@@ -32,13 +32,13 @@ func bffCmd(ctx context.Context, conf *componentconfig.BFF) error {
 	}
 	apiClient := api.NewAPIClient(conn)
 
-	var gitDataClient git.GitDataClient
+	var gitDataClient gitapi.GitDataClient
 	if conf.GitDataServiceURL != "" {
 		gitDataConn, err := grpc.NewClient(conf.GitDataServiceURL, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
 			return xerrors.WithStack(err)
 		}
-		gitDataClient = git.NewGitDataClient(gitDataConn)
+		gitDataClient = gitapi.NewGitDataClient(gitDataConn)
 		logger.Log.Info("Use git-data-service", slog.String("addr", conf.GitDataServiceURL))
 	}
 

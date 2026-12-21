@@ -26,7 +26,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//go/ctxutil",
-        "//go/git",
+        "//go/git/api",
         "//go/logger",
         "//go/queue",
         "//go/storage",
@@ -56,7 +56,7 @@ go_test(
     ],
     embed = [":docutil"],
     deps = [
-        "//go/git",
+        "//go/git/api",
         "//go/logger",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//require",

@@ -12,7 +12,7 @@ import (
 	"go.f110.dev/xerrors"
 	"google.golang.org/grpc"
 
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 )
 
 func TestDocSearchService(t *testing.T) {
@@ -24,7 +24,7 @@ https://example.com/autolink
 [Anchor](#anchor)
 `
 	service := NewDocSearchService(&mockGitClient{Blobs: map[string]string{"README.md": doc}}, nil)
-	err := service.scanRepository(context.Background(), &git.Repository{Name: "test", DefaultBranch: "master"}, 1)
+	err := service.scanRepository(context.Background(), &gitapi.Repository{Name: "test", DefaultBranch: "master"}, 1)
 	require.NoError(t, err)
 }
 
@@ -41,7 +41,7 @@ func TestCitedLink(t *testing.T) {
 	service := NewDocSearchService(&mockGitClient{Blobs: blobs}, nil)
 	err := service.scanRepository(
 		context.Background(),
-		&git.Repository{
+		&gitapi.Repository{
 			Name:          "mono",
 			DefaultBranch: "master",
 			Url:           "https://github.com/f110/mono",
@@ -63,85 +63,85 @@ func TestCitedLink(t *testing.T) {
 type mockGitClient struct {
 	Blobs map[string]string
 
-	treeEntry []*git.TreeEntry
+	treeEntry []*gitapi.TreeEntry
 }
 
-func (m *mockGitClient) ListRepositories(ctx context.Context, in *git.RequestListRepositories, opts ...grpc.CallOption) (*git.ResponseListRepositories, error) {
+func (m *mockGitClient) ListRepositories(ctx context.Context, in *gitapi.RequestListRepositories, opts ...grpc.CallOption) (*gitapi.ResponseListRepositories, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) ListReferences(ctx context.Context, in *git.RequestListReferences, opts ...grpc.CallOption) (*git.ResponseListReferences, error) {
+func (m *mockGitClient) ListReferences(ctx context.Context, in *gitapi.RequestListReferences, opts ...grpc.CallOption) (*gitapi.ResponseListReferences, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) GetRepository(ctx context.Context, in *git.RequestGetRepository, opts ...grpc.CallOption) (*git.ResponseGetRepository, error) {
+func (m *mockGitClient) GetRepository(ctx context.Context, in *gitapi.RequestGetRepository, opts ...grpc.CallOption) (*gitapi.ResponseGetRepository, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) GetReference(ctx context.Context, in *git.RequestGetReference, opts ...grpc.CallOption) (*git.ResponseGetReference, error) {
+func (m *mockGitClient) GetReference(ctx context.Context, in *gitapi.RequestGetReference, opts ...grpc.CallOption) (*gitapi.ResponseGetReference, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) GetCommit(ctx context.Context, in *git.RequestGetCommit, opts ...grpc.CallOption) (*git.ResponseGetCommit, error) {
+func (m *mockGitClient) GetCommit(ctx context.Context, in *gitapi.RequestGetCommit, opts ...grpc.CallOption) (*gitapi.ResponseGetCommit, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) GetTree(ctx context.Context, in *git.RequestGetTree, opts ...grpc.CallOption) (*git.ResponseGetTree, error) {
+func (m *mockGitClient) GetTree(ctx context.Context, in *gitapi.RequestGetTree, opts ...grpc.CallOption) (*gitapi.ResponseGetTree, error) {
 	if m.treeEntry != nil {
-		return &git.ResponseGetTree{Tree: m.treeEntry}, nil
+		return &gitapi.ResponseGetTree{Tree: m.treeEntry}, nil
 	}
 
 	buf := make([]byte, 512)
-	var entries []*git.TreeEntry
+	var entries []*gitapi.TreeEntry
 	for k := range m.Blobs {
 		_, err := rand.Read(buf)
 		if err != nil {
 			return nil, err
 		}
 		h := sha256.Sum256(buf)
-		entries = append(entries, &git.TreeEntry{Path: k, Sha: hex.EncodeToString(h[:])})
+		entries = append(entries, &gitapi.TreeEntry{Path: k, Sha: hex.EncodeToString(h[:])})
 	}
 	m.treeEntry = entries
-	return &git.ResponseGetTree{
+	return &gitapi.ResponseGetTree{
 		Tree: entries,
 	}, nil
 }
 
-func (m *mockGitClient) GetBlob(ctx context.Context, in *git.RequestGetBlob, opts ...grpc.CallOption) (*git.ResponseGetBlob, error) {
+func (m *mockGitClient) GetBlob(ctx context.Context, in *gitapi.RequestGetBlob, opts ...grpc.CallOption) (*gitapi.ResponseGetBlob, error) {
 	for _, v := range m.treeEntry {
 		if v.Sha == in.Sha {
-			return &git.ResponseGetBlob{Content: []byte(m.Blobs[v.Path])}, nil
+			return &gitapi.ResponseGetBlob{Content: []byte(m.Blobs[v.Path])}, nil
 		}
 	}
 	return nil, xerrors.Define("not found").WithStack()
 }
 
-func (m *mockGitClient) GetFile(ctx context.Context, in *git.RequestGetFile, opts ...grpc.CallOption) (*git.ResponseGetFile, error) {
+func (m *mockGitClient) GetFile(ctx context.Context, in *gitapi.RequestGetFile, opts ...grpc.CallOption) (*gitapi.ResponseGetFile, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) ListTag(ctx context.Context, in *git.RequestListTag, opts ...grpc.CallOption) (*git.ResponseListTag, error) {
+func (m *mockGitClient) ListTag(ctx context.Context, in *gitapi.RequestListTag, opts ...grpc.CallOption) (*gitapi.ResponseListTag, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) ListBranch(ctx context.Context, in *git.RequestListBranch, opts ...grpc.CallOption) (*git.ResponseListBranch, error) {
+func (m *mockGitClient) ListBranch(ctx context.Context, in *gitapi.RequestListBranch, opts ...grpc.CallOption) (*gitapi.ResponseListBranch, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) Stat(ctx context.Context, in *git.RequestStat, opts ...grpc.CallOption) (*git.ResponseStat, error) {
+func (m *mockGitClient) Stat(ctx context.Context, in *gitapi.RequestStat, opts ...grpc.CallOption) (*gitapi.ResponseStat, error) {
 	// TODO: implement me
 	panic("implement me")
 }
 
-func (m *mockGitClient) GetRepositoryStatistics(ctx context.Context, in *git.RequestGetRepositoryStatistics, opts ...grpc.CallOption) (*git.ResponseGetRepositoryStatistics, error) {
+func (m *mockGitClient) GetRepositoryStatistics(ctx context.Context, in *gitapi.RequestGetRepositoryStatistics, opts ...grpc.CallOption) (*gitapi.ResponseGetRepositoryStatistics, error) {
 	//TODO implement me
 	panic("implement me")
 }

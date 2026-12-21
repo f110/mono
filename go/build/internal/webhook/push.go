@@ -12,6 +12,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/config"
 	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 	"go.f110.dev/mono/go/logger"
 )
@@ -33,10 +34,10 @@ type PushReconciler struct {
 	githubClient  *github.Client
 	builder       Builder
 	gitUpdater    GitSyncer
-	gitDataClient git.GitDataClient
+	gitDataClient gitapi.GitDataClient
 }
 
-func NewPushReconciler(daos dao.Options, gh *github.Client, builder Builder, gitUpdater GitSyncer, gitDataClient git.GitDataClient) *PushReconciler {
+func NewPushReconciler(daos dao.Options, gh *github.Client, builder Builder, gitUpdater GitSyncer, gitDataClient gitapi.GitDataClient) *PushReconciler {
 	return &PushReconciler{dao: daos, githubClient: gh, builder: builder, gitUpdater: gitUpdater, gitDataClient: gitDataClient}
 }
 

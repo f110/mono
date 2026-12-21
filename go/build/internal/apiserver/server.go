@@ -19,7 +19,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/enumerable"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/grpcutil"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
@@ -56,7 +56,7 @@ type Api struct {
 
 // NewApi wires the HTTP/gRPC mux. The webhook endpoint is served by webhookHandler. When newMCPHandler is not nil, MCP is
 // served at /mcp by the handler which newMCPHandler returns for the API service.
-func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, webhookHandler http.Handler, serverConfig *api.ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher, newMCPHandler func(api.APIServer) http.Handler) (*Api, error) {
+func NewApi(addr string, builder Builder, dao dao.Options, ghClient *github.Client, gitDataClient gitapi.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, webhookHandler http.Handler, serverConfig *api.ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher, newMCPHandler func(api.APIServer) http.Handler) (*Api, error) {
 	a := &Api{
 		dao:               dao,
 		stClient:          stClient,

@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"go.f110.dev/mono/go/enumerable"
+	"go.f110.dev/mono/go/git/api"
 	githubutil "go.f110.dev/mono/go/github"
 )
 
@@ -39,7 +40,7 @@ type DataService struct {
 	repo map[string]*RepositoryConfig
 }
 
-var _ GitDataServer = &DataService{}
+var _ gitapi.GitDataServer = &DataService{}
 
 func NewDataService(backend Backend, tokenProvider *githubutil.TokenProvider, repos RepositoryProvider) (*DataService, error) {
 	return &DataService{
@@ -119,12 +120,12 @@ func (g *DataService) lookup(ctx context.Context, name string) (*goGit.Repositor
 	return r, true, nil
 }
 
-func (g *DataService) ListRepositories(ctx context.Context, _ *RequestListRepositories) (*ResponseListRepositories, error) {
+func (g *DataService) ListRepositories(ctx context.Context, _ *gitapi.RequestListRepositories) (*gitapi.ResponseListRepositories, error) {
 	repos, err := g.refresh(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var list []*Repository
+	var list []*gitapi.Repository
 	for _, repo := range repos {
 		v, err := g.openRepository(ctx, repo)
 		if errors.Is(err, ErrRepositoryNotCloned) {
@@ -152,7 +153,7 @@ func (g *DataService) ListRepositories(ctx context.Context, _ *RequestListReposi
 			gitURL = remoteURL.String()
 		}
 
-		list = append(list, &Repository{
+		list = append(list, &gitapi.Repository{
 			Name:          repo.Name,
 			DefaultBranch: headRef.Name().Short(),
 			Url:           repoURL,
@@ -162,10 +163,10 @@ func (g *DataService) ListRepositories(ctx context.Context, _ *RequestListReposi
 	// Sort by name so the order is stable regardless of map iteration order.
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
 
-	return &ResponseListRepositories{Repositories: list}, nil
+	return &gitapi.ResponseListRepositories{Repositories: list}, nil
 }
 
-func (g *DataService) ListReferences(ctx context.Context, req *RequestListReferences) (*ResponseListReferences, error) {
+func (g *DataService) ListReferences(ctx context.Context, req *gitapi.RequestListReferences) (*gitapi.ResponseListReferences, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -179,7 +180,7 @@ func (g *DataService) ListReferences(ctx context.Context, req *RequestListRefere
 		return nil, err
 	}
 
-	res := &ResponseListReferences{}
+	res := &gitapi.ResponseListReferences{}
 	for {
 		ref, err := refs.Next()
 		if err == io.EOF {
@@ -188,7 +189,7 @@ func (g *DataService) ListReferences(ctx context.Context, req *RequestListRefere
 		if err != nil {
 			return nil, err
 		}
-		res.Refs = append(res.Refs, &Reference{
+		res.Refs = append(res.Refs, &gitapi.Reference{
 			Name:   ref.Name().String(),
 			Hash:   ref.Hash().String(),
 			Target: ref.Target().String(),
@@ -197,7 +198,7 @@ func (g *DataService) ListReferences(ctx context.Context, req *RequestListRefere
 	return res, nil
 }
 
-func (g *DataService) GetRepository(ctx context.Context, req *RequestGetRepository) (*ResponseGetRepository, error) {
+func (g *DataService) GetRepository(ctx context.Context, req *gitapi.RequestGetRepository) (*gitapi.ResponseGetRepository, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -220,14 +221,14 @@ func (g *DataService) GetRepository(ctx context.Context, req *RequestGetReposito
 		hosting = "github"
 	}
 
-	return &ResponseGetRepository{
+	return &gitapi.ResponseGetRepository{
 		Name:    req.Repo,
 		Url:     r.Config().URLs[0],
 		Hosting: hosting,
 	}, nil
 }
 
-func (g *DataService) GetReference(ctx context.Context, req *RequestGetReference) (*ResponseGetReference, error) {
+func (g *DataService) GetReference(ctx context.Context, req *gitapi.RequestGetReference) (*gitapi.ResponseGetReference, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -241,8 +242,8 @@ func (g *DataService) GetReference(ctx context.Context, req *RequestGetReference
 		return nil, err
 	}
 
-	return &ResponseGetReference{
-		Ref: &Reference{
+	return &gitapi.ResponseGetReference{
+		Ref: &gitapi.Reference{
 			Name:   ref.Name().String(),
 			Hash:   ref.Hash().String(),
 			Target: ref.Target().String(),
@@ -250,7 +251,7 @@ func (g *DataService) GetReference(ctx context.Context, req *RequestGetReference
 	}, nil
 }
 
-func (g *DataService) GetCommit(ctx context.Context, req *RequestGetCommit) (*ResponseGetCommit, error) {
+func (g *DataService) GetCommit(ctx context.Context, req *gitapi.RequestGetCommit) (*gitapi.ResponseGetCommit, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -280,19 +281,19 @@ func (g *DataService) GetCommit(ctx context.Context, req *RequestGetCommit) (*Re
 		return nil, err
 	}
 
-	return &ResponseGetCommit{Commit: commitToProto(commit)}, nil
+	return &gitapi.ResponseGetCommit{Commit: commitToProto(commit)}, nil
 }
 
-func commitToProto(commit *object.Commit) *Commit {
-	c := &Commit{
+func commitToProto(commit *object.Commit) *gitapi.Commit {
+	c := &gitapi.Commit{
 		Sha:     commit.Hash.String(),
 		Message: commit.Message,
-		Committer: &Signature{
+		Committer: &gitapi.Signature{
 			Name:  commit.Committer.Name,
 			Email: commit.Committer.Email,
 			When:  timestamppb.New(commit.Committer.When),
 		},
-		Author: &Signature{
+		Author: &gitapi.Signature{
 			Name:  commit.Author.Name,
 			Email: commit.Author.Email,
 			When:  timestamppb.New(commit.Author.When),
@@ -311,7 +312,7 @@ func commitToProto(commit *object.Commit) *Commit {
 	return c
 }
 
-func (g *DataService) GetTree(ctx context.Context, req *RequestGetTree) (*ResponseGetTree, error) {
+func (g *DataService) GetTree(ctx context.Context, req *gitapi.RequestGetTree) (*gitapi.ResponseGetTree, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -383,18 +384,18 @@ func (g *DataService) GetTree(ctx context.Context, req *RequestGetTree) (*Respon
 			entries = append(entries, e)
 		}
 	}
-	var treeEntry []*TreeEntry
+	var treeEntry []*gitapi.TreeEntry
 	for _, e := range entries {
-		treeEntry = append(treeEntry, &TreeEntry{
+		treeEntry = append(treeEntry, &gitapi.TreeEntry{
 			Sha:  e.Hash.String(),
 			Path: e.Name,
 			Mode: e.Mode.String(),
 		})
 	}
-	return &ResponseGetTree{Sha: tree.Hash.String(), Tree: treeEntry}, nil
+	return &gitapi.ResponseGetTree{Sha: tree.Hash.String(), Tree: treeEntry}, nil
 }
 
-func (g *DataService) GetBlob(ctx context.Context, req *RequestGetBlob) (*ResponseGetBlob, error) {
+func (g *DataService) GetBlob(ctx context.Context, req *gitapi.RequestGetBlob) (*gitapi.ResponseGetBlob, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -417,14 +418,14 @@ func (g *DataService) GetBlob(ctx context.Context, req *RequestGetBlob) (*Respon
 		return nil, err
 	}
 
-	return &ResponseGetBlob{
+	return &gitapi.ResponseGetBlob{
 		Sha:     req.Sha,
 		Size:    blob.Size,
 		Content: buf,
 	}, nil
 }
 
-func (g *DataService) GetFile(ctx context.Context, req *RequestGetFile) (*ResponseGetFile, error) {
+func (g *DataService) GetFile(ctx context.Context, req *gitapi.RequestGetFile) (*gitapi.ResponseGetFile, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -509,7 +510,7 @@ func (g *DataService) GetFile(ctx context.Context, req *RequestGetFile) (*Respon
 			editURL = fmt.Sprintf("https://github.com/%s/%s/edit/%s/%s", owner, repoName, req.Ref, req.Path)
 		}
 
-		return &ResponseGetFile{Content: buf, RawUrl: rawURL, EditUrl: editURL, Sha: blob.Hash.String()}, nil
+		return &gitapi.ResponseGetFile{Content: buf, RawUrl: rawURL, EditUrl: editURL, Sha: blob.Hash.String()}, nil
 	case filemode.Dir:
 		d := &errdetails.BadRequest{
 			FieldViolations: []*errdetails.BadRequest_FieldViolation{
@@ -527,7 +528,7 @@ func (g *DataService) GetFile(ctx context.Context, req *RequestGetFile) (*Respon
 	return nil, xerrors.Newf("unsupported object: %s", treeEntry.Mode.String())
 }
 
-func (g *DataService) Stat(ctx context.Context, req *RequestStat) (*ResponseStat, error) {
+func (g *DataService) Stat(ctx context.Context, req *gitapi.RequestStat) (*gitapi.ResponseStat, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -552,7 +553,7 @@ func (g *DataService) Stat(ctx context.Context, req *RequestStat) (*ResponseStat
 		return nil, xerrors.New("commit is not found")
 	}
 	if req.Path == "" || req.Path == "/" {
-		return &ResponseStat{Hash: commit.TreeHash.String(), Mode: uint32(filemode.Dir)}, nil
+		return &gitapi.ResponseStat{Hash: commit.TreeHash.String(), Mode: uint32(filemode.Dir)}, nil
 	}
 	tree, err := commit.Tree()
 	if err != nil {
@@ -569,10 +570,10 @@ func (g *DataService) Stat(ctx context.Context, req *RequestStat) (*ResponseStat
 		return nil, xerrors.WithMessagef(err, "could not find the tree entry %s in %s", req.Path, tree.Hash.String())
 	}
 
-	return &ResponseStat{Name: path.Join(path.Dir(req.Path), treeEntry.Name), Hash: treeEntry.Hash.String(), Mode: uint32(treeEntry.Mode)}, nil
+	return &gitapi.ResponseStat{Name: path.Join(path.Dir(req.Path), treeEntry.Name), Hash: treeEntry.Hash.String(), Mode: uint32(treeEntry.Mode)}, nil
 }
 
-func (g *DataService) GetRepositoryStatistics(ctx context.Context, req *RequestGetRepositoryStatistics) (*ResponseGetRepositoryStatistics, error) {
+func (g *DataService) GetRepositoryStatistics(ctx context.Context, req *gitapi.RequestGetRepositoryStatistics) (*gitapi.ResponseGetRepositoryStatistics, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -590,10 +591,10 @@ func (g *DataService) GetRepositoryStatistics(ctx context.Context, req *RequestG
 		return nil, err
 	}
 
-	return &ResponseGetRepositoryStatistics{HeadCommit: commitToProto(commit)}, nil
+	return &gitapi.ResponseGetRepositoryStatistics{HeadCommit: commitToProto(commit)}, nil
 }
 
-func (g *DataService) ListTag(ctx context.Context, req *RequestListTag) (*ResponseListTag, error) {
+func (g *DataService) ListTag(ctx context.Context, req *gitapi.RequestListTag) (*gitapi.ResponseListTag, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -606,7 +607,7 @@ func (g *DataService) ListTag(ctx context.Context, req *RequestListTag) (*Respon
 		return nil, err
 	}
 
-	res := &ResponseListTag{}
+	res := &gitapi.ResponseListTag{}
 	for {
 		ref, err := iter.Next()
 		if err == io.EOF {
@@ -616,7 +617,7 @@ func (g *DataService) ListTag(ctx context.Context, req *RequestListTag) (*Respon
 			return nil, err
 		}
 
-		res.Tags = append(res.Tags, &Reference{
+		res.Tags = append(res.Tags, &gitapi.Reference{
 			Name:   ref.Name().String(),
 			Target: ref.Target().String(),
 			Hash:   ref.Hash().String(),
@@ -626,7 +627,7 @@ func (g *DataService) ListTag(ctx context.Context, req *RequestListTag) (*Respon
 	return res, nil
 }
 
-func (g *DataService) ListBranch(ctx context.Context, req *RequestListBranch) (*ResponseListBranch, error) {
+func (g *DataService) ListBranch(ctx context.Context, req *gitapi.RequestListBranch) (*gitapi.ResponseListBranch, error) {
 	repo, ok, err := g.lookup(ctx, req.Repo)
 	if err != nil {
 		return nil, err
@@ -639,7 +640,7 @@ func (g *DataService) ListBranch(ctx context.Context, req *RequestListBranch) (*
 		return nil, err
 	}
 
-	res := &ResponseListBranch{}
+	res := &gitapi.ResponseListBranch{}
 	for {
 		ref, err := iter.Next()
 		if err == io.EOF {
@@ -649,7 +650,7 @@ func (g *DataService) ListBranch(ctx context.Context, req *RequestListBranch) (*
 			return nil, err
 		}
 
-		res.Branches = append(res.Branches, &Reference{
+		res.Branches = append(res.Branches, &gitapi.Reference{
 			Name:   ref.Name().String(),
 			Target: ref.Target().String(),
 			Hash:   ref.Hash().String(),

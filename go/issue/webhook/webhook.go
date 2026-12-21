@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	buildapi "go.f110.dev/mono/go/build/api"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 	"go.f110.dev/mono/go/issue"
 	"go.f110.dev/mono/go/issue/database"
@@ -279,10 +279,10 @@ const changeIDFillInterval = time.Minute
 type ChangeIDFiller struct {
 	tracker      *issue.Tracker
 	repositories Repositories
-	gitData      git.GitDataClient
+	gitData      gitapi.GitDataClient
 }
 
-func NewChangeIDFiller(tracker *issue.Tracker, repositories Repositories, gitData git.GitDataClient) *ChangeIDFiller {
+func NewChangeIDFiller(tracker *issue.Tracker, repositories Repositories, gitData gitapi.GitDataClient) *ChangeIDFiller {
 	return &ChangeIDFiller{tracker: tracker, repositories: repositories, gitData: gitData}
 }
 
@@ -324,7 +324,7 @@ func (f *ChangeIDFiller) fill(ctx context.Context) error {
 		if name == "" {
 			continue
 		}
-		res, err := f.gitData.GetCommit(ctx, &git.RequestGetCommit{Repo: name, Sha: link.Sha})
+		res, err := f.gitData.GetCommit(ctx, &gitapi.RequestGetCommit{Repo: name, Sha: link.Sha})
 		if status.Code(err) == codes.NotFound {
 			continue
 		} else if err != nil {

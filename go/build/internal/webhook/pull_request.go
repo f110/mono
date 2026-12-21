@@ -12,7 +12,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/config"
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 	"go.f110.dev/mono/go/logger"
 )
@@ -23,10 +23,10 @@ type PullRequestReconciler struct {
 	dao           dao.Options
 	githubClient  *github.Client
 	builder       Builder
-	gitDataClient git.GitDataClient
+	gitDataClient gitapi.GitDataClient
 }
 
-func NewPullRequestReconciler(daos dao.Options, gh *github.Client, builder Builder, gitDataClient git.GitDataClient) *PullRequestReconciler {
+func NewPullRequestReconciler(daos dao.Options, gh *github.Client, builder Builder, gitDataClient gitapi.GitDataClient) *PullRequestReconciler {
 	return &PullRequestReconciler{dao: daos, githubClient: gh, builder: builder, gitDataClient: gitDataClient}
 }
 
@@ -174,7 +174,7 @@ func (r *PullRequestReconciler) checkRevisionAvailable(ctx context.Context, gitD
 		return nil
 	}
 	// GetCommit errors while the object is absent from the mirror.
-	if _, err := r.gitDataClient.GetCommit(ctx, &git.RequestGetCommit{Repo: gitDataRepo, Sha: sha}); err != nil {
+	if _, err := r.gitDataClient.GetCommit(ctx, &gitapi.RequestGetCommit{Repo: gitDataRepo, Sha: sha}); err != nil {
 		return xerrors.WithMessagef(err, "revision %s is not yet available in git-data-service", sha)
 	}
 	return nil

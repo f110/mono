@@ -34,7 +34,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/watcher"
 	"go.f110.dev/mono/go/ctxutil"
 	"go.f110.dev/mono/go/enumerable"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/k8s/k8sfactory"
 	"go.f110.dev/mono/go/k8s/k8smanifest"
 	"go.f110.dev/mono/go/logger"
@@ -151,7 +151,7 @@ type BazelBuilder struct {
 	defaultTaskCPULimit    resource.Quantity
 	defaultTaskMemoryLimit resource.Quantity
 	dev                    bool
-	gitDataClient          git.GitDataClient
+	gitDataClient          gitapi.GitDataClient
 
 	// emulateJobControl enables the dev-only CompleteTask path against a
 	// kwok-emulated kube-apiserver. emulateFixtureDir holds the directory of
@@ -264,7 +264,7 @@ func NewBazelBuilder(
 }
 
 // GitDataClient sets the client of git-data-service to look up the commit being built.
-func (b *BazelBuilder) GitDataClient(client git.GitDataClient) {
+func (b *BazelBuilder) GitDataClient(client gitapi.GitDataClient) {
 	b.gitDataClient = client
 }
 
@@ -977,7 +977,7 @@ func (b *BazelBuilder) updateGithubStatus(ctx context.Context, repo *database.So
 func (b *BazelBuilder) buildJobTemplate(ctx context.Context, repo *database.SourceRepository, job *config.JobV2, task *database.Task, platform string) ([]runtime.Object, error) {
 	jobBuilder := b.jobBuilder.Clone()
 	if b.gitDataClient != nil && task.Revision != "" {
-		res, err := b.gitDataClient.GetCommit(ctx, &git.RequestGetCommit{Repo: repo.Name, Sha: task.Revision})
+		res, err := b.gitDataClient.GetCommit(ctx, &gitapi.RequestGetCommit{Repo: repo.Name, Sha: task.Revision})
 		if err != nil {
 			logger.Log.Warn("Failed to get the commit", slog.String("repo", repo.Name), slog.String("revision", task.Revision), logger.E(err))
 		} else {

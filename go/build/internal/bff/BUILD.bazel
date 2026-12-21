@@ -50,7 +50,7 @@ go_library(
         "//go/build/internal/database",
         "//go/build/model",
         "//go/enumerable",
-        "//go/git",
+        "//go/git/api",
         "//go/http/httpserver",
         "//go/logger",
         "//go/storage",

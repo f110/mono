@@ -1,11 +1,8 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("@rules_go//proto:def.bzl", "go_proto_library")
-load("//build/rules/go:grpc.bzl", "vendor_grpc_source")
 
 go_library(
     name = "git",
     srcs = [
-        "data.pb.go",
         "database.go",
         "git.go",
         "gitattributes.go",
@@ -20,6 +17,7 @@ go_library(
         "//go/collections/set",
         "//go/ctxutil",
         "//go/enumerable",
+        "//go/git/api",
         "//go/git/database",
         "//go/git/database/dao",
         "//go/github",
@@ -51,8 +49,6 @@ go_library(
         "@org_golang_google_grpc//:grpc",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
-        "@org_golang_google_protobuf//reflect/protoreflect",
-        "@org_golang_google_protobuf//runtime/protoimpl",
         "@org_golang_google_protobuf//types/known/timestamppb",
         "@protoc_ddl//probe",
     ],
@@ -71,6 +67,7 @@ go_test(
     embed = [":git"],
     deps = [
         "//go/database/dbtestutil",
+        "//go/git/api",
         "//go/git/database",
         "//go/git/database/dao",
         "//go/logger",
@@ -96,18 +93,4 @@ go_test(
         "@org_golang_google_grpc//status",
         "@org_golang_google_grpc//test/bufconn",
     ],
-)
-
-go_proto_library(
-    name = "git_data_go_proto",
-    compilers = ["@rules_go//proto:go_grpc"],
-    importpath = "go.f110.dev/mono/go/git",
-    proto = "//proto/git:git_data",
-    visibility = ["//visibility:private"],
-)
-
-vendor_grpc_source(
-    name = "vendor_git_data_grpc_source",
-    src = ":git_data_go_proto",
-    visibility = ["//visibility:public"],
 )

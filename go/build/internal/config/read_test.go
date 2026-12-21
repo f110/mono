@@ -13,18 +13,18 @@ import (
 	"go.f110.dev/githubmock"
 	"google.golang.org/grpc"
 
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/testing/assertion"
 )
 
 // fakeGitDataClient captures the repository key GetTree is called with. Every
 // other method is inherited from the embedded interface and panics if used.
 type fakeGitDataClient struct {
-	git.GitDataClient
+	gitapi.GitDataClient
 	treeRepo string
 }
 
-func (f *fakeGitDataClient) GetTree(_ context.Context, in *git.RequestGetTree, _ ...grpc.CallOption) (*git.ResponseGetTree, error) {
+func (f *fakeGitDataClient) GetTree(_ context.Context, in *gitapi.RequestGetTree, _ ...grpc.CallOption) (*gitapi.ResponseGetTree, error) {
 	f.treeRepo = in.GetRepo()
 	return nil, errors.New("stub: stop here")
 }

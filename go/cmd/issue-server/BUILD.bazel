@@ -9,7 +9,7 @@ go_library(
         "//go/build/api",
         "//go/cli",
         "//go/cli/flag",
-        "//go/git",
+        "//go/git/api",
         "//go/github",
         "//go/http/authproxy",
         "//go/issue",

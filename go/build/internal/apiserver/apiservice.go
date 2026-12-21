@@ -36,7 +36,7 @@ import (
 	"go.f110.dev/mono/go/build/model"
 	"go.f110.dev/mono/go/collections/set"
 	"go.f110.dev/mono/go/enumerable"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
 )
@@ -45,7 +45,7 @@ type apiService struct {
 	builder                Builder
 	dao                    dao.Options
 	githubClient           *github.Client
-	gitDataClient          git.GitDataClient
+	gitDataClient          gitapi.GitDataClient
 	gitCloner              GitCloner
 	stClient               *storage.S3
 	logStorage             LogStorage
@@ -60,7 +60,7 @@ const maxArtifactSize = 2 << 30 // 2 GiB
 
 var _ api.APIServer = (*apiService)(nil)
 
-func newAPIService(builder Builder, dao dao.Options, githubClient *github.Client, gitDataClient git.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, serverConfig *api.ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher) *apiService {
+func newAPIService(builder Builder, dao dao.Options, githubClient *github.Client, gitDataClient gitapi.GitDataClient, gitCloner GitCloner, stClient, logStorage *storage.S3, bazelMirrorPrefix string, serverConfig *api.ServerConfig, artifactRegistry ArtifactRegistry, artifactEventPublisher ArtifactEventPublisher) *apiService {
 	return &apiService{builder: builder, dao: dao, githubClient: githubClient, gitDataClient: gitDataClient, gitCloner: gitCloner, stClient: stClient, logStorage: logStorage, bazelMirrorPrefix: bazelMirrorPrefix, serverConfig: serverConfig, artifactRegistry: artifactRegistry, artifactEventPublisher: artifactEventPublisher}
 }
 
@@ -85,7 +85,7 @@ func (s *apiService) ListRepositories(ctx context.Context, req *api.RequestListR
 			if repo.DefaultBranch == "" {
 				continue
 			}
-			resp, err := s.gitDataClient.GetReference(ctx, &git.RequestGetReference{Repo: repo.Name, Ref: "refs/heads/" + repo.DefaultBranch})
+			resp, err := s.gitDataClient.GetReference(ctx, &gitapi.RequestGetReference{Repo: repo.Name, Ref: "refs/heads/" + repo.DefaultBranch})
 			if err != nil {
 				logger.Log.Warn("Failed to get HEAD revision from git-data-service", logger.E(err), slog.String("repo", repo.Name))
 				continue
@@ -340,7 +340,7 @@ func (s *apiService) InvokeJob(ctx context.Context, req *api.RequestInvokeJob) (
 // GitHub API.
 func (s *apiService) resolveDefaultBranchRevision(ctx context.Context, owner, repoName, branch string) (string, error) {
 	if s.gitDataClient != nil {
-		resp, err := s.gitDataClient.GetReference(ctx, &git.RequestGetReference{Repo: repoName, Ref: "refs/heads/" + branch})
+		resp, err := s.gitDataClient.GetReference(ctx, &gitapi.RequestGetReference{Repo: repoName, Ref: "refs/heads/" + branch})
 		if err != nil {
 			return "", err
 		}

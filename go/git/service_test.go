@@ -21,15 +21,16 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/storage"
 )
 
 func TestListRepositories(t *testing.T) {
 	mockStorage := storage.NewMock()
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": makeSourceRepository(t), "test/test2": makeSourceRepository(t)})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
-	res, err := gitData.ListRepositories(context.Background(), &RequestListRepositories{})
+	res, err := gitData.ListRepositories(context.Background(), &gitapi.RequestListRepositories{})
 	require.NoError(t, err)
 	assert.Len(t, res.Repositories, 2)
 	// The order of repositories must be stable (sorted by name) regardless of map iteration order.
@@ -42,16 +43,16 @@ func TestDataServiceRepositoriesFromProvider(t *testing.T) {
 	svc, err := NewDataService(&ObjectStorageBackend{Client: storage.NewMock()}, nil, provider)
 	require.NoError(t, err)
 
-	_, err = svc.ListReferences(t.Context(), &RequestListReferences{Repo: "test1"})
+	_, err = svc.ListReferences(t.Context(), &gitapi.RequestListReferences{Repo: "test1"})
 	require.Error(t, err)
 
 	provider.repos = []*RepositoryConfig{{Name: "test1", goGit: makeSourceRepository(t)}}
-	refs, err := svc.ListReferences(t.Context(), &RequestListReferences{Repo: "test1"})
+	refs, err := svc.ListReferences(t.Context(), &gitapi.RequestListReferences{Repo: "test1"})
 	require.NoError(t, err)
 	assert.NotEmpty(t, refs.Refs)
 
 	provider.repos = append(provider.repos, &RepositoryConfig{Name: "test2", goGit: makeSourceRepository(t)})
-	res, err := svc.ListRepositories(t.Context(), &RequestListRepositories{})
+	res, err := svc.ListRepositories(t.Context(), &gitapi.RequestListRepositories{})
 	require.NoError(t, err)
 	require.Len(t, res.Repositories, 2)
 	assert.Equal(t, "test1", res.Repositories[0].Name)
@@ -62,9 +63,9 @@ func TestListReferences(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
-	res, err := gitData.ListReferences(context.Background(), &RequestListReferences{Repo: "test1"})
+	res, err := gitData.ListReferences(context.Background(), &gitapi.RequestListReferences{Repo: "test1"})
 	require.NoError(t, err)
 	assert.Len(t, res.Refs, 2)
 
@@ -75,7 +76,7 @@ func TestListReferences(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	refs := make(map[string]*Reference)
+	refs := make(map[string]*gitapi.Reference)
 	for _, v := range res.Refs {
 		refs[v.Name] = v
 	}
@@ -89,11 +90,11 @@ func TestGetCommit(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	ref, err := repo.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
-	commit, err := gitData.GetCommit(context.Background(), &RequestGetCommit{Repo: "test1", Sha: ref.Hash().String()})
+	commit, err := gitData.GetCommit(context.Background(), &gitapi.RequestGetCommit{Repo: "test1", Sha: ref.Hash().String()})
 	require.NoError(t, err)
 	assert.Equal(t, ref.Hash().String(), commit.Commit.Sha)
 	assert.NotEmpty(t, commit.Commit.Tree)
@@ -101,9 +102,9 @@ func TestGetCommit(t *testing.T) {
 	assert.NotNil(t, commit.Commit.Author)
 	assert.NotNil(t, commit.Commit.Committer)
 
-	_, err = gitData.GetCommit(context.Background(), &RequestGetCommit{Repo: "test1", Sha: "0123456789abcdef0123456789abcdef01234567"})
+	_, err = gitData.GetCommit(context.Background(), &gitapi.RequestGetCommit{Repo: "test1", Sha: "0123456789abcdef0123456789abcdef01234567"})
 	assert.Equal(t, codes.NotFound, status.Code(err))
-	_, err = gitData.GetCommit(context.Background(), &RequestGetCommit{Repo: "unknown", Sha: ref.Hash().String()})
+	_, err = gitData.GetCommit(context.Background(), &gitapi.RequestGetCommit{Repo: "unknown", Sha: ref.Hash().String()})
 	assert.Equal(t, codes.NotFound, status.Code(err))
 }
 
@@ -111,12 +112,12 @@ func TestGetRepositoryStatistics(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	ref, err := repo.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
 
-	res, err := gitData.GetRepositoryStatistics(context.Background(), &RequestGetRepositoryStatistics{Repo: "test1"})
+	res, err := gitData.GetRepositoryStatistics(context.Background(), &gitapi.RequestGetRepositoryStatistics{Repo: "test1"})
 	require.NoError(t, err)
 	require.NotNil(t, res.HeadCommit)
 	assert.Equal(t, ref.Hash().String(), res.HeadCommit.Sha)
@@ -129,16 +130,16 @@ func TestGetTree(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	ref, err := repo.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
 	commit, err := repo.CommitObject(ref.Hash())
 	require.NoError(t, err)
-	tree, err := gitData.GetTree(context.Background(), &RequestGetTree{Repo: "test1", Sha: commit.TreeHash.String(), Path: "/"})
+	tree, err := gitData.GetTree(context.Background(), &gitapi.RequestGetTree{Repo: "test1", Sha: commit.TreeHash.String(), Path: "/"})
 	require.NoError(t, err)
 	assert.Equal(t, commit.TreeHash.String(), tree.Sha)
-	files := make(map[string]*TreeEntry)
+	files := make(map[string]*gitapi.TreeEntry)
 	for _, v := range tree.Tree {
 		files[v.Path] = v
 	}
@@ -149,7 +150,7 @@ func TestGetBlob(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	ref, err := repo.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
@@ -173,7 +174,7 @@ func TestGetBlob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, blobHash)
 
-	blob, err := gitData.GetBlob(context.Background(), &RequestGetBlob{Repo: "test1", Sha: blobHash})
+	blob, err := gitData.GetBlob(context.Background(), &gitapi.RequestGetBlob{Repo: "test1", Sha: blobHash})
 	require.NoError(t, err)
 	assert.Equal(t, blobHash, blob.Sha)
 	assert.Equal(t, string(blob.Content), expectContent)
@@ -183,14 +184,14 @@ func TestListTag(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	masterRef, err := repo.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
 	_, err = repo.CreateTag("tag1", masterRef.Hash(), nil)
 	require.NoError(t, err)
 
-	tags, err := gitData.ListTag(context.Background(), &RequestListTag{Repo: "test1"})
+	tags, err := gitData.ListTag(context.Background(), &gitapi.RequestListTag{Repo: "test1"})
 	require.NoError(t, err)
 	if assert.Len(t, tags.Tags, 1) {
 		tag := tags.Tags[0]
@@ -203,17 +204,17 @@ func TestListBranch(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	masterRef, err := repo.Reference(plumbing.NewBranchReferenceName("master"), false)
 	require.NoError(t, err)
 	err = repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName("foobar"), masterRef.Hash()))
 	require.NoError(t, err)
 
-	branches, err := gitData.ListBranch(context.Background(), &RequestListBranch{Repo: "test1"})
+	branches, err := gitData.ListBranch(context.Background(), &gitapi.RequestListBranch{Repo: "test1"})
 	require.NoError(t, err)
 	if assert.Len(t, branches.Branches, 2) {
-		b := make(map[string]*Reference)
+		b := make(map[string]*gitapi.Reference)
 		for _, v := range branches.Branches {
 			b[v.Name] = v
 		}
@@ -228,9 +229,9 @@ func TestGetReference(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
-	ref, err := gitData.GetReference(context.Background(), &RequestGetReference{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String()})
+	ref, err := gitData.GetReference(context.Background(), &gitapi.RequestGetReference{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String()})
 	require.NoError(t, err)
 	assert.Equal(t, "refs/heads/master", ref.Ref.Name)
 }
@@ -239,9 +240,9 @@ func TestGetFile(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
-	file, err := gitData.GetFile(context.Background(), &RequestGetFile{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String(), Path: "README.md"})
+	file, err := gitData.GetFile(context.Background(), &gitapi.RequestGetFile{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String(), Path: "README.md"})
 	require.NoError(t, err)
 	assert.NotEmpty(t, file.Content)
 	assert.Equal(t, "https://raw.githubusercontent.com/f110/test-repo/refs/heads/master/README.md", file.RawUrl)
@@ -253,7 +254,7 @@ func TestStat(t *testing.T) {
 	mockStorage := storage.NewMock()
 	repo := makeSourceRepository(t)
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
 	cases := []struct {
 		Path string
@@ -299,7 +300,7 @@ func TestStat(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.Path, func(t *testing.T) {
-			stat, err := gitData.Stat(context.Background(), &RequestStat{
+			stat, err := gitData.Stat(context.Background(), &gitapi.RequestStat{
 				Repo: "test1",
 				Ref:  plumbing.NewBranchReferenceName("master").String(),
 				Path: tc.Path,
@@ -319,17 +320,17 @@ func TestDataServiceWithDatabase(t *testing.T) {
 	svc, err := NewDataService(&DatabaseBackend{Conn: newTestDatabase(t)}, nil, provider)
 	require.NoError(t, err)
 
-	res, err := svc.ListRepositories(t.Context(), &RequestListRepositories{})
+	res, err := svc.ListRepositories(t.Context(), &gitapi.RequestListRepositories{})
 	require.NoError(t, err)
 	require.Len(t, res.Repositories, 1)
 	assert.Equal(t, "test1", res.Repositories[0].Name)
 	assert.Equal(t, "master", res.Repositories[0].DefaultBranch)
 
-	file, err := svc.GetFile(t.Context(), &RequestGetFile{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String(), Path: "docs/design/README.md"})
+	file, err := svc.GetFile(t.Context(), &gitapi.RequestGetFile{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String(), Path: "docs/design/README.md"})
 	require.NoError(t, err)
 	assert.Equal(t, "design", string(file.Content))
 
-	tree, err := svc.GetTree(t.Context(), &RequestGetTree{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String(), Path: "/", Recursive: true})
+	tree, err := svc.GetTree(t.Context(), &gitapi.RequestGetTree{Repo: "test1", Ref: plumbing.NewBranchReferenceName("master").String(), Path: "/", Recursive: true})
 	require.NoError(t, err)
 	var paths []string
 	for _, v := range tree.Tree {
@@ -348,12 +349,12 @@ func TestDataServiceWithDatabaseNotCloned(t *testing.T) {
 	svc, err := NewDataService(&DatabaseBackend{Conn: conn, DisableClone: true}, nil, provider)
 	require.NoError(t, err)
 
-	res, err := svc.ListRepositories(t.Context(), &RequestListRepositories{})
+	res, err := svc.ListRepositories(t.Context(), &gitapi.RequestListRepositories{})
 	require.NoError(t, err)
 	require.Len(t, res.Repositories, 1)
 	assert.Equal(t, "cloned", res.Repositories[0].Name)
 
-	_, err = svc.GetRepository(t.Context(), &RequestGetRepository{Repo: "not-cloned"})
+	_, err = svc.GetRepository(t.Context(), &gitapi.RequestGetRepository{Repo: "not-cloned"})
 	assert.Equal(t, codes.Unavailable, status.Code(err))
 }
 
@@ -369,7 +370,7 @@ func startServer(t *testing.T, st *storage.Mock, repos map[string]*goGit.Reposit
 	s := grpc.NewServer()
 	svc, err := NewDataServiceWithGoGit(repo)
 	require.NoError(t, err)
-	RegisterGitDataServer(s, svc)
+	gitapi.RegisterGitDataServer(s, svc)
 	go func() {
 		if err := s.Serve(lis); err != nil {
 			require.NoError(t, err)
@@ -402,13 +403,13 @@ func TestGetCommitWithChangeId(t *testing.T) {
 	require.NoError(t, err)
 
 	conn := startServer(t, mockStorage, map[string]*goGit.Repository{"test/test1": repo})
-	gitData := NewGitDataClient(conn)
+	gitData := gitapi.NewGitDataClient(conn)
 
-	commit, err := gitData.GetCommit(context.Background(), &RequestGetCommit{Repo: "test1", Sha: h.String()})
+	commit, err := gitData.GetCommit(context.Background(), &gitapi.RequestGetCommit{Repo: "test1", Sha: h.String()})
 	require.NoError(t, err)
 	assert.Equal(t, "zyxwvutsrqponmlkzyxwvutsrqponmlk", commit.Commit.ChangeId)
 
-	commit, err = gitData.GetCommit(context.Background(), &RequestGetCommit{Repo: "test1", Sha: head.Hash().String()})
+	commit, err = gitData.GetCommit(context.Background(), &gitapi.RequestGetCommit{Repo: "test1", Sha: head.Hash().String()})
 	require.NoError(t, err)
 	assert.Empty(t, commit.Commit.ChangeId)
 }

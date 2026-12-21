@@ -7,7 +7,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//go/build/api",
-        "//go/git",
+        "//go/git/api",
         "//go/github/webhook",
         "//go/issue",
         "//go/issue/database",
@@ -27,7 +27,7 @@ go_test(
     embed = [":webhook"],
     deps = [
         "//go/database/dbtestutil",
-        "//go/git",
+        "//go/git/api",
         "//go/github/webhook",
         "//go/issue",
         "//go/issue/database",

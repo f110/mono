@@ -1,6 +1,6 @@
 syntax = "proto3";
 package mono.git;
-option  go_package = "go.f110.dev/mono/go/git";
+option  go_package = "go.f110.dev/mono/go/git/api;gitapi";
 
 import "google/protobuf/timestamp.proto";
 

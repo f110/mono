@@ -19,7 +19,7 @@ import (
 	buildapi "go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/cli/flag"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	githubutil "go.f110.dev/mono/go/github"
 	"go.f110.dev/mono/go/http/authproxy"
 	"go.f110.dev/mono/go/issue"
@@ -103,7 +103,7 @@ func (c *serverCommand) Run(ctx context.Context) error {
 				return xerrors.WithStack(err)
 			}
 			defer gitDataConn.Close()
-			go webhook.NewChangeIDFiller(tracker, repositories, git.NewGitDataClient(gitDataConn)).Run(ctx)
+			go webhook.NewChangeIDFiller(tracker, repositories, gitapi.NewGitDataClient(gitDataConn)).Run(ctx)
 		}
 	}
 	mux.Handle("/", server.New(tracker, repositoryURLs, c.URL, authenticate))

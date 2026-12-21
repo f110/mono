@@ -46,6 +46,7 @@ import (
 	_ "go.f110.dev/mono/go/database/querylog"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	githubutil "go.f110.dev/mono/go/github"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 	"go.f110.dev/mono/go/grpcutil"
@@ -100,7 +101,7 @@ type process struct {
 	apiServer          *apiserver.Api
 	eventProcessor     *ghwebhook.EventProcessor
 	gitDataConn        *grpc.ClientConn
-	gitDataClient      git.GitDataClient
+	gitDataClient      gitapi.GitDataClient
 	gitDataUpdaterConn *grpc.ClientConn
 }
 
@@ -313,7 +314,7 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 			return fsm.Error(xerrors.WithStack(err))
 		}
 		p.gitDataConn = conn
-		p.gitDataClient = git.NewGitDataClient(conn)
+		p.gitDataClient = gitapi.NewGitDataClient(conn)
 		p.bazelBuilder.GitDataClient(p.gitDataClient)
 		logger.Log.Info("Use git-data-service for reading repository data", slog.String("addr", p.conf.GitDataServiceURL))
 	}
@@ -638,7 +639,7 @@ func (u *gitDataUpdater) run(ctx context.Context) (fsm.State, error) {
 	}
 
 	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
-	git.RegisterGitDataUpdaterServer(grpcServer, git.NewUpdaterService(u.updater))
+	gitapi.RegisterGitDataUpdaterServer(grpcServer, git.NewUpdaterService(u.updater))
 	healthSvc := health.NewServer()
 	healthSvc.SetServingStatus("git-data-updater", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(grpcServer, healthSvc)
@@ -727,7 +728,7 @@ func (s *gitDataService) init(ctx context.Context) (fsm.State, error) {
 	}
 	service.SetInitTimeout(s.conf.GitData.RepositoryInitTimeout.Duration)
 	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(grpcutil.WithServerLogging()))
-	git.RegisterGitDataServer(grpcServer, service)
+	gitapi.RegisterGitDataServer(grpcServer, service)
 	healthSvc := health.NewServer()
 	healthSvc.SetServingStatus("git-data", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(grpcServer, healthSvc)

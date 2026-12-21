@@ -9,11 +9,11 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 )
 
 type GitBackendHandler struct {
-	client git.GitDataClient
+	client gitapi.GitDataClient
 	repo   string
 	ref    string
 }
@@ -26,7 +26,7 @@ func GitBackend(addr, repo, ref string) (*GitBackendHandler, error) {
 		return nil, xerrors.WithStack(err)
 	}
 
-	return &GitBackendHandler{client: git.NewGitDataClient(conn), repo: repo, ref: ref}, nil
+	return &GitBackendHandler{client: gitapi.NewGitDataClient(conn), repo: repo, ref: ref}, nil
 }
 
 func (g *GitBackendHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -34,7 +34,7 @@ func (g *GitBackendHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) 
 	if urlPath[0] == '/' {
 		urlPath = urlPath[1:]
 	}
-	res, err := g.client.GetFile(req.Context(), &git.RequestGetFile{Repo: g.repo, Ref: g.ref, Path: urlPath})
+	res, err := g.client.GetFile(req.Context(), &gitapi.RequestGetFile{Repo: g.repo, Ref: g.ref, Path: urlPath})
 	if err != nil {
 		st, ok := status.FromError(err)
 		if ok {

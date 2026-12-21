@@ -30,6 +30,7 @@ import (
 	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/docutil"
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/grpcutil"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
@@ -110,7 +111,7 @@ var gitDataService = &grpcServerComponent{
 		if err != nil {
 			return
 		}
-		git.RegisterGitDataServer(s, service)
+		gitapi.RegisterGitDataServer(s, service)
 	},
 }
 
@@ -136,7 +137,7 @@ var docSearchService = &grpcServerComponent{
 			logger.Log.Error("Failed to dial", logger.E(err))
 			return
 		}
-		gitDataClient := git.NewGitDataClient(grpcConn)
+		gitDataClient := gitapi.NewGitDataClient(grpcConn)
 
 		service := docutil.NewDocSearchService(gitDataClient, storageClient)
 		if err := service.Initialize(ctx, 8, 1); err != nil {

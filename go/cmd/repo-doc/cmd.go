@@ -16,14 +16,14 @@ import (
 	"go.f110.dev/mono/go/ctxutil"
 	"go.f110.dev/mono/go/docutil"
 	"go.f110.dev/mono/go/fsm"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/grpcutil"
 	"go.f110.dev/mono/go/logger"
 )
 
 type repoDocCommand struct {
 	*fsm.FSM
-	gitData   git.GitDataClient
+	gitData   gitapi.GitDataClient
 	docSearch docutil.DocSearchClient
 	s         *http.Server
 
@@ -78,7 +78,7 @@ func (c *repoDocCommand) init(ctx context.Context) (fsm.State, error) {
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
 	}
-	c.gitData = git.NewGitDataClient(gitDataConn)
+	c.gitData = gitapi.NewGitDataClient(gitDataConn)
 
 	if c.SearchService != "" {
 		docSearchConn, err := grpc.Dial(c.SearchService, opts...)

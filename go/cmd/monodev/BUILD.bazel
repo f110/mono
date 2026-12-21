@@ -23,6 +23,7 @@ go_library(
         "//go/enumerable",
         "//go/fsm",
         "//go/git",
+        "//go/git/api",
         "//go/grpcutil",
         "//go/k8s/kind",
         "//go/logger",

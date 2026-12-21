@@ -14,7 +14,7 @@ go_library(
         "//go/ctxutil",
         "//go/docutil",
         "//go/fsm",
-        "//go/git",
+        "//go/git/api",
         "//go/grpcutil",
         "//go/logger",
         "//go/storage",

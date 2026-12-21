@@ -20,6 +20,7 @@ import (
 	"go.f110.dev/mono/go/ctxutil"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/github"
 	"go.f110.dev/mono/go/leaderelection"
 	"go.f110.dev/mono/go/logger"
@@ -86,7 +87,7 @@ func (c *gitDataServiceCommand) init(ctx context.Context) (fsm.State, error) {
 	}
 	service.SetInitTimeout(c.RepositoryInitTimeout)
 	s := grpc.NewServer()
-	git.RegisterGitDataServer(s, service)
+	gitapi.RegisterGitDataServer(s, service)
 	healthSvc := health.NewServer()
 	healthSvc.SetServingStatus("git-data", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(s, healthSvc)

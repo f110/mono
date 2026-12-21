@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 )
 
 func TestWriteWorkspaceStatusCommand(t *testing.T) {
@@ -33,7 +34,7 @@ func TestWriteWorkspaceStatusCommand(t *testing.T) {
 
 func TestExportToDir(t *testing.T) {
 	repo, head := makeRepository(t)
-	client := git.NewGitDataClient(startGitDataService(t, map[string]*goGit.Repository{"test-repo": repo}))
+	client := gitapi.NewGitDataClient(startGitDataService(t, map[string]*goGit.Repository{"test-repo": repo}))
 
 	dir := t.TempDir()
 	err := exportToDir(context.Background(), client, "test-repo", head, dir)
@@ -84,7 +85,7 @@ func startGitDataService(t *testing.T, repos map[string]*goGit.Repository) *grpc
 	s := grpc.NewServer()
 	svc, err := git.NewDataServiceWithGoGit(repos)
 	require.NoError(t, err)
-	git.RegisterGitDataServer(s, svc)
+	gitapi.RegisterGitDataServer(s, svc)
 	go func() {
 		if err := s.Serve(lis); err != nil {
 			t.Log(err)

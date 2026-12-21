@@ -22,7 +22,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/build/internal/database/dao/daotest"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/k8s/controllers/controllertest"
 	"go.f110.dev/mono/go/k8s/k8sfactory"
 	"go.f110.dev/mono/go/storage"
@@ -262,23 +262,23 @@ func TestNewBazelBuilder_CloneFromGitDataService(t *testing.T) {
 }
 
 type fakeGitDataClient struct {
-	git.GitDataClient
-	commits map[string]*git.Commit
+	gitapi.GitDataClient
+	commits map[string]*gitapi.Commit
 }
 
-func (f *fakeGitDataClient) GetCommit(_ context.Context, in *git.RequestGetCommit, _ ...grpc.CallOption) (*git.ResponseGetCommit, error) {
+func (f *fakeGitDataClient) GetCommit(_ context.Context, in *gitapi.RequestGetCommit, _ ...grpc.CallOption) (*gitapi.ResponseGetCommit, error) {
 	c, ok := f.commits[in.Repo+"@"+in.Sha]
 	if !ok {
 		return nil, status.Error(codes.NotFound, "commit not found")
 	}
-	return &git.ResponseGetCommit{Commit: c}, nil
+	return &gitapi.ResponseGetCommit{Commit: c}, nil
 }
 
 func TestBazelBuilder_BuildJobTemplate(t *testing.T) {
 	job, repo, task, _, _ := testJobBuilderFixtures()
 	repo.Name = "f110/example"
 
-	newBuilder := func(client git.GitDataClient) *BazelBuilder {
+	newBuilder := func(client gitapi.GitDataClient) *BazelBuilder {
 		mockTask := daotest.NewTask()
 		b, err := NewBazelBuilder("", KubernetesOptions{}, dao.Options{Task: mockTask}, metav1.NamespaceDefault, nil, "foo", storage.S3Options{}, BazelOptions{}, nil, nil, true)
 		require.NoError(t, err)
@@ -307,10 +307,10 @@ func TestBazelBuilder_BuildJobTemplate(t *testing.T) {
 	}
 
 	t.Run("Pass the commit to the build", func(t *testing.T) {
-		b := newBuilder(&fakeGitDataClient{commits: map[string]*git.Commit{
+		b := newBuilder(&fakeGitDataClient{commits: map[string]*gitapi.Commit{
 			"f110/example@" + task.Revision: {
 				Sha:       task.Revision,
-				Committer: &git.Signature{When: timestamppb.New(time.Date(2026, 11, 13, 14, 3, 20, 0, time.UTC))},
+				Committer: &gitapi.Signature{When: timestamppb.New(time.Date(2026, 11, 13, 14, 3, 20, 0, time.UTC))},
 			},
 		}})
 		objs, err := b.buildJobTemplate(context.Background(), repo, job, task, "@rules_go//go/toolchain:linux_amd64")

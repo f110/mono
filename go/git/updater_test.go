@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
 
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/git/database"
 	"go.f110.dev/mono/go/git/database/dao"
 	"go.f110.dev/mono/go/logger"
@@ -95,7 +96,7 @@ func TestUpdaterClient_Sync(t *testing.T) {
 
 	lis := bufconn.Listen(1024 * 1024)
 	s := grpc.NewServer()
-	RegisterGitDataUpdaterServer(s, NewUpdaterService(updater))
+	gitapi.RegisterGitDataUpdaterServer(s, NewUpdaterService(updater))
 	go s.Serve(lis)
 	t.Cleanup(s.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(_ context.Context, _ string) (net.Conn, error) {
@@ -157,7 +158,7 @@ func TestUpdaterClient_Clone(t *testing.T) {
 
 	lis := bufconn.Listen(1024 * 1024)
 	s := grpc.NewServer()
-	RegisterGitDataUpdaterServer(s, NewUpdaterService(updater))
+	gitapi.RegisterGitDataUpdaterServer(s, NewUpdaterService(updater))
 	go s.Serve(lis)
 	t.Cleanup(s.Stop)
 	clientConn, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(_ context.Context, _ string) (net.Conn, error) {

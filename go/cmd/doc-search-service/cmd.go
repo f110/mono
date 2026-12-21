@@ -18,7 +18,7 @@ import (
 	"go.f110.dev/mono/go/ctxutil"
 	"go.f110.dev/mono/go/docutil"
 	"go.f110.dev/mono/go/fsm"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/grpcutil"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
@@ -41,7 +41,7 @@ type docSearchService struct {
 	StorageSecretAccessKeyFile string
 	StorageCAFile              string
 
-	gitData git.GitDataClient
+	gitData gitapi.GitDataClient
 }
 
 const (
@@ -74,7 +74,7 @@ func (c *docSearchService) init(ctx context.Context) (fsm.State, error) {
 	if err != nil {
 		return fsm.Error(xerrors.WithStack(err))
 	}
-	c.gitData = git.NewGitDataClient(conn)
+	c.gitData = gitapi.NewGitDataClient(conn)
 
 	secretAccessKey := c.StorageSecretAccessKey
 	if c.StorageSecretAccessKeyFile != "" {

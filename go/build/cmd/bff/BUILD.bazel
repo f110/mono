@@ -10,7 +10,7 @@ go_library(
         "//go/build/internal/bff",
         "//go/build/internal/componentconfig",
         "//go/cli",
-        "//go/git",
+        "//go/git/api",
         "//go/logger",
         "//go/storage",
         "@dev_f110_go_xerrors//:xerrors",

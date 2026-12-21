@@ -19,7 +19,7 @@ import (
 	"github.com/google/go-github/v85/github"
 	"go.f110.dev/xerrors"
 
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 )
 
@@ -51,7 +51,7 @@ func ReadFromSpecifiedCommit(ctx context.Context, githubClient *github.Client, o
 // than synthesizing it from owner/repoName. owner/repoName only label the
 // resulting jobs. ref may be a commit SHA or a fully-qualified ref name
 // (e.g. "refs/heads/master").
-func ReadFromGitDataService(ctx context.Context, client git.GitDataClient, gitDataRepo, owner, repoName, ref string) (*Config, error) {
+func ReadFromGitDataService(ctx context.Context, client gitapi.GitDataClient, gitDataRepo, owner, repoName, ref string) (*Config, error) {
 	provider := newGitDataServiceProvider(ctx, client, gitDataRepo, ref)
 	return readFromProvider(provider, owner, repoName)
 }
@@ -256,12 +256,12 @@ func (f *githubFile) Close() error               { return nil }
 
 type gitDataServiceProvider struct {
 	ctx    context.Context
-	client git.GitDataClient
+	client gitapi.GitDataClient
 	repo   string
 	ref    string
 }
 
-func newGitDataServiceProvider(ctx context.Context, client git.GitDataClient, repo, ref string) Provider {
+func newGitDataServiceProvider(ctx context.Context, client gitapi.GitDataClient, repo, ref string) Provider {
 	return &gitDataServiceProvider{ctx: ctx, client: client, repo: repo, ref: ref}
 }
 
@@ -270,7 +270,7 @@ func (p *gitDataServiceProvider) ReadDir(name string) ([]fs.DirEntry, error) {
 	if pathStr == "" {
 		pathStr = "/"
 	}
-	resp, err := p.client.GetTree(p.ctx, &git.RequestGetTree{Repo: p.repo, Ref: p.ref, Path: pathStr})
+	resp, err := p.client.GetTree(p.ctx, &gitapi.RequestGetTree{Repo: p.repo, Ref: p.ref, Path: pathStr})
 	if err != nil {
 		return nil, xerrors.WithStack(err)
 	}
@@ -290,7 +290,7 @@ func (p *gitDataServiceProvider) Open(name string) (fs.File, error) {
 	if pathStr == "" {
 		return nil, fs.ErrNotExist
 	}
-	resp, err := p.client.GetFile(p.ctx, &git.RequestGetFile{Repo: p.repo, Ref: p.ref, Path: pathStr})
+	resp, err := p.client.GetFile(p.ctx, &gitapi.RequestGetFile{Repo: p.repo, Ref: p.ref, Path: pathStr})
 	if err != nil {
 		return nil, xerrors.WithStack(err)
 	}

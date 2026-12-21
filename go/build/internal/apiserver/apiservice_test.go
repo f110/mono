@@ -15,7 +15,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/build/internal/database/dao/daotest"
 	"go.f110.dev/mono/go/build/model"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/storage"
 	"go.f110.dev/mono/go/testing/assertion"
@@ -75,11 +75,11 @@ func (b *fakeBuilder) Build(_ context.Context, _ *database.SourceRepository, job
 }
 
 type fakeGitDataClient struct {
-	git.GitDataClient
+	gitapi.GitDataClient
 }
 
-func (*fakeGitDataClient) GetReference(_ context.Context, _ *git.RequestGetReference, _ ...grpc.CallOption) (*git.ResponseGetReference, error) {
-	return &git.ResponseGetReference{Ref: &git.Reference{Hash: "abcdef"}}, nil
+func (*fakeGitDataClient) GetReference(_ context.Context, _ *gitapi.RequestGetReference, _ ...grpc.CallOption) (*gitapi.ResponseGetReference, error) {
+	return &gitapi.ResponseGetReference{Ref: &gitapi.Reference{Hash: "abcdef"}}, nil
 }
 
 func newJobDAO(t *testing.T, job *config.JobV2) *daotest.Job {

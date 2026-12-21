@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc"
 
 	"go.f110.dev/mono/go/docutil"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 )
 
 func TestParsePath(t *testing.T) {
@@ -65,76 +65,76 @@ func TestServeHTTP(t *testing.T) {
 
 type stubGitDataClient struct{}
 
-var _ git.GitDataClient = &stubGitDataClient{}
+var _ gitapi.GitDataClient = &stubGitDataClient{}
 
-func (s *stubGitDataClient) ListRepositories(ctx context.Context, in *git.RequestListRepositories, opts ...grpc.CallOption) (*git.ResponseListRepositories, error) {
+func (s *stubGitDataClient) ListRepositories(ctx context.Context, in *gitapi.RequestListRepositories, opts ...grpc.CallOption) (*gitapi.ResponseListRepositories, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (s *stubGitDataClient) ListReferences(ctx context.Context, in *git.RequestListReferences, opts ...grpc.CallOption) (*git.ResponseListReferences, error) {
+func (s *stubGitDataClient) ListReferences(ctx context.Context, in *gitapi.RequestListReferences, opts ...grpc.CallOption) (*gitapi.ResponseListReferences, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (s *stubGitDataClient) GetRepository(ctx context.Context, in *git.RequestGetRepository, opts ...grpc.CallOption) (*git.ResponseGetRepository, error) {
+func (s *stubGitDataClient) GetRepository(ctx context.Context, in *gitapi.RequestGetRepository, opts ...grpc.CallOption) (*gitapi.ResponseGetRepository, error) {
 	panic("implement me")
 }
 
-func (s *stubGitDataClient) GetReference(_ context.Context, in *git.RequestGetReference, opts ...grpc.CallOption) (*git.ResponseGetReference, error) {
-	return &git.ResponseGetReference{
-		Ref: &git.Reference{
+func (s *stubGitDataClient) GetReference(_ context.Context, in *gitapi.RequestGetReference, opts ...grpc.CallOption) (*gitapi.ResponseGetReference, error) {
+	return &gitapi.ResponseGetReference{
+		Ref: &gitapi.Reference{
 			Name: "master",
 			Hash: "012345",
 		},
 	}, nil
 }
 
-func (s *stubGitDataClient) GetCommit(ctx context.Context, in *git.RequestGetCommit, opts ...grpc.CallOption) (*git.ResponseGetCommit, error) {
-	return &git.ResponseGetCommit{
-		Commit: &git.Commit{
-			Author: &git.Signature{},
+func (s *stubGitDataClient) GetCommit(ctx context.Context, in *gitapi.RequestGetCommit, opts ...grpc.CallOption) (*gitapi.ResponseGetCommit, error) {
+	return &gitapi.ResponseGetCommit{
+		Commit: &gitapi.Commit{
+			Author: &gitapi.Signature{},
 		},
 	}, nil
 }
 
-func (s *stubGitDataClient) GetTree(_ context.Context, in *git.RequestGetTree, opts ...grpc.CallOption) (*git.ResponseGetTree, error) {
-	return &git.ResponseGetTree{
-		Tree: []*git.TreeEntry{
+func (s *stubGitDataClient) GetTree(_ context.Context, in *gitapi.RequestGetTree, opts ...grpc.CallOption) (*gitapi.ResponseGetTree, error) {
+	return &gitapi.ResponseGetTree{
+		Tree: []*gitapi.TreeEntry{
 			{Path: "README.md", Sha: "0123456789"},
 		},
 	}, nil
 }
 
-func (s *stubGitDataClient) GetBlob(_ context.Context, in *git.RequestGetBlob, opts ...grpc.CallOption) (*git.ResponseGetBlob, error) {
-	return &git.ResponseGetBlob{
+func (s *stubGitDataClient) GetBlob(_ context.Context, in *gitapi.RequestGetBlob, opts ...grpc.CallOption) (*gitapi.ResponseGetBlob, error) {
+	return &gitapi.ResponseGetBlob{
 		Sha:     "0123456789",
 		Content: []byte("# Document title\nHello World!\n"),
 		Size:    30,
 	}, nil
 }
 
-func (s *stubGitDataClient) GetFile(_ context.Context, in *git.RequestGetFile, opts ...grpc.CallOption) (*git.ResponseGetFile, error) {
-	return &git.ResponseGetFile{
+func (s *stubGitDataClient) GetFile(_ context.Context, in *gitapi.RequestGetFile, opts ...grpc.CallOption) (*gitapi.ResponseGetFile, error) {
+	return &gitapi.ResponseGetFile{
 		Content: []byte("# Document title\nHello World!\n"),
 	}, nil
 }
 
-func (s *stubGitDataClient) Stat(_ context.Context, in *git.RequestStat, opts ...grpc.CallOption) (*git.ResponseStat, error) {
-	return &git.ResponseStat{}, nil
+func (s *stubGitDataClient) Stat(_ context.Context, in *gitapi.RequestStat, opts ...grpc.CallOption) (*gitapi.ResponseStat, error) {
+	return &gitapi.ResponseStat{}, nil
 }
 
-func (s *stubGitDataClient) ListTag(ctx context.Context, in *git.RequestListTag, opts ...grpc.CallOption) (*git.ResponseListTag, error) {
+func (s *stubGitDataClient) ListTag(ctx context.Context, in *gitapi.RequestListTag, opts ...grpc.CallOption) (*gitapi.ResponseListTag, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (s *stubGitDataClient) ListBranch(ctx context.Context, in *git.RequestListBranch, opts ...grpc.CallOption) (*git.ResponseListBranch, error) {
+func (s *stubGitDataClient) ListBranch(ctx context.Context, in *gitapi.RequestListBranch, opts ...grpc.CallOption) (*gitapi.ResponseListBranch, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (s *stubGitDataClient) GetRepositoryStatistics(ctx context.Context, in *git.RequestGetRepositoryStatistics, opts ...grpc.CallOption) (*git.ResponseGetRepositoryStatistics, error) {
+func (s *stubGitDataClient) GetRepositoryStatistics(ctx context.Context, in *gitapi.RequestGetRepositoryStatistics, opts ...grpc.CallOption) (*gitapi.ResponseGetRepositoryStatistics, error) {
 	//TODO implement me
 	panic("implement me")
 }

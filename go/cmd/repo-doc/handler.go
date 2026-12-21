@@ -14,7 +14,7 @@ import (
 	"go.f110.dev/xerrors"
 
 	"go.f110.dev/mono/go/docutil"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 )
 
@@ -26,7 +26,7 @@ const (
 var staticContent embed.FS
 
 type httpHandler struct {
-	gitData   git.GitDataClient
+	gitData   gitapi.GitDataClient
 	docSearch docutil.DocSearchClient
 	static    http.Handler
 	markdown  *markdownParser
@@ -39,7 +39,7 @@ var _ http.Handler = &httpHandler{}
 
 func newHttpHandler(
 	ctx context.Context,
-	gitData git.GitDataClient,
+	gitData gitapi.GitDataClient,
 	docSearch docutil.DocSearchClient,
 	title, staticDir string,
 	toCMaxDepth int,
@@ -97,8 +97,8 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	repo := repoRes.Repository
 
-	var commit *git.Commit
-	if v, err := h.gitData.GetCommit(req.Context(), &git.RequestGetCommit{Repo: repoName, Ref: plumbing.NewBranchReferenceName(repo.DefaultBranch).String()}); err != nil {
+	var commit *gitapi.Commit
+	if v, err := h.gitData.GetCommit(req.Context(), &gitapi.RequestGetCommit{Repo: repoName, Ref: plumbing.NewBranchReferenceName(repo.DefaultBranch).String()}); err != nil {
 		return
 	} else {
 		commit = v.Commit
@@ -112,7 +112,7 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		requestFilePath = "/"
 	}
 
-	pathStat, err := h.gitData.Stat(req.Context(), &git.RequestStat{Repo: repoName, Ref: plumbing.NewBranchReferenceName(repo.DefaultBranch).String(), Path: requestFilePath})
+	pathStat, err := h.gitData.Stat(req.Context(), &gitapi.RequestStat{Repo: repoName, Ref: plumbing.NewBranchReferenceName(repo.DefaultBranch).String(), Path: requestFilePath})
 	if err != nil {
 		logger.Log.Error("Failed to get stat", logger.E(err))
 		http.Error(w, "Failed to get stat", http.StatusInternalServerError)
@@ -125,7 +125,7 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if _, ok := h.metadataAvailableFileExtensions[filepath.Ext(requestFilePath)]; !ok {
-		file, err := h.gitData.GetFile(req.Context(), &git.RequestGetFile{Repo: repoName, Ref: repo.DefaultBranch, Path: requestFilePath})
+		file, err := h.gitData.GetFile(req.Context(), &gitapi.RequestGetFile{Repo: repoName, Ref: repo.DefaultBranch, Path: requestFilePath})
 		if err != nil {
 			logger.Log.Error("Failed to get file", logger.E(err))
 			http.Error(w, "Failed to get file", http.StatusInternalServerError)
@@ -148,7 +148,7 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 func (h *httpHandler) readiness(w http.ResponseWriter, req *http.Request) {}
 
 func (h *httpHandler) serveRepositoryIndex(w http.ResponseWriter, req *http.Request) {
-	repositories, err := h.gitData.ListRepositories(req.Context(), &git.RequestListRepositories{})
+	repositories, err := h.gitData.ListRepositories(req.Context(), &gitapi.RequestListRepositories{})
 	if err != nil {
 		logger.Log.Error("Failed to get repositories", logger.E(err))
 		http.Error(w, "Failed to get repositories", http.StatusInternalServerError)
@@ -158,7 +158,7 @@ func (h *httpHandler) serveRepositoryIndex(w http.ResponseWriter, req *http.Requ
 	h.renderer.RenderRepositories(w, repositories.Repositories)
 }
 
-func (h *httpHandler) serveDocumentFile(ctx context.Context, w http.ResponseWriter, file *git.ResponseGetFile, repo *docutil.Repository, repoName, rawRef string, commit *git.Commit, blobPath string) {
+func (h *httpHandler) serveDocumentFile(ctx context.Context, w http.ResponseWriter, file *gitapi.ResponseGetFile, repo *docutil.Repository, repoName, rawRef string, commit *gitapi.Commit, blobPath string) {
 	var doc *document
 	switch filepath.Ext(blobPath) {
 	case ".md":
@@ -184,7 +184,7 @@ func (h *httpHandler) serveDocumentFile(ctx context.Context, w http.ResponseWrit
 	h.renderer.RenderFile(ctx, w, repo, file, doc, commit)
 }
 
-func (h *httpHandler) serveDocumentPage(ctx context.Context, w http.ResponseWriter, repo *docutil.Repository, requestFilePath string, commit *git.Commit) {
+func (h *httpHandler) serveDocumentPage(ctx context.Context, w http.ResponseWriter, repo *docutil.Repository, requestFilePath string, commit *gitapi.Commit) {
 	var page *docutil.ResponseGetPage
 	if _, ok := h.metadataAvailableFileExtensions[filepath.Ext(requestFilePath)]; ok {
 		p, err := h.docSearch.GetPage(ctx, &docutil.RequestGetPage{Repo: repo.Name, Path: requestFilePath})
@@ -212,7 +212,7 @@ func (h *httpHandler) serveDocumentPage(ctx context.Context, w http.ResponseWrit
 	h.renderer.RenderPage(w, repo, page, doc, commit)
 }
 
-func (h *httpHandler) makeDocument(file *git.ResponseGetFile, blobPath string) (*document, error) {
+func (h *httpHandler) makeDocument(file *gitapi.ResponseGetFile, blobPath string) (*document, error) {
 	switch filepath.Ext(blobPath) {
 	case ".md":
 		d, err := h.markdown.Parse(file.Content)
@@ -232,7 +232,7 @@ type directoryEntry struct {
 	IsDir bool
 }
 
-func (h *httpHandler) serveDirectoryIndex(ctx context.Context, w http.ResponseWriter, _ *http.Request, repo *docutil.Repository, repoName string, commit *git.Commit, dirPath string) {
+func (h *httpHandler) serveDirectoryIndex(ctx context.Context, w http.ResponseWriter, _ *http.Request, repo *docutil.Repository, repoName string, commit *gitapi.Commit, dirPath string) {
 	var content string
 	var foundIndexFile string
 	tree, err := h.docSearch.GetDirectory(ctx, &docutil.RequestGetDirectory{

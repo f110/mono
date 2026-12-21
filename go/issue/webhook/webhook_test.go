@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"go.f110.dev/mono/go/database/dbtestutil"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 	"go.f110.dev/mono/go/issue"
 	"go.f110.dev/mono/go/issue/database"
@@ -372,16 +372,16 @@ func TestPullRequestReconciler(t *testing.T) {
 }
 
 type fakeGitData struct {
-	git.GitDataClient
+	gitapi.GitDataClient
 	changeIDs map[string]string
 }
 
-func (g *fakeGitData) GetCommit(_ context.Context, req *git.RequestGetCommit, _ ...grpc.CallOption) (*git.ResponseGetCommit, error) {
+func (g *fakeGitData) GetCommit(_ context.Context, req *gitapi.RequestGetCommit, _ ...grpc.CallOption) (*gitapi.ResponseGetCommit, error) {
 	changeID, ok := g.changeIDs[req.Repo+"/"+req.Sha]
 	if !ok {
 		return nil, status.Error(codes.NotFound, "commit not found")
 	}
-	return &git.ResponseGetCommit{Commit: &git.Commit{Sha: req.Sha, ChangeId: changeID}}, nil
+	return &gitapi.ResponseGetCommit{Commit: &gitapi.Commit{Sha: req.Sha, ChangeId: changeID}}, nil
 }
 
 func TestChangeIDFiller(t *testing.T) {

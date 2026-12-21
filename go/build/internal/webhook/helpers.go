@@ -12,7 +12,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/enumerable"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 )
 
@@ -37,7 +37,7 @@ func (r *PushReconciler) fetchConfig(ctx context.Context, gitDataRepo, owner, re
 // SHA, "HEAD", or a fully-qualified ref name. When gitDataClient is non-nil,
 // the config is read from the git-data-service mirror (keyed by gitDataRepo);
 // otherwise it falls back to the GitHub API (keyed by owner/repoName).
-func fetchBuildConfig(ctx context.Context, gh *github.Client, gitDataClient git.GitDataClient, gitDataRepo, owner, repoName, ref string) (*config.Config, error) {
+func fetchBuildConfig(ctx context.Context, gh *github.Client, gitDataClient gitapi.GitDataClient, gitDataRepo, owner, repoName, ref string) (*config.Config, error) {
 	var conf *config.Config
 	if gitDataClient != nil {
 		c, err := config.ReadFromGitDataService(ctx, gitDataClient, gitDataRepo, owner, repoName, ref)
@@ -70,10 +70,10 @@ func fetchBuildConfig(ctx context.Context, gh *github.Client, gitDataClient git.
 // and the read fails. The default branch is therefore resolved to a concrete
 // commit first. The GitHub API resolves "HEAD" to the default branch itself,
 // so the fallback path keeps using it.
-func fetchDefaultBranchConfig(ctx context.Context, gh *github.Client, gitDataClient git.GitDataClient, gitDataRepo, owner, repoName, defaultBranch string) (*config.Config, error) {
+func fetchDefaultBranchConfig(ctx context.Context, gh *github.Client, gitDataClient gitapi.GitDataClient, gitDataRepo, owner, repoName, defaultBranch string) (*config.Config, error) {
 	ref := "HEAD"
 	if gitDataClient != nil {
-		resp, err := gitDataClient.GetReference(ctx, &git.RequestGetReference{Repo: gitDataRepo, Ref: "refs/heads/" + defaultBranch})
+		resp, err := gitDataClient.GetReference(ctx, &gitapi.RequestGetReference{Repo: gitDataRepo, Ref: "refs/heads/" + defaultBranch})
 		if err != nil {
 			return nil, xerrors.WithStack(err)
 		}

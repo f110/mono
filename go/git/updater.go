@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"go.f110.dev/mono/go/ctxutil"
+	"go.f110.dev/mono/go/git/api"
 	githubutil "go.f110.dev/mono/go/github"
 	"go.f110.dev/mono/go/logger"
 )
@@ -355,13 +356,13 @@ type UpdaterService struct {
 	updater *Updater
 }
 
-var _ GitDataUpdaterServer = &UpdaterService{}
+var _ gitapi.GitDataUpdaterServer = &UpdaterService{}
 
 func NewUpdaterService(updater *Updater) *UpdaterService {
 	return &UpdaterService{updater: updater}
 }
 
-func (s *UpdaterService) Sync(ctx context.Context, req *RequestSync) (*ResponseSync, error) {
+func (s *UpdaterService) Sync(ctx context.Context, req *gitapi.RequestSync) (*gitapi.ResponseSync, error) {
 	err := s.updater.Sync(ctx, req.Url)
 	switch {
 	case errors.Is(err, ErrRepositoryNotTracked):
@@ -369,10 +370,10 @@ func (s *UpdaterService) Sync(ctx context.Context, req *RequestSync) (*ResponseS
 	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &ResponseSync{}, nil
+	return &gitapi.ResponseSync{}, nil
 }
 
-func (s *UpdaterService) Clone(ctx context.Context, req *RequestClone) (*ResponseClone, error) {
+func (s *UpdaterService) Clone(ctx context.Context, req *gitapi.RequestClone) (*gitapi.ResponseClone, error) {
 	err := s.updater.Clone(ctx, req.Url)
 	switch {
 	case errors.Is(err, ErrRepositoryNotTracked):
@@ -380,21 +381,21 @@ func (s *UpdaterService) Clone(ctx context.Context, req *RequestClone) (*Respons
 	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &ResponseClone{}, nil
+	return &gitapi.ResponseClone{}, nil
 }
 
 // UpdaterClient calls Sync and Clone of Updater which are served by UpdaterService in the other process.
 type UpdaterClient struct {
-	client GitDataUpdaterClient
+	client gitapi.GitDataUpdaterClient
 }
 
 func NewUpdaterClient(conn grpc.ClientConnInterface) *UpdaterClient {
-	return &UpdaterClient{client: NewGitDataUpdaterClient(conn)}
+	return &UpdaterClient{client: gitapi.NewGitDataUpdaterClient(conn)}
 }
 
 // Sync has the same semantics as Updater.Sync.
 func (c *UpdaterClient) Sync(ctx context.Context, url string) error {
-	_, err := c.client.Sync(ctx, &RequestSync{Url: url})
+	_, err := c.client.Sync(ctx, &gitapi.RequestSync{Url: url})
 	if status.Code(err) == codes.NotFound {
 		return ErrRepositoryNotTracked.WithStack()
 	}
@@ -403,7 +404,7 @@ func (c *UpdaterClient) Sync(ctx context.Context, url string) error {
 
 // Clone has the same semantics as Updater.Clone.
 func (c *UpdaterClient) Clone(ctx context.Context, url string) error {
-	_, err := c.client.Clone(ctx, &RequestClone{Url: url})
+	_, err := c.client.Clone(ctx, &gitapi.RequestClone{Url: url})
 	if status.Code(err) == codes.NotFound {
 		return ErrRepositoryNotTracked.WithStack()
 	}

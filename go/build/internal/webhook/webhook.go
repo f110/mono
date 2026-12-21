@@ -12,7 +12,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/config"
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 )
 
@@ -31,7 +31,7 @@ type Builder interface {
 }
 
 // NewEventProcessor returns the EventProcessor that dispatches the events to the reconcilers of Build.
-func NewEventProcessor(daos dao.Options, gh *github.Client, builder Builder, gitSyncer GitSyncer, gitDataClient git.GitDataClient, interval, maxProcessingDuration time.Duration) *ghwebhook.EventProcessor {
+func NewEventProcessor(daos dao.Options, gh *github.Client, builder Builder, gitSyncer GitSyncer, gitDataClient gitapi.GitDataClient, interval, maxProcessingDuration time.Duration) *ghwebhook.EventProcessor {
 	p := ghwebhook.NewEventProcessor(newStore(daos.GithubEvent), interval, maxProcessingDuration)
 	p.Register[github.PushEvent](NewPushReconciler(daos, gh, builder, gitSyncer, gitDataClient))
 	p.Register[github.PullRequestEvent](NewPullRequestReconciler(daos, gh, builder, gitDataClient))

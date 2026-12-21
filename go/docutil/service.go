@@ -32,7 +32,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"go.f110.dev/mono/go/ctxutil"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/queue"
 	"go.f110.dev/mono/go/storage"
@@ -51,7 +51,7 @@ type pages map[string]*page
 
 type docSet struct {
 	Pages      pages
-	Repository *git.Repository
+	Repository *gitapi.Repository
 	Ref        plumbing.Hash
 }
 
@@ -68,12 +68,12 @@ type page struct {
 var docSearchServiceSupportFileTypes = []FileType{FileType_FILE_TYPE_MARKDOWN}
 
 type DocSearchService struct {
-	client         git.GitDataClient
+	client         gitapi.GitDataClient
 	storage        ObjectStorageInterface
 	markdownParser parser.Parser
 	httpClient     *http.Client
 
-	repositories []*git.Repository
+	repositories []*gitapi.Repository
 	// data is a cache data. The key of map is a name of the repository.
 	data map[string]*docSet
 
@@ -81,7 +81,7 @@ type DocSearchService struct {
 	titleCaches map[string]*titleCache
 }
 
-func NewDocSearchService(client git.GitDataClient, b ObjectStorageInterface) *DocSearchService {
+func NewDocSearchService(client gitapi.GitDataClient, b ObjectStorageInterface) *DocSearchService {
 	g := goldmark.New(
 		goldmark.WithExtensions(
 			extension.GFM,
@@ -430,7 +430,7 @@ func (d *DocSearchService) interpolateLinkTitleUnderRepository(repoName string, 
 
 func (d *DocSearchService) scanRepositories(ctx context.Context, workers int) error {
 	t1 := time.Now()
-	repos, err := d.client.ListRepositories(ctx, &git.RequestListRepositories{})
+	repos, err := d.client.ListRepositories(ctx, &gitapi.RequestListRepositories{})
 	if err != nil {
 		return xerrors.WithMessage(err, "Failed to get list of repository")
 	}
@@ -448,12 +448,12 @@ func (d *DocSearchService) scanRepositories(ctx context.Context, workers int) er
 	return nil
 }
 
-func (d *DocSearchService) scanRepository(ctx context.Context, repo *git.Repository, workers int) error {
+func (d *DocSearchService) scanRepository(ctx context.Context, repo *gitapi.Repository, workers int) error {
 	var mu sync.Mutex
 	docs := &docSet{Pages: make(pages), Repository: repo}
 	d.data[repo.Name] = docs
 
-	ch := make(chan *git.TreeEntry, workers)
+	ch := make(chan *gitapi.TreeEntry, workers)
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
@@ -475,7 +475,7 @@ func (d *DocSearchService) scanRepository(ctx context.Context, repo *git.Reposit
 		})
 	}
 
-	tree, err := d.client.GetTree(ctx, &git.RequestGetTree{
+	tree, err := d.client.GetTree(ctx, &gitapi.RequestGetTree{
 		Repo:      repo.Name,
 		Ref:       plumbing.NewBranchReferenceName(repo.DefaultBranch).String(),
 		Path:      "/",
@@ -515,8 +515,8 @@ func (d *DocSearchService) scanRepository(ctx context.Context, repo *git.Reposit
 	}
 }
 
-func (d *DocSearchService) makePage(ctx context.Context, repo *git.Repository, path, sha string) (*page, error) {
-	blob, err := d.client.GetBlob(ctx, &git.RequestGetBlob{Repo: repo.Name, Sha: sha})
+func (d *DocSearchService) makePage(ctx context.Context, repo *gitapi.Repository, path, sha string) (*page, error) {
+	blob, err := d.client.GetBlob(ctx, &gitapi.RequestGetBlob{Repo: repo.Name, Sha: sha})
 	if err != nil {
 		return nil, xerrors.WithMessage(err, "Failed to get blob")
 	}
@@ -530,7 +530,7 @@ func (d *DocSearchService) makePage(ctx context.Context, repo *git.Repository, p
 	return page, nil
 }
 
-func (d *DocSearchService) makePageFromMarkdownAST(rootNode ast.Node, repo *git.Repository, pagePath string, raw []byte) (*page, error) {
+func (d *DocSearchService) makePageFromMarkdownAST(rootNode ast.Node, repo *gitapi.Repository, pagePath string, raw []byte) (*page, error) {
 	page := &page{Path: pagePath, Doc: string(raw)}
 
 	var linkOut []*PageLink

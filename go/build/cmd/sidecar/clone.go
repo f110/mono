@@ -12,6 +12,7 @@ import (
 
 	"go.f110.dev/mono/go/cli/flag"
 	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 )
 
 type CloneCommand struct {
@@ -91,15 +92,15 @@ func (c *CloneCommand) exportFromGitDataService(ctx context.Context) error {
 	}
 	defer conn.Close()
 
-	return exportToDir(ctx, git.NewGitDataClient(conn), c.GitDataRepo, c.Commit, c.WorkDir)
+	return exportToDir(ctx, gitapi.NewGitDataClient(conn), c.GitDataRepo, c.Commit, c.WorkDir)
 }
 
 // exportToDir materializes the working tree of ref in repo, served by the
 // git-data-service client, into dir. It walks the tree recursively and writes
 // each blob with the file mode recorded in git. ref may be a commit SHA or a
 // reference name.
-func exportToDir(ctx context.Context, client git.GitDataClient, repo, ref, dir string) error {
-	res, err := client.GetTree(ctx, &git.RequestGetTree{Repo: repo, Ref: ref, Path: "/", Recursive: true})
+func exportToDir(ctx context.Context, client gitapi.GitDataClient, repo, ref, dir string) error {
+	res, err := client.GetTree(ctx, &gitapi.RequestGetTree{Repo: repo, Ref: ref, Path: "/", Recursive: true})
 	if err != nil {
 		return xerrors.WithStack(err)
 	}
@@ -115,7 +116,7 @@ func exportToDir(ctx context.Context, client git.GitDataClient, repo, ref, dir s
 			// Submodules have no blob to materialize.
 			continue
 		case filemode.Symlink.String():
-			blob, err := client.GetBlob(ctx, &git.RequestGetBlob{Repo: repo, Sha: entry.GetSha()})
+			blob, err := client.GetBlob(ctx, &gitapi.RequestGetBlob{Repo: repo, Sha: entry.GetSha()})
 			if err != nil {
 				return xerrors.WithStack(err)
 			}
@@ -130,7 +131,7 @@ func exportToDir(ctx context.Context, client git.GitDataClient, repo, ref, dir s
 			if entry.GetMode() == filemode.Executable.String() {
 				mode = 0755
 			}
-			blob, err := client.GetBlob(ctx, &git.RequestGetBlob{Repo: repo, Sha: entry.GetSha()})
+			blob, err := client.GetBlob(ctx, &gitapi.RequestGetBlob{Repo: repo, Sha: entry.GetSha()})
 			if err != nil {
 				return xerrors.WithStack(err)
 			}

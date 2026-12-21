@@ -17,7 +17,7 @@ import (
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/build/internal/database/dao/daotest"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	ghwebhook "go.f110.dev/mono/go/github/webhook"
 	"go.f110.dev/mono/go/testing/assertion"
 )
@@ -114,13 +114,13 @@ var prTestCue = []byte(`jobs: {
 }
 `)
 
-// fakeGitData is a minimal git.GitDataClient that serves prTestCue as the
+// fakeGitData is a minimal gitapi.GitDataClient that serves prTestCue as the
 // repository's .build config for any ref, so reconciler tests can exercise the
 // git-data-service read path without a real service. Only the methods the
 // config reader uses are implemented; the embedded nil interface makes any
 // other call panic, flagging unexpected access.
 type fakeGitData struct {
-	git.GitDataClient
+	gitapi.GitDataClient
 	defaultHash string
 	treeRefs    []string // refs passed to GetTree, in call order
 	commitSHAs  []string // SHAs probed via GetCommit, in call order
@@ -130,33 +130,33 @@ type fakeGitData struct {
 	availableAfter int
 }
 
-var _ git.GitDataClient = (*fakeGitData)(nil)
+var _ gitapi.GitDataClient = (*fakeGitData)(nil)
 
-func (f *fakeGitData) GetReference(_ context.Context, _ *git.RequestGetReference, _ ...grpc.CallOption) (*git.ResponseGetReference, error) {
-	return &git.ResponseGetReference{Ref: &git.Reference{Hash: f.defaultHash}}, nil
+func (f *fakeGitData) GetReference(_ context.Context, _ *gitapi.RequestGetReference, _ ...grpc.CallOption) (*gitapi.ResponseGetReference, error) {
+	return &gitapi.ResponseGetReference{Ref: &gitapi.Reference{Hash: f.defaultHash}}, nil
 }
 
-func (f *fakeGitData) GetCommit(_ context.Context, in *git.RequestGetCommit, _ ...grpc.CallOption) (*git.ResponseGetCommit, error) {
+func (f *fakeGitData) GetCommit(_ context.Context, in *gitapi.RequestGetCommit, _ ...grpc.CallOption) (*gitapi.ResponseGetCommit, error) {
 	f.commitSHAs = append(f.commitSHAs, in.GetSha())
 	if len(f.commitSHAs) <= f.availableAfter {
 		return nil, xerrors.New("object not found")
 	}
-	return &git.ResponseGetCommit{Commit: &git.Commit{Sha: in.GetSha()}}, nil
+	return &gitapi.ResponseGetCommit{Commit: &gitapi.Commit{Sha: in.GetSha()}}, nil
 }
 
-func (f *fakeGitData) GetTree(_ context.Context, in *git.RequestGetTree, _ ...grpc.CallOption) (*git.ResponseGetTree, error) {
+func (f *fakeGitData) GetTree(_ context.Context, in *gitapi.RequestGetTree, _ ...grpc.CallOption) (*gitapi.ResponseGetTree, error) {
 	f.treeRefs = append(f.treeRefs, in.GetRef())
-	return &git.ResponseGetTree{Tree: []*git.TreeEntry{
+	return &gitapi.ResponseGetTree{Tree: []*gitapi.TreeEntry{
 		{Path: ".build/test.cue", Mode: "0100644", Size: int64(len(prTestCue))},
 	}}, nil
 }
 
-func (f *fakeGitData) GetFile(_ context.Context, in *git.RequestGetFile, _ ...grpc.CallOption) (*git.ResponseGetFile, error) {
+func (f *fakeGitData) GetFile(_ context.Context, in *gitapi.RequestGetFile, _ ...grpc.CallOption) (*gitapi.ResponseGetFile, error) {
 	switch path.Base(in.GetPath()) {
 	case "test.cue":
-		return &git.ResponseGetFile{Content: prTestCue}, nil
+		return &gitapi.ResponseGetFile{Content: prTestCue}, nil
 	case ".bazelversion":
-		return &git.ResponseGetFile{Content: []byte("8.4.1")}, nil
+		return &gitapi.ResponseGetFile{Content: []byte("8.4.1")}, nil
 	}
 	return nil, xerrors.Definef("fakeGitData: unexpected file %q", in.GetPath()).WithStack()
 }

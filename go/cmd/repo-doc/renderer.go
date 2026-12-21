@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"go.f110.dev/mono/go/docutil"
-	"go.f110.dev/mono/go/git"
+	"go.f110.dev/mono/go/git/api"
 	"go.f110.dev/mono/go/logger"
 )
 
@@ -48,11 +48,11 @@ func NewRenderer(docSearch docutil.DocSearchClient, title string, toCMaxDepth in
 	}
 }
 
-func (r *Renderer) RenderRepositories(w http.ResponseWriter, repos []*git.Repository) {
+func (r *Renderer) RenderRepositories(w http.ResponseWriter, repos []*gitapi.Repository) {
 	err := pageTemplate.ExecuteTemplate(w, "index.tmpl", struct {
 		Title         string
 		EnabledSearch bool
-		Repositories  []*git.Repository
+		Repositories  []*gitapi.Repository
 	}{
 		Title:         r.Title,
 		EnabledSearch: r.enabledSearch,
@@ -65,7 +65,7 @@ func (r *Renderer) RenderRepositories(w http.ResponseWriter, repos []*git.Reposi
 	}
 }
 
-func (r *Renderer) RenderFile(ctx context.Context, w http.ResponseWriter, repo *docutil.Repository, file *git.ResponseGetFile, doc *document, commit *git.Commit) {
+func (r *Renderer) RenderFile(ctx context.Context, w http.ResponseWriter, repo *docutil.Repository, file *gitapi.ResponseGetFile, doc *document, commit *gitapi.Commit) {
 	var references, cited []*docutil.PageLink
 	if _, ok := r.metadataAvailableFileExtensions[filepath.Ext(doc.Path)]; ok {
 		pageLink, err := r.docSearch.PageLink(ctx, &docutil.RequestPageLink{Repo: repo.Name, Sha: doc.Path})
@@ -101,7 +101,7 @@ func (r *Renderer) RenderFile(ctx context.Context, w http.ResponseWriter, repo *
 	}
 }
 
-func (r *Renderer) RenderPage(w http.ResponseWriter, repo *docutil.Repository, page *docutil.ResponseGetPage, doc *document, commit *git.Commit) {
+func (r *Renderer) RenderPage(w http.ResponseWriter, repo *docutil.Repository, page *docutil.ResponseGetPage, doc *document, commit *gitapi.Commit) {
 	breadcrumb := makeBreadcrumb(repo.Name, doc.Path, false)
 	err := pageTemplate.ExecuteTemplate(w, "doc.tmpl", &pageTemplateVar{
 		Title:               r.Title,
@@ -125,7 +125,7 @@ func (r *Renderer) RenderPage(w http.ResponseWriter, repo *docutil.Repository, p
 	}
 }
 
-func (r *Renderer) RenderDirectoryIndex(w http.ResponseWriter, repo *docutil.Repository, dirPath string, commit *git.Commit, entry []*directoryEntry, content string) {
+func (r *Renderer) RenderDirectoryIndex(w http.ResponseWriter, repo *docutil.Repository, dirPath string, commit *gitapi.Commit, entry []*directoryEntry, content string) {
 	breadcrumb := makeBreadcrumb(repo.Name, dirPath, true)
 	err := pageTemplate.ExecuteTemplate(w, "directory.tmpl", struct {
 		Title               string
@@ -133,7 +133,7 @@ func (r *Renderer) RenderDirectoryIndex(w http.ResponseWriter, repo *docutil.Rep
 		EnabledSearch       bool
 		Breadcrumb          []*breadcrumbNode
 		BreadcrumbLastIndex int
-		Commit              *git.Commit
+		Commit              *gitapi.Commit
 		Content             template.HTML
 		Repo                string
 		Path                string
@@ -162,7 +162,7 @@ type pageTemplateVar struct {
 	PageTitle           string
 	EnabledSearch       bool
 	Repo                string
-	Commit              *git.Commit
+	Commit              *gitapi.Commit
 	Content             template.HTML
 	Breadcrumb          []*breadcrumbNode
 	BreadcrumbLastIndex int
