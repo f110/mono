@@ -51,5 +51,6 @@
 
 - Bazelを使用していてサーバープロセスが生きている場合は終了する。
     - 対象のjj workspaceのディレクトリで `bazel shutdown` を実行する
+- Bazelのoutput baseを `bazel clean --expunge` で削除する
 - 不要になっているのでjj workspaceは `jj workspace remove` で削除する。
 - 起動したエージェントを終了する (`hc kill ticket-<N>`、終了後に `hc rm ticket-<N>`)
