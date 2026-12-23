@@ -57,13 +57,13 @@ go_cross_binary(
 )
 
 go_cross_binary(
-    name = "linux_arm64",
+    name = "simple-http-server_linux_arm64",
     platform = "@rules_go//go/toolchain:linux_arm64",
     target = ":simple-http-server",
 )
 
 cd_artifact(
     name = "delivery",
-    files = [":linux_arm64"],
+    files = [":simple-http-server_linux_arm64"],
     repository = "repo.center.x.f110.dev/bin/simple-http-server",
 )

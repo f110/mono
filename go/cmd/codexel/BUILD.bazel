@@ -38,14 +38,14 @@ go_binary(
 )
 
 go_cross_binary(
-    name = "darwin_arm64",
+    name = "codexel_darwin_arm64",
     platform = "@rules_go//go/toolchain:darwin_arm64",
     target = ":codexel",
 )
 
 cd_artifact(
     name = "delivery",
-    files = [":darwin_arm64"],
+    files = [":codexel_darwin_arm64"],
     repository = "repo.center.x.f110.dev/codexel/codexel",
 )
 

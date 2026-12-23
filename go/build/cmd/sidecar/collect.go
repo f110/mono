@@ -318,6 +318,7 @@ func (c *CollectCommand) upload(ctx context.Context, client api.APIClient, e *ar
 	meta := &api.ArtifactUploadMeta{}
 	meta.SetTaskId(int32(c.taskID))
 	meta.SetArtifact(buildArtifactRef(int32(c.taskID), e))
+	meta.SetFilename(filepath.Base(e.AbsPath))
 	metaMsg.SetMeta(meta)
 	if err := stream.Send(metaMsg); err != nil {
 		return "", xerrors.WithStack(err)

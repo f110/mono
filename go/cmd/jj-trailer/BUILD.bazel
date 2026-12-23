@@ -33,13 +33,13 @@ go_test(
 )
 
 go_cross_binary(
-    name = "darwin_arm64",
+    name = "jj-trailer_darwin_arm64",
     platform = "@rules_go//go/toolchain:darwin_arm64",
     target = ":jj-trailer",
 )
 
 cd_artifact(
     name = "delivery",
-    files = [":darwin_arm64"],
+    files = [":jj-trailer_darwin_arm64"],
     repository = "repo.center.x.f110.dev/tools/jj-trailer",
 )

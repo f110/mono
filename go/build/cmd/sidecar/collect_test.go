@@ -3,6 +3,7 @@ package sidecar
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +13,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"google.golang.org/grpc"
+
+	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/testing/assertion"
 )
 
@@ -84,4 +88,36 @@ func TestTarDirFollowsSymlink(t *testing.T) {
 		files[hdr.Name] = b
 	}
 	assertion.Equal(t, files["blobs/sha256/abc"], blobContent)
+}
+
+type fakeUploadClient struct {
+	api.APIClient
+	grpc.ClientStreamingClient[api.RequestUploadArtifact, api.ResponseUploadArtifact]
+
+	sent []*api.RequestUploadArtifact
+}
+
+func (f *fakeUploadClient) UploadArtifact(_ context.Context, _ ...grpc.CallOption) (grpc.ClientStreamingClient[api.RequestUploadArtifact, api.ResponseUploadArtifact], error) {
+	return f, nil
+}
+
+func (f *fakeUploadClient) Send(m *api.RequestUploadArtifact) error {
+	f.sent = append(f.sent, m)
+	return nil
+}
+
+func (*fakeUploadClient) CloseAndRecv() (*api.ResponseUploadArtifact, error) {
+	return &api.ResponseUploadArtifact{}, nil
+}
+
+func TestUpload(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "kustomize.base.yaml")
+	assertion.MustNoError(t, os.WriteFile(file, []byte("kind: Deployment\n"), 0o644))
+	client := &fakeUploadClient{}
+
+	_, err := NewCollectCommand().upload(context.Background(), client, &artifactEntry{Type: "k8s_manifest", AbsPath: file, Name: "//pkg/base:base"})
+	assertion.MustNoError(t, err)
+	assertion.Len(t, client.sent, 2)
+	assertion.Equal(t, "//pkg/base:base", client.sent[0].GetMeta().GetArtifact().GetName())
+	assertion.Equal(t, "kustomize.base.yaml", client.sent[0].GetMeta().GetFilename())
 }

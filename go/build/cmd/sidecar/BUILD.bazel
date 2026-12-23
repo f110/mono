@@ -38,6 +38,7 @@ go_test(
     embed = [":sidecar"],
     deps = [
         "//go/bazel/buildeventstream",
+        "//go/build/api",
         "//go/git",
         "//go/git/api",
         "//go/testing/assertion",

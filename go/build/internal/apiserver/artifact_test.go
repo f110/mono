@@ -169,10 +169,11 @@ func (f *fakeRegistry) PushFile(_ context.Context, repository, tag, artifactType
 	return f.fileRef, nil
 }
 
-func uploadMeta(taskID int32, ref *api.ArtifactRef) *api.ArtifactUploadMeta {
+func uploadMeta(taskID int32, ref *api.ArtifactRef, filename string) *api.ArtifactUploadMeta {
 	m := &api.ArtifactUploadMeta{}
 	m.SetTaskId(taskID)
 	m.SetArtifact(ref)
+	m.SetFilename(filename)
 	return m
 }
 
@@ -189,20 +190,22 @@ func TestStoreArtifact(t *testing.T) {
 		hash := hex.EncodeToString(sum[:])
 		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, hash)
 		ref.SetRepository("example.com/foo")
-		ref.SetName("foo")
-		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
+		ref.SetName("//pkg:foo")
+		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref, "foo"), content)
 		assertion.MustNoError(t, err)
 		assertion.Equal(t, "example.com/foo", res.GetRepository())
 		assertion.Equal(t, "sha256:stored", res.GetReference())
 		assertion.Equal(t, "7", reg.fileTag)
 		assertion.Equal(t, "application/vnd.mono.build.binary", reg.fileArtifactType)
 		assertion.Equal(t, "application/octet-stream", reg.fileMediaType)
+		assertion.Equal(t, "foo", reg.fileName)
 		assertion.Equal(t, content, reg.fileContent)
 
 		called := m.Called("Create")
 		assertion.Len(t, called, 1)
 		stored := called[0].Args["artifact"].(*database.Artifact)
 		assertion.Equal(t, hash, stored.Hash)
+		assertion.Equal(t, "//pkg:foo", stored.Name)
 		assertion.Equal(t, int32(7), stored.TaskId)
 		assertion.Equal(t, database.ArtifactTypeBinary, stored.Type)
 
@@ -221,10 +224,24 @@ func TestStoreArtifact(t *testing.T) {
 		sum := sha256.Sum256(content)
 		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, hex.EncodeToString(sum[:]))
 		ref.SetRepository("example.com/foo")
-		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
+		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref, "foo"), content)
 		assertion.MustNoError(t, err)
 		assertion.Equal(t, "sha256:stored", res.GetReference())
 		assertion.Len(t, pub.events, 1)
+	})
+
+	t.Run("file without the filename is rejected", func(t *testing.T) {
+		reg := &fakeRegistry{fileRef: "sha256:stored"}
+		m := daotest.NewArtifact()
+		s := &apiService{dao: dao.Options{Artifact: m}, artifactRegistry: reg}
+
+		sum := sha256.Sum256(content)
+		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, hex.EncodeToString(sum[:]))
+		ref.SetRepository("example.com/foo")
+		ref.SetName("//pkg:foo")
+		_, err := s.storeArtifact(context.Background(), uploadMeta(7, ref, ""), content)
+		assertion.Error(t, err)
+		assertion.Len(t, m.Called("Create"), 0)
 	})
 
 	t.Run("container image is tagged with the task id", func(t *testing.T) {
@@ -234,7 +251,7 @@ func TestStoreArtifact(t *testing.T) {
 
 		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE, "sha256:image")
 		ref.SetRepository("example.com/foo")
-		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
+		res, err := s.storeArtifact(context.Background(), uploadMeta(7, ref, "foo"), content)
 		assertion.MustNoError(t, err)
 		assertion.Equal(t, "7", reg.imageTag)
 		assertion.Equal(t, "sha256:image", res.GetReference())
@@ -248,7 +265,7 @@ func TestStoreArtifact(t *testing.T) {
 
 		ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "deadbeef")
 		ref.SetRepository("example.com/foo")
-		_, err := s.storeArtifact(context.Background(), uploadMeta(7, ref), content)
+		_, err := s.storeArtifact(context.Background(), uploadMeta(7, ref, "foo"), content)
 		assertion.Error(t, err)
 		assertion.Len(t, m.Called("Create"), 0) // nothing recorded
 		assertion.Len(t, pub.events, 0)
@@ -258,7 +275,7 @@ func TestStoreArtifact(t *testing.T) {
 func TestCollectUpload(t *testing.T) {
 	ref := artifactRef(api.ArtifactType_ARTIFACT_TYPE_BINARY, "h")
 	msgs := []*api.RequestUploadArtifact{
-		uploadMetaMsg(uploadMeta(7, ref)),
+		uploadMetaMsg(uploadMeta(7, ref, "foo")),
 		uploadChunkMsg([]byte("hello ")),
 		uploadChunkMsg([]byte("world")),
 	}

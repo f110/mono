@@ -267,6 +267,9 @@ message ArtifactUploadMeta {
   int32       task_id  = 1;
   ArtifactRef artifact = 2;
   int64       size     = 3;
+  // filename is the name of the file which the clients of the registry write the
+  // content to. Required for binaries and k8s manifests.
+  string      filename = 4;
 }
 
 message ResponseUploadArtifact {

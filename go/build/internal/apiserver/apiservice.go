@@ -894,12 +894,15 @@ func (s *apiService) storeArtifact(ctx context.Context, meta *api.ArtifactUpload
 	var err error
 	switch ref.GetType() {
 	case api.ArtifactType_ARTIFACT_TYPE_BINARY, api.ArtifactType_ARTIFACT_TYPE_K8S_MANIFEST:
+		if meta.GetFilename() == "" {
+			return nil, status.Error(codes.InvalidArgument, "missing filename")
+		}
 		sum := sha256.Sum256(data)
 		if got := hex.EncodeToString(sum[:]); got != ref.GetHash() {
 			return nil, status.Errorf(codes.InvalidArgument, "content hash mismatch: got %s, declared %s", got, ref.GetHash())
 		}
 		artifactType, mediaType := fileArtifactMediaTypes(ref.GetType())
-		reference, err = s.artifactRegistry.PushFile(ctx, ref.GetRepository(), tag, artifactType, mediaType, ref.GetName(), data)
+		reference, err = s.artifactRegistry.PushFile(ctx, ref.GetRepository(), tag, artifactType, mediaType, meta.GetFilename(), data)
 	case api.ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE:
 		reference, err = s.artifactRegistry.PushImage(ctx, ref.GetRepository(), tag, ref.GetHash(), bytes.NewReader(data))
 	default:
