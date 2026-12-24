@@ -106,11 +106,11 @@ struct TIFF {
             if length > 4 {
                 valueOffset = base + Int(bytes.uint32(position + 8, bigEndian: bigEndian))
             }
-            guard let data = try? source.read(at: valueOffset, count: length) else { continue }
+            guard let data = try ignoringFormatError({ try source.read(at: valueOffset, count: length) }) else { continue }
             directory[bytes.uint16(position, bigEndian: bigEndian)] = Entry(
                 type: type, count: valueCount, data: data, offset: valueOffset, bigEndian: bigEndian)
         }
-        let next = try? source.read(at: base + offset + 2 + count * 12, count: 4).uint32(0, bigEndian: bigEndian)
+        let next = try ignoringFormatError { try source.read(at: base + offset + 2 + count * 12, count: 4).uint32(0, bigEndian: bigEndian) }
         return (directory, Int(next ?? 0))
     }
 

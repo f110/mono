@@ -193,6 +193,19 @@ final class ImageFileTest: XCTestCase {
         XCTAssertEqual(hashes.content, hashes.image)
     }
 
+    /// The error is different from the one of the broken file because the file may be readable later.
+    func testUnreadableFile() throws {
+        for name in ["a.NEF", "a.JPG", "a.HIF"] {
+            let url = directory.appendingPathComponent(name)
+            try PhotoFixture().write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+            let file = try XCTUnwrap(ImageFile(url: url))
+            for read in [{ _ = try file.basicMetadata() }, { _ = try file.makerNote() }, { _ = try file.hashes() }, { _ = try file.preview(maxPixelSize: 256) }] {
+                XCTAssertThrowsError(try read(), name) { XCTAssertEqual(($0 as? POSIXError)?.code, .EACCES, "\(name): \($0)") }
+            }
+        }
+    }
+
     func testPreviewFitsInSize() throws {
         for name in ["a.nef", "a.jpg", "a.heic"] {
             let image = try write(PhotoFixture(), name).preview(maxPixelSize: 300)

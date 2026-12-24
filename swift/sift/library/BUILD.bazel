@@ -5,17 +5,33 @@ swift_library(
     name = "library",
     srcs = [
         "Catalog.swift",
+        "Library.swift",
         "SearchQuery.swift",
         "ThumbnailStore.swift",
         "UserStore.swift",
         "Volume.swift",
+        "Watcher.swift",
     ],
     features = ["swift.enable_v6"],
     module_name = "SiftLibrary",
     visibility = ["//swift/sift:__subpackages__"],
     deps = [
+        "//swift/sift/geo",
         "//swift/sift/image",
         "//swift/sift/sqlite",
+        "//swift/sift/xmp",
+    ],
+)
+
+swift_test(
+    name = "library_test",
+    size = "medium",
+    srcs = ["LibraryTest.swift"],
+    resources = ["//swift/sift/geo:places"],
+    deps = [
+        ":library",
+        "//swift/sift/image",
+        "//swift/sift/library/librarytest",
         "//swift/sift/xmp",
     ],
 )

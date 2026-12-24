@@ -81,9 +81,7 @@ public struct ImageFile: Sendable {
         if kind == .raw {
             return try rawMetadata()
         }
-        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-            let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any]
-        else { throw ImageFormatError("ImageIO can't read \(url.lastPathComponent)") }
+        let properties = try decode { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
         let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
@@ -145,13 +143,13 @@ public struct ImageFile: Sendable {
         guard let main = try tiff.directories().first, let exifOffset = main[TIFF.Tag.exifIFD]?.integer,
             let makerNote = try tiff.directory(at: exifOffset).0[TIFF.Tag.makerNote]
         else { return nil }
-        return NikonMakerNote(exifSource, offset: makerNote.offset, model: main[0x0110]?.string ?? "")
+        return try NikonMakerNote(exifSource, offset: makerNote.offset, model: main[0x0110]?.string ?? "")
     }
 
     /// Calculates both hashes by reading the file once.
     public func hashes() throws -> ImageHashes {
         let source = try FileSource(url: url)
-        let ranges = ((try? imageDataRanges(source)) ?? [])
+        let ranges = (try ignoringFormatError { try imageDataRanges(source) } ?? [])
             .map { $0.clamped(to: 0..<source.count) }
             .filter { !$0.isEmpty }
             .sorted { $0.lowerBound < $1.lowerBound }
@@ -177,13 +175,23 @@ public struct ImageFile: Sendable {
 
     /// Decodes the image which fits in the square of the size. RAW files are not developed when they have the embedded preview.
     public func preview(maxPixelSize: Int) throws -> CGImage {
-        if kind == .raw, let image = try? embeddedPreview(maxPixelSize: maxPixelSize) {
+        if kind == .raw, let image = try ignoringFormatError({ try embeddedPreview(maxPixelSize: maxPixelSize) }) {
             return image
         }
-        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let image = Self.thumbnail(imageSource, maxPixelSize: maxPixelSize)
-        else { throw ImageFormatError("can't decode \(url.lastPathComponent)") }
-        return image
+        return try decode { Self.thumbnail($0, maxPixelSize: maxPixelSize) }
+    }
+
+    /// ImageIO doesn't tell the reason of the failure, so that the file is read again to throw the error of the I/O.
+    private func decode<T>(_ body: (CGImageSource) -> T?) throws -> T {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        if let source = CGImageSourceCreateWithURL(url as CFURL, options), let result = body(source) {
+            return result
+        }
+        let file = try FileSource(url: url)
+        guard let source = CGImageSourceCreateWithData(try file.read(at: 0, count: file.count) as CFData, options), let result = body(source) else {
+            throw ImageFormatError("ImageIO can't read \(url.lastPathComponent)")
+        }
+        return result
     }
 
     /// ImageIO doesn't return the metadata of the RAW files of unknown compression, so that they are read from the structure.
@@ -197,7 +205,7 @@ public struct ImageFile: Sendable {
         var result = BasicMetadata()
         let sizes = directories.map { ($0[0x0100]?.integer ?? 0, $0[0x0101]?.integer ?? 0) }
         (result.width, result.height) = sizes.max { Double($0.0) * Double($0.1) < Double($1.0) * Double($1.1) } ?? (0, 0)
-        if let size = (try? makerNote())?.cropSize {
+        if let size = try ignoringFormatError({ try makerNote() })?.cropSize {
             (result.width, result.height) = (size.width, size.height)
         }
         if let orientation = main[0x0112]?.integer, orientation >= 5 {
@@ -266,7 +274,7 @@ public struct ImageFile: Sendable {
                 var image = Self.thumbnail(imageSource, maxPixelSize: maxPixelSize)
             else { continue }
             // The preview of Nikon doesn't have the profile even if it is recorded in Adobe RGB.
-            if try !JPEG(DataSource(data)).hasProfile, (try? makerNote())?.colorSpace == .adobeRGB,
+            if try !JPEG(DataSource(data)).hasProfile, try ignoringFormatError({ try makerNote() })?.colorSpace == .adobeRGB,
                 let colorSpace = CGColorSpace(name: CGColorSpace.adobeRGB1998), let converted = image.copy(colorSpace: colorSpace)
             {
                 image = converted

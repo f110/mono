@@ -374,6 +374,29 @@ public final class Catalog: @unchecked Sendable {
         try updateText(of: destination)
     }
 
+    /// Removes the photos whose IDs don't belong to the files in the user store and returns the locations of the photos which are marked as missing there.
+    func removeUnidentified() throws -> [FileLocation] {
+        let rows = try read {
+            try $0.query(
+                """
+                SELECT photos.id, photos.volume, photos.directory, photos.path, files.id IS NOT NULL
+                FROM photos LEFT JOIN user.files AS files ON files.id = photos.id AND files.volume = photos.volume AND files.path = photos.path
+                WHERE files.id IS NULL OR files.is_missing = 1
+                """
+            ) { (id: $0.int64(0), directory: FileLocation(volume: $0.string(1), path: $0.string(2)), path: $0.string(3), isIdentified: $0.bool(4)) }
+        }
+        let unidentified = rows.filter { !$0.isIdentified }
+        try transaction {
+            for row in unidentified {
+                try remove(id: row.id)
+            }
+            for directory in Set(unidentified.map(\.directory)) {
+                try updateCompanions(volume: directory.volume, directory: directory.path)
+            }
+        }
+        return rows.filter(\.isIdentified).map { FileLocation(volume: $0.directory.volume, path: $0.path) }
+    }
+
     /// Groups the files which have the same name except for the extension with the RAW file in the directory.
     func updateCompanions(volume: String, directory: String) throws {
         try writer.execute(
@@ -425,6 +448,11 @@ public final class Catalog: @unchecked Sendable {
         if place != nil {
             try updateText(of: id)
         }
+    }
+
+    /// Finishes the stage of the photo whose file can't be read now. The size is cleared, so that the next scan reads the file again.
+    func skip(_ stage: Stage, id: Int64) throws {
+        try writer.execute("UPDATE photos SET stage = ?, size = -1 WHERE id = ?", [stage.rawValue + 1, id])
     }
 
     /// Updates the statistics which are used by the planner of the queries.

@@ -1,0 +1,724 @@
+import Foundation
+import SiftImage
+@testable import SiftLibrary
+import SiftLibraryTest
+import SiftXMP
+import XCTest
+
+final class LibraryTest: XCTestCase {
+    private var fixture: LibraryFixture!
+    private var library: Library { fixture.library }
+
+    override func setUpWithError() throws {
+        fixture = try LibraryFixture()
+    }
+
+    override func tearDown() {
+        fixture.close()
+        fixture = nil
+    }
+
+    private func addDisk() async throws {
+        try library.addFolder(fixture.disk)
+        await library.waitUntilIdle()
+    }
+
+    private func photo(_ name: String) throws -> Photo {
+        try XCTUnwrap(try fixture.photos().first { $0.name == name }, "\(name) is not found")
+    }
+
+    private func move(_ from: String, _ to: String) throws {
+        let destination = fixture.disk.appendingPathComponent(to)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: fixture.disk.appendingPathComponent(from), to: destination)
+    }
+
+    private func sidecar(_ path: String) throws -> SidecarValues {
+        try Sidecar(data: Data(contentsOf: fixture.disk.appendingPathComponent(path + ".xmp"))).values
+    }
+
+    // MARK: Index
+
+    func testIndex() async throws {
+        try fixture.write("2026/DSC_0001.NEF") {
+            $0.zLensID = 9
+            $0.coordinate = Coordinate(latitude: 35.681236, longitude: 139.767125)
+            $0.direction = 90
+            $0.gpsDate = "2026:03:03"
+            $0.gpsTime = "20:06:05"
+        }
+        try fixture.write("2026/DSC_0001.JPG")
+        try fixture.write("2026/sub/DSC_0002.HIF") { $0.color = [1, 0, 0] }
+        try Data("memo".utf8).write(to: fixture.disk.appendingPathComponent("2026/memo.txt"))
+        try await addDisk()
+
+        let photos = try fixture.photos()
+        XCTAssertEqual(photos.map(\.name), ["DSC_0001.NEF", "DSC_0002.HIF"])
+        let raw = photos[0]
+        XCTAssertEqual(raw.location, FileLocation(volume: "disk", path: "2026/DSC_0001.NEF"))
+        XCTAssertEqual(raw.companions, ["DSC_0001.JPG"])
+        XCTAssertEqual(raw.lensID, "Z:9")
+        XCTAssertEqual(raw.lens, "Nikkor Z 50mm f/1.8 S")
+        XCTAssertEqual(raw.place, "日本 東京都 千代田区 丸の内一丁目")
+        XCTAssertFalse(raw.isPositionInaccurate)
+        // It was 5:06 in the morning.
+        XCTAssertEqual(try XCTUnwrap(raw.sunAzimuth), 88, accuracy: 3)
+        XCTAssertEqual(try XCTUnwrap(raw.sunAltitude), -13, accuracy: 2)
+        let hash = try XCTUnwrap(raw.contentHash)
+        XCTAssertEqual(library.thumbnails.image(for: hash, size: .small)?.width, 256)
+        XCTAssertEqual(library.thumbnails.image(for: hash, size: .large)?.width, 600, "the small photo is not enlarged")
+        XCTAssertNil(photos[1].place)
+    }
+
+    func testUnreadableFileIsListed() async throws {
+        try Data("broken".utf8).write(to: fixture.disk.appendingPathComponent("broken.NEF"))
+        try fixture.write("a.NEF")
+        try await addDisk()
+        XCTAssertEqual(try fixture.names(), ["a.NEF", "broken.NEF"])
+    }
+
+    func testRemovedFileDisappears() async throws {
+        try fixture.write("a.NEF")
+        try fixture.write("b.NEF") { $0.seed = 2 }
+        try await addDisk()
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent("a.NEF"))
+        try await fixture.index()
+        XCTAssertEqual(try fixture.names(), ["b.NEF"])
+    }
+
+    func testCompanionBecomesPrimaryWithoutRaw() async throws {
+        try fixture.write("a.NEF")
+        try fixture.write("a.JPG")
+        try await addDisk()
+        XCTAssertEqual(try fixture.names(), ["a.NEF"])
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent("a.NEF"))
+        try await fixture.index()
+        XCTAssertEqual(try fixture.names(), ["a.JPG"])
+    }
+
+    func testFolders() async throws {
+        try fixture.write("one/a.NEF")
+        try fixture.write("one/two/b.NEF") { $0.seed = 2 }
+        try library.addFolder(fixture.disk.appendingPathComponent("one"))
+        try library.addFolder(fixture.disk.appendingPathComponent("one/two"))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try fixture.names(), ["a.NEF", "b.NEF"])
+        let folders = try library.userStore.folders()
+        XCTAssertEqual(folders.map(\.name), ["one", "two"])
+        XCTAssertEqual(try fixture.names { $0.folder = folders[1].location }, ["b.NEF"])
+
+        try library.removeFolder(folders[0])
+        XCTAssertEqual(try fixture.names(), ["b.NEF"])
+    }
+
+    func testFolderRemovedBeforeScan() async throws {
+        for index in 0..<30 {
+            try fixture.write("\(index).NEF")
+        }
+        try library.addFolder(fixture.disk)
+        try library.removeFolder(try XCTUnwrap(try library.userStore.folders().first))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try fixture.names(), [])
+    }
+
+    func testFolderRemovedWhileImporting() async throws {
+        for index in 0..<600 {
+            try fixture.write("disk/\(index).NEF")
+        }
+        try fixture.write("disk/sub/a.NEF")
+        try library.addFolder(fixture.disk.appendingPathComponent("disk/sub"))
+        await library.waitUntilIdle()
+        try library.addFolder(fixture.disk.appendingPathComponent("disk"))
+        while try fixture.names().count < 2 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        try library.removeFolder(try XCTUnwrap(try library.userStore.folders().first { $0.name == "disk" }))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try fixture.names(), ["a.NEF"])
+    }
+
+    func testWatchedChanges() async throws {
+        try await addDisk()
+        try fixture.write("new/a.NEF")
+        try await wait { try self.fixture.names() == ["a.NEF"] }
+        try move("new/a.NEF", "moved/b.NEF")
+        try await wait { try self.fixture.names() == ["b.NEF"] }
+        try Sidecar.write([SidecarEdit(rating: 5)], to: fixture.disk.appendingPathComponent("moved/b.NEF.xmp"))
+        try await wait { try self.photo("b.NEF").values.rating == 5 }
+        try move("moved", "renamed")
+        try await wait { try self.photo("b.NEF").location.path == "renamed/b.NEF" }
+    }
+
+    func testChangesInHiddenDirectoryAndPackageAreIgnored() async throws {
+        try await addDisk()
+        try fixture.write(".hidden/a.NEF")
+        try fixture.write(".hidden/sub/b.NEF")
+        try fixture.write("Photos Library.photoslibrary/originals/c.NEF")
+        try fixture.write("visible/d.NEF")
+        try await wait { try self.fixture.names().contains("d.NEF") }
+        await library.waitUntilIdle()
+        XCTAssertEqual(try fixture.names(), ["d.NEF"])
+        // The hidden directory can be registered explicitly.
+        try library.addFolder(fixture.disk.appendingPathComponent(".hidden"))
+        await library.waitUntilIdle()
+        try fixture.write(".hidden/e.NEF")
+        try await wait { try self.fixture.names() == ["a.NEF", "b.NEF", "d.NEF", "e.NEF"] }
+    }
+
+    private func wait(until condition: @escaping () throws -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if (try? condition()) == true { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("timeout")
+    }
+
+    // MARK: Identity
+
+    func testMovedFileKeepsIdentity() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let original = try photo("a.NEF")
+        try library.setTag([original.id], name: "作品", value: .text("朝"))
+
+        try move("a.NEF", "2026/renamed.NEF")
+        try await fixture.index()
+        let moved = try photo("renamed.NEF")
+        XCTAssertEqual(moved.id, original.id)
+        XCTAssertEqual(try library.userStore.tags(of: moved.id), ["作品": .text("朝")])
+        XCTAssertEqual(try fixture.names { $0.text = "renamed" }, ["renamed.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "a.nef" }, [])
+    }
+
+    func testFileMovedWithMetadataChangeKeepsIdentity() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let original = try photo("a.NEF")
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent("a.NEF"))
+        try fixture.write("b.NEF") { $0.dateTime = "2020:01:01 00:00:00" }
+        try await fixture.index()
+        XCTAssertEqual(try photo("b.NEF").id, original.id)
+    }
+
+    /// The names which only differ in the normalization are equal as String.
+    func testFileRenamedToAnotherNormalization() async throws {
+        let (composed, decomposed) = ("\u{304C}.NEF", "\u{304B}\u{3099}.NEF")
+        // FileManager always creates the file of the decomposed name.
+        try fixture.write(decomposed)
+        XCTAssertEqual(rename(fixture.disk.path + "/" + decomposed, fixture.disk.path + "/" + composed), 0)
+        try await addDisk()
+        let original = try XCTUnwrap(try fixture.photos().first)
+        XCTAssertEqual(Array(original.location.path.unicodeScalars), Array(composed.unicodeScalars))
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent(composed))
+        try fixture.write(decomposed) { $0.dateTime = "2020:01:01 00:00:00" }
+        try await fixture.index()
+        try await fixture.index()
+        let photos = try fixture.photos()
+        XCTAssertEqual(photos.map(\.id), [original.id])
+        XCTAssertEqual(photos.map { Array($0.location.path.unicodeScalars) }, [Array(decomposed.unicodeScalars)])
+    }
+
+    func testFileCopiedBeforeRemovalKeepsIdentity() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let original = try photo("a.NEF")
+        try library.setTag([original.id], name: "n", value: .number(1))
+        try FileManager.default.copyItem(at: fixture.disk.appendingPathComponent("a.NEF"), to: fixture.disk.appendingPathComponent("b.NEF"))
+        try await fixture.index()
+        XCTAssertNotEqual(try photo("b.NEF").id, original.id)
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent("a.NEF"))
+        try await fixture.index()
+        XCTAssertEqual(try photo("b.NEF").id, original.id)
+        XCTAssertEqual(try fixture.names(), ["b.NEF"])
+    }
+
+    func testChangedFileKeepsIdentity() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let original = try photo("a.NEF")
+        try fixture.write("a.NEF") {
+            $0.seed = 9
+            $0.iso = 6400
+        }
+        try await fixture.index()
+        let changed = try photo("a.NEF")
+        XCTAssertEqual(changed.id, original.id)
+        XCTAssertEqual(changed.metadata.iso, 6400)
+        XCTAssertNotEqual(changed.contentHash, original.contentHash)
+    }
+
+    func testMovedAndEditedImageIsAnotherFile() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let original = try photo("a.NEF")
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent("a.NEF"))
+        try fixture.write("b.NEF") { $0.seed = 9 }
+        try await fixture.index()
+        XCTAssertNotEqual(try photo("b.NEF").id, original.id)
+    }
+
+    func testRebuildOfCatalog() async throws {
+        try fixture.write("a.NEF") { $0.iso = 3200 }
+        try await addDisk()
+        let original = try photo("a.NEF")
+        try library.setTag([original.id], name: "n", value: .number(1))
+        try library.edit([original.id], SidecarEdit(rating: 4, addedKeywords: ["海"]))
+        await library.waitUntilIdle()
+
+        try fixture.reopen(deletingCatalog: true)
+        XCTAssertEqual(try fixture.names(), [])
+        try library.start()
+        await library.waitUntilIdle()
+        let rebuilt = try photo("a.NEF")
+        XCTAssertEqual(rebuilt.id, original.id)
+        XCTAssertEqual(rebuilt.metadata.iso, 3200)
+        XCTAssertEqual(rebuilt.values.rating, 4)
+        XCTAssertEqual(rebuilt.values.keywords, ["海"])
+        XCTAssertEqual(try library.userStore.tags(of: rebuilt.id), ["n": .number(1)])
+    }
+
+    func testBrokenCatalogIsRebuilt() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        library.stop()
+        for suffix in ["-wal", "-shm"] {
+            try? FileManager.default.removeItem(at: fixture.libraryDirectory.appendingPathComponent("catalog.sqlite" + suffix))
+        }
+        try Data(repeating: 1, count: 8192).write(to: fixture.libraryDirectory.appendingPathComponent("catalog.sqlite"))
+        try fixture.reopen()
+        try library.start()
+        await library.waitUntilIdle()
+        XCTAssertEqual(try fixture.names(), ["a.NEF"])
+    }
+
+    func testLostUserStore() async throws {
+        for index in 0..<3 {
+            try fixture.write("\(index).NEF") { $0.seed = UInt8(index) }
+        }
+        try await addDisk()
+        library.stop()
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(at: fixture.libraryDirectory.appendingPathComponent("user.sqlite" + suffix))
+        }
+        try fixture.reopen()
+        XCTAssertEqual(try fixture.names(), [])
+
+        try fixture.write("0.NEF") { $0.iso = 6400 }
+        try fixture.write("new.NEF") { $0.seed = 9 }
+        try await addDisk()
+        XCTAssertEqual(try fixture.names(), ["0.NEF", "1.NEF", "2.NEF", "new.NEF"])
+        try library.edit(try fixture.photos().map(\.id), SidecarEdit(rating: 3))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecar("new.NEF").rating, 3)
+    }
+
+    /// The databases are not updated in the same transaction.
+    func testExitBeforeCatalogIsUpdated() async throws {
+        try fixture.write("a.NEF")
+        try fixture.write("a.JPG")
+        try fixture.write("kept.NEF") { $0.seed = 2 }
+        try await addDisk()
+        let original = try photo("a.NEF")
+        let kept = try photo("kept.NEF")
+        try library.setTag([original.id], name: "n", value: .number(1))
+        library.stop()
+
+        let hashes = try XCTUnwrap(ImageFile(url: fixture.disk.appendingPathComponent("a.NEF"))).hashes()
+        try move("a.NEF", "sub/b.NEF")
+        try library.userStore.markMissing(id: original.id)
+        try library.userStore.markMissing(id: kept.id)
+        let id = try library.userStore.fileID(at: FileLocation(volume: "disk", path: "sub/b.NEF"))
+        XCTAssertEqual(try library.userStore.identify(id: id, imageHash: hashes.image), original.id)
+
+        try fixture.reopen()
+        try library.start()
+        await library.waitUntilIdle()
+        XCTAssertEqual(try fixture.names(), ["a.JPG", "b.NEF", "kept.NEF"])
+        XCTAssertEqual(try photo("b.NEF").id, original.id)
+        XCTAssertEqual(try library.userStore.tags(of: original.id), ["n": .number(1)])
+        try library.edit([original.id, kept.id], SidecarEdit(rating: 3))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecar("sub/b.NEF").rating, 3)
+        XCTAssertEqual(try sidecar("kept.NEF").rating, 3)
+    }
+
+    // MARK: Temporary errors
+
+    private func setReadable(_ isReadable: Bool, _ path: String) throws {
+        try FileManager.default.setAttributes([.posixPermissions: isReadable ? 0o644 : 0], ofItemAtPath: fixture.disk.appendingPathComponent(path).path)
+    }
+
+    func testUnreadableSidecarIsReadAgain() async throws {
+        try fixture.write("a.NEF")
+        try Sidecar.write([SidecarEdit(rating: 5)], to: fixture.disk.appendingPathComponent("a.NEF.xmp"))
+        try await addDisk()
+        try Sidecar.write([SidecarEdit(rating: 4)], to: fixture.disk.appendingPathComponent("a.NEF.xmp"))
+        try fixture.write("b.NEF") { $0.seed = 2 }
+        try Sidecar.write([SidecarEdit(rating: 3)], to: fixture.disk.appendingPathComponent("b.NEF.xmp"))
+        for path in ["a.NEF.xmp", "b.NEF.xmp"] {
+            try setReadable(false, path)
+        }
+        try await fixture.index()
+        XCTAssertEqual(try fixture.photos().map(\.values.rating), [5, 0])
+        for path in ["a.NEF.xmp", "b.NEF.xmp"] {
+            try setReadable(true, path)
+        }
+        try await fixture.index()
+        XCTAssertEqual(try fixture.photos().map(\.values.rating), [4, 3])
+    }
+
+    func testUnreadableImageIsReadAgain() async throws {
+        let names = ["a.NEF", "b.JPG", "c.HIF"]
+        for name in names {
+            try fixture.write(name)
+        }
+        try await addDisk()
+        let originals = try fixture.photos()
+        for name in names {
+            try fixture.write(name) {
+                $0.seed = 9
+                $0.color = [0, 0, 1]
+                $0.iso = 6400
+            }
+            try fixture.write("new-" + name)
+            try setReadable(false, name)
+            try setReadable(false, "new-" + name)
+        }
+        try await fixture.index()
+        XCTAssertEqual(try fixture.photos().prefix(3), originals[...])
+        XCTAssertEqual(try fixture.photos().map(\.name), names + names.map { "new-" + $0 })
+        for name in names {
+            try setReadable(true, name)
+            try setReadable(true, "new-" + name)
+        }
+        try await fixture.index()
+        XCTAssertEqual(try fixture.photos().map(\.metadata.iso), [6400, 6400, 6400] + originals.map(\.metadata.iso))
+        for photo in try fixture.photos() {
+            XCTAssertGreaterThan(photo.metadata.width, 0, photo.name)
+            XCTAssertNotNil(library.thumbnails.image(for: try XCTUnwrap(photo.contentHash, photo.name), size: .small), photo.name)
+        }
+        XCTAssertNotEqual(try photo("a.NEF").contentHash, originals[0].contentHash)
+    }
+
+    func testThumbnailIsStoredAgain() async throws {
+        let directory = fixture.libraryDirectory.appendingPathComponent("thumbnails")
+        try Data().write(to: directory)
+        try fixture.write("a.NEF") { $0.coordinate = Coordinate(latitude: 35.0, longitude: 135.77) }
+        try await addDisk()
+        XCTAssertNil(try photo("a.NEF").contentHash)
+        XCTAssertNotNil(try photo("a.NEF").place)
+        try FileManager.default.removeItem(at: directory)
+        try await fixture.index()
+        XCTAssertNotNil(library.thumbnails.image(for: try XCTUnwrap(try photo("a.NEF").contentHash), size: .small))
+    }
+
+    // MARK: Editing
+
+    func testEditIsWrittenToSidecar() async throws {
+        try fixture.write("a.NEF")
+        try fixture.write("a.JPG")
+        try fixture.write("b.JPG") { $0.color = [1, 0, 0] }
+        try await addDisk()
+        let raw = try Data(contentsOf: fixture.disk.appendingPathComponent("a.NEF"))
+        let ids = try fixture.photos().map(\.id)
+        try library.edit(ids, SidecarEdit(rating: 3, label: .set("Red"), addedKeywords: ["旅行|京都"]))
+        // The change is visible before it is written.
+        XCTAssertEqual(try fixture.photos().map(\.values.rating), [3, 3])
+        await library.waitUntilIdle()
+
+        for path in ["a.NEF", "b.JPG"] {
+            let values = try sidecar(path)
+            XCTAssertEqual(values.rating, 3)
+            XCTAssertEqual(values.label, "Red")
+            XCTAssertEqual(values.hierarchicalKeywords, ["旅行|京都"])
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.disk.appendingPathComponent("a.JPG.xmp").path))
+        XCTAssertEqual(try Data(contentsOf: fixture.disk.appendingPathComponent("a.NEF")), raw)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 0)
+        XCTAssertEqual(try fixture.names { $0.facets[.keyword] = ["旅行|京都"] }, ["a.NEF", "b.JPG"])
+    }
+
+    func testExternalChangeOfSidecarWins() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let id = try photo("a.NEF").id
+        try library.edit([id], SidecarEdit(rating: 3))
+        await library.waitUntilIdle()
+
+        try Sidecar.write([SidecarEdit(rating: 1, addedKeywords: ["外部"])], to: fixture.disk.appendingPathComponent("a.NEF.xmp"))
+        try await fixture.index()
+        XCTAssertEqual(try photo("a.NEF").values.rating, 1)
+        XCTAssertEqual(try fixture.names { $0.text = "外部" }, ["a.NEF"])
+
+        try FileManager.default.removeItem(at: fixture.disk.appendingPathComponent("a.NEF.xmp"))
+        try await fixture.index()
+        XCTAssertEqual(try photo("a.NEF").values, SidecarValues())
+    }
+
+    func testBrokenSidecarIsNotOverwritten() async throws {
+        try fixture.write("a.NEF")
+        let url = fixture.disk.appendingPathComponent("a.NEF.xmp")
+        try Data("broken".utf8).write(to: url)
+        try await addDisk()
+        try library.edit([try photo("a.NEF").id], SidecarEdit(rating: 3))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try Data(contentsOf: url), Data("broken".utf8))
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 1)
+    }
+
+    // MARK: Offline
+
+    func testOfflineVolume() async throws {
+        try fixture.write("a.NEF") { $0.iso = 800 }
+        try await addDisk()
+        fixture.volumes.unmount("disk")
+        try await fixture.index()
+
+        let photo = try photo("a.NEF")
+        XCTAssertNil(library.url(of: photo))
+        XCTAssertEqual(try fixture.names { $0.ranges[.iso] = Bounds(min: 800, max: 800) }, ["a.NEF"])
+        XCTAssertNotNil(library.thumbnails.image(for: try XCTUnwrap(photo.contentHash), size: .large))
+
+        try library.edit([photo.id], SidecarEdit(rating: 5))
+        try library.edit([photo.id], SidecarEdit(addedKeywords: ["海"]))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try self.photo("a.NEF").values.rating, 5)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.disk.appendingPathComponent("a.NEF.xmp").path))
+
+        // The other tool changes the sidecar while the volume is not connected to this machine.
+        try Sidecar.write([SidecarEdit(rating: 1, label: .set("Blue"))], to: fixture.disk.appendingPathComponent("a.NEF.xmp"))
+        try fixture.reopen()
+        fixture.volumes.mount("disk", at: fixture.disk)
+        try library.start()
+        await library.waitUntilIdle()
+        let values = try sidecar("a.NEF")
+        XCTAssertEqual(values.rating, 5)
+        XCTAssertEqual(values.label, "Blue")
+        XCTAssertEqual(values.keywords, ["海"])
+        XCTAssertEqual(try self.photo("a.NEF").values, values)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 0)
+    }
+
+    // MARK: Search
+
+    private func indexForSearch() async throws {
+        try fixture.write("wide.NEF") {
+            $0.focalLength = 24
+            $0.dateTime = "2026:01:01 06:30:00"
+            $0.lensModel = "NIKKOR Z 24-70mm f/2.8 S"
+            $0.coordinate = Coordinate(latitude: 35.0, longitude: 135.77)
+            $0.gpsDate = "2025:12:31"
+            $0.gpsTime = "21:30:10"
+        }
+        try fixture.write("tele.NEF") {
+            $0.seed = 2
+            $0.focalLength = 600
+            $0.shutterSpeed = 1.0 / 30
+            $0.dateTime = "2026:06:01 18:30:00"
+            $0.lensModel = "NIKKOR Z 600mm f/4 TC VR S"
+            $0.coordinate = Coordinate(latitude: 43.06, longitude: 141.35)
+            $0.gpsDate = "2026:06:01"
+            $0.gpsTime = "09:20:00"
+        }
+        try fixture.write("night.JPG") {
+            $0.color = [0, 0, 0]
+            $0.iso = 12800
+            $0.model = "NIKON Z 8"
+            $0.dateTime = "2025:06:01 23:30:00"
+            $0.coordinate = Coordinate(latitude: -17.8, longitude: 179.5)
+        }
+        try fixture.write("nowhere.JPG") {
+            $0.color = [1, 1, 0]
+            $0.dateTime = "2024:06:01 01:00:00"
+        }
+        try await addDisk()
+    }
+
+    func testRangeSearch() async throws {
+        try await indexForSearch()
+        XCTAssertEqual(try fixture.names { $0.ranges[.focalLength] = Bounds(min: 400) }, ["tele.NEF"])
+        XCTAssertEqual(try fixture.names { $0.ranges[.shutterSpeed] = Bounds(min: 1.0 / 30, max: 1.0 / 30) }, ["tele.NEF"])
+        XCTAssertEqual(try fixture.names { $0.ranges[.iso] = Bounds(min: 6400) }, ["night.JPG"])
+        XCTAssertEqual(try fixture.names { $0.ranges[.timeOfDay] = Bounds(min: 22 * 60, max: 7 * 60) }, ["night.JPG", "nowhere.JPG", "wide.NEF"])
+        // From 2026-01-01
+        XCTAssertEqual(try fixture.names { $0.ranges[.capturedAt] = Bounds(min: 1_767_225_600) }, ["tele.NEF", "wide.NEF"])
+        XCTAssertEqual(
+            try fixture.names {
+                $0.ranges[.capturedAt] = Bounds(min: 1_767_225_600)
+                $0.ranges[.focalLength] = Bounds(max: 50)
+            }, ["wide.NEF"])
+    }
+
+    func testSunSearch() async throws {
+        try await indexForSearch()
+        // The sun sets at 19:07 in Sapporo on June 1st.
+        XCTAssertEqual(
+            try fixture.names {
+                $0.ranges[.sunAltitude] = Bounds(min: 0, max: 10)
+                $0.ranges[.sunAzimuth] = Bounds(min: 260, max: 320)
+            }, ["tele.NEF"])
+    }
+
+    func testTextSearch() async throws {
+        try await indexForSearch()
+        let id = try photo("wide.NEF").id
+        try library.edit([id], SidecarEdit(addedKeywords: ["旅行|東寺", "Night View"]))
+        XCTAssertEqual(try fixture.names { $0.text = "京都" }, ["wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "寺" }, ["wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "行寺" }, [])
+        XCTAssertEqual(try fixture.names { $0.text = "札幌" }, ["tele.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "NIGHT" }, ["night.JPG", "wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "wide 日本" }, ["wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "n" }, ["night.JPG", "nowhere.JPG", "tele.NEF", "wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.text = "\"' OR *" }, [])
+    }
+
+    func testPlaceIsClearedWithPosition() async throws {
+        try fixture.write("a.NEF") { $0.coordinate = Coordinate(latitude: 35.0, longitude: 135.77) }
+        try await addDisk()
+        XCTAssertEqual(try fixture.names { $0.text = "京都" }, ["a.NEF"])
+        XCTAssertNotNil(try photo("a.NEF").sunAzimuth)
+
+        try fixture.write("a.NEF") { $0.seed = 9 }
+        try await fixture.index()
+        XCTAssertNil(try photo("a.NEF").place)
+        XCTAssertNil(try photo("a.NEF").sunAzimuth)
+        XCTAssertEqual(try fixture.names { $0.text = "京都" }, [])
+        XCTAssertEqual(try fixture.names { $0.text = "a.nef" }, ["a.NEF"])
+    }
+
+    func testFacets() async throws {
+        try await indexForSearch()
+        let ids = try fixture.photos().map(\.id)
+        try library.edit([ids[0]], SidecarEdit(rating: 5, label: .set("Red")))
+        var query = SearchQuery()
+        XCTAssertEqual(
+            try library.catalog.values(of: .body, in: query), [FacetValue(value: "NIKON Z 9", count: 3), FacetValue(value: "NIKON Z 8", count: 1)])
+        XCTAssertEqual(try library.catalog.values(of: .rating, in: query), [FacetValue(value: "5", count: 1), FacetValue(value: "0", count: 3)])
+        XCTAssertEqual(try library.catalog.values(of: .label, in: query), [FacetValue(value: "Red", count: 1)])
+
+        query.facets[.body] = ["NIKON Z 8"]
+        XCTAssertEqual(try fixture.photos(query).map(\.name), ["night.JPG"])
+        // The other choices of the same facet are still counted.
+        XCTAssertEqual(try library.catalog.values(of: .body, in: query).count, 2)
+        XCTAssertEqual(try library.catalog.values(of: .lens, in: query), [])
+        query.facets[.rating] = ["0"]
+        XCTAssertEqual(try fixture.photos(query), [])
+    }
+
+    func testLocationSearch() async throws {
+        try await indexForSearch()
+        XCTAssertEqual(try fixture.names { $0.location = .missing }, ["nowhere.JPG"])
+        XCTAssertEqual(try fixture.names { $0.location = .located }, ["night.JPG", "tele.NEF", "wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.location = .inaccurate }, ["tele.NEF"])
+        XCTAssertEqual(try fixture.names { $0.location = .accurate }, ["night.JPG", "wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.region = Region(south: 34, north: 36, west: 135, east: 136) }, ["wide.NEF"])
+        // The region crosses the antimeridian.
+        XCTAssertEqual(try fixture.names { $0.region = Region(south: -20, north: -10, west: 170, east: -170) }, ["night.JPG"])
+    }
+
+    func testMapCells() async throws {
+        try await indexForSearch()
+        let world = Region(south: -90, north: 90, west: -180, east: 180)
+        XCTAssertEqual(try library.catalog.mapCells(SearchQuery(), region: world, cellSize: 1).map(\.count), [1, 1, 1])
+        XCTAssertEqual(try library.catalog.mapCells(SearchQuery(), region: world, cellSize: 90).map(\.count).sorted(), [1, 2])
+        var query = SearchQuery()
+        query.region = Region(south: 30, north: 40, west: 130, east: 140)
+        XCTAssertEqual(try library.catalog.mapCells(query, region: world, cellSize: 90).map(\.count), [1])
+        let bounds = try XCTUnwrap(try library.catalog.boundingRegion(SearchQuery()))
+        XCTAssertEqual(bounds.south, -17.8, accuracy: 0.001)
+        XCTAssertEqual(bounds.north, 43.06, accuracy: 0.001)
+        query.region = Region(south: 0, north: 1, west: 0, east: 1)
+        XCTAssertNil(try library.catalog.boundingRegion(query))
+    }
+
+    func testTagSearch() async throws {
+        try await indexForSearch()
+        let photos = Dictionary(uniqueKeysWithValues: try fixture.photos().map { ($0.name, $0.id) })
+        try library.setTag([photos["wide.NEF"]!], name: "点数", value: .number(80))
+        try library.setTag([photos["tele.NEF"]!], name: "点数", value: .number(9))
+        try library.setTag([photos["tele.NEF"]!], name: "展示", value: .text("Tokyo 2026"))
+        try library.setTag([photos["night.JPG"]!], name: "展示日", value: .date(1_767_225_600))
+        XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "点数", kind: .number, bounds: Bounds(min: 10))] }, ["wide.NEF"])
+        XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "展示", kind: .text, text: "tokyo")] }, ["tele.NEF"])
+        XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "展示日", kind: .date, bounds: Bounds(max: 1_767_225_600))] }, ["night.JPG"])
+        XCTAssertEqual(try fixture.names { $0.facets[.tag] = ["点数"] }, ["tele.NEF", "wide.NEF"])
+        try library.setTag([photos["wide.NEF"]!], name: "点数", value: nil)
+        XCTAssertEqual(try fixture.names { $0.facets[.tag] = ["点数"] }, ["tele.NEF"])
+        XCTAssertEqual(try library.userStore.tagNames().map(\.name), ["展示", "展示日", "点数"])
+    }
+
+    func testTagNameIsNormalized() async throws {
+        try await indexForSearch()
+        let id = try photo("wide.NEF").id
+        let (composed, decomposed) = ("\u{304C}", "\u{304B}\u{3099}")
+        try library.setTag([id], name: decomposed, value: .number(1))
+        try library.setTag([id], name: composed, value: .number(2))
+        XCTAssertEqual(try library.userStore.tagNames().count, 1)
+        XCTAssertEqual(try library.userStore.tags(of: id), [composed: .number(2)])
+        for name in [composed, decomposed] {
+            XCTAssertEqual(try fixture.names { $0.tags = [.init(name: name, kind: .number)] }, ["wide.NEF"])
+            XCTAssertEqual(try fixture.names { $0.facets[.tag] = [name] }, ["wide.NEF"])
+        }
+        try library.setTag([id], name: decomposed, value: nil)
+        XCTAssertEqual(try library.userStore.tags(of: id), [:])
+    }
+
+    func testSort() async throws {
+        try await indexForSearch()
+        func names(_ key: PhotoOrder.Key, ascending: Bool) throws -> [String] {
+            try fixture.photos(order: PhotoOrder(key: key, ascending: ascending)).map(\.name)
+        }
+        XCTAssertEqual(try names(.capturedAt, ascending: true), ["nowhere.JPG", "night.JPG", "wide.NEF", "tele.NEF"])
+        XCTAssertEqual(try names(.capturedAt, ascending: false), ["tele.NEF", "wide.NEF", "night.JPG", "nowhere.JPG"])
+        XCTAssertEqual(try names(.focalLength, ascending: false).first, "tele.NEF")
+        // The photos without the lens are at the end in the both directions.
+        XCTAssertEqual(try names(.lens, ascending: true).prefix(2), ["wide.NEF", "tele.NEF"])
+        XCTAssertEqual(try names(.lens, ascending: false).prefix(2), ["tele.NEF", "wide.NEF"])
+    }
+
+    func testHistogram() async throws {
+        try await indexForSearch()
+        XCTAssertEqual(
+            try library.catalog.histogram(of: .focalLength, in: SearchQuery()),
+            [HistogramBin(label: "24", count: 1), HistogramBin(label: "50", count: 2), HistogramBin(label: "600", count: 1)])
+        XCTAssertEqual(try library.catalog.histogram(of: .shutterSpeed, in: SearchQuery()).map(\.label), ["1/250", "1/30"])
+        XCTAssertEqual(try library.catalog.histogram(of: .capturedAt, in: SearchQuery()).map(\.label), ["2024", "2025", "2026"])
+        for field in SearchQuery.Field.allCases {
+            XCTAssertFalse(try library.catalog.histogram(of: field, in: SearchQuery()).isEmpty, field.rawValue)
+        }
+    }
+
+    func testSmartAlbum() async throws {
+        try await indexForSearch()
+        var query = SearchQuery()
+        query.text = "wide"
+        query.ranges = [.focalLength: Bounds(max: 100), .iso: Bounds(min: 100)]
+        query.facets = [.body: ["NIKON Z 9"]]
+        query.region = Region(south: 0, north: 90, west: 0, east: 180)
+        query.tags = []
+        let order = PhotoOrder(key: .rating, ascending: false)
+        let id = try library.userStore.addSmartAlbum(name: "広角", query: query, order: order)
+        try fixture.reopen()
+        let album = try XCTUnwrap(try library.userStore.smartAlbums().first)
+        XCTAssertEqual(album, SmartAlbum(id: id, name: "広角", query: query, order: order))
+        XCTAssertEqual(try fixture.photos(album.query).map(\.name), ["wide.NEF"])
+        try library.userStore.renameSmartAlbum(id: id, name: "wide")
+        XCTAssertEqual(try library.userStore.smartAlbums().map(\.name), ["wide"])
+        try library.userStore.removeSmartAlbum(id: id)
+        XCTAssertEqual(try library.userStore.smartAlbums(), [])
+    }
+
+    func testQueryWithoutKeys() throws {
+        func decode(_ json: String) throws -> SearchQuery {
+            try JSONDecoder().decode(SearchQuery.self, from: Data(json.utf8))
+        }
+        XCTAssertEqual(try decode("{}"), SearchQuery())
+        var query = SearchQuery()
+        query.text = "wide"
+        query.ranges = [.iso: Bounds(min: 100)]
+        XCTAssertEqual(try decode(#"{"text": "wide", "ranges": {"iso": {"min": 100}}}"#), query)
+    }
+}

@@ -22,6 +22,11 @@ public struct FileLocation: Hashable, Codable, Sendable {
         var path = path
         path.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
     }
+
+    /// Whether the location is this directory or in it.
+    func contains(_ other: FileLocation) -> Bool {
+        volume == other.volume && (path.isEmpty || self == other || other.path.hasPrefix(path + "/"))
+    }
 }
 
 /// Converts between the URL and the location of the file.

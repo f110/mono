@@ -32,10 +32,9 @@ public struct NikonMakerNote: Equatable, Sendable {
     }
 
     /// Parses the maker note which begins at the offset. Returns nil when it is not the format of Nikon.
-    init?(_ source: any ByteSource, offset: Int, model: String) {
-        guard let header = try? source.read(at: offset, count: 10), header.ascii(0, 5) == "Nikon", header.uint8(6) == 2,
-            let tiff = try? TIFF(source, base: offset + 10),
-            let directory = try? tiff.directories().first
+    init?(_ source: any ByteSource, offset: Int, model: String) throws {
+        guard let header = try ignoringFormatError({ try source.read(at: offset, count: 10) }), header.ascii(0, 5) == "Nikon", header.uint8(6) == 2,
+            let directory = try ignoringFormatError({ try TIFF(source, base: offset + 10).directories().first })
         else { return nil }
         serialNumber = directory[Tag.serialNumber]?.string
         shutterCount = directory[Tag.shutterCount]?.integer

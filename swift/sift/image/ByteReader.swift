@@ -8,6 +8,15 @@ public struct ImageFormatError: Error, CustomStringConvertible {
     }
 }
 
+/// Returns nil when the content is broken. The errors of the I/O are thrown because the file may be readable later.
+func ignoringFormatError<T>(_ body: () throws -> T?) throws -> T? {
+    do {
+        return try body()
+    } catch is ImageFormatError {
+        return nil
+    }
+}
+
 /// Random access to bytes. The structures of the image files are parsed without loading the whole file.
 protocol ByteSource {
     var count: Int { get }
