@@ -10,6 +10,7 @@ swift_library(
         "InspectorView.swift",
         "MapViewController.swift",
         "SidebarView.swift",
+        "StatisticsView.swift",
     ],
     features = ["swift.enable_v6"],
     module_name = "SiftApp",
