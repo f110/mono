@@ -1,0 +1,26 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//build/rules/swift:def.bzl", "swift_test")
+
+swift_library(
+    name = "app",
+    srcs = [
+        "BrowserModel.swift",
+        "Format.swift",
+        "ImageLoader.swift",
+    ],
+    features = ["swift.enable_v6"],
+    module_name = "SiftApp",
+    visibility = ["//swift/sift:__subpackages__"],
+    deps = [
+        "//swift/sift/image",
+        "//swift/sift/library",
+        "//swift/sift/xmp",
+    ],
+)
+
+swift_test(
+    name = "format_test",
+    size = "small",
+    srcs = ["FormatTest.swift"],
+    deps = [":app"],
+)

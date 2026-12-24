@@ -1,0 +1,316 @@
+import AppKit
+import Observation
+import SiftLibrary
+import SiftXMP
+
+/// The state of the window which is shared by the views.
+@MainActor
+@Observable
+public final class BrowserModel {
+    public enum Mode: Int, CaseIterable {
+        case grid
+        case map
+        case statistics
+
+        var title: String {
+            switch self {
+            case .grid: "一覧"
+            case .map: "地図"
+            case .statistics: "統計"
+            }
+        }
+
+        var symbolName: String {
+            switch self {
+            case .grid: "square.grid.3x3"
+            case .map: "map"
+            case .statistics: "chart.bar"
+            }
+        }
+    }
+
+    public let library: Library
+
+    public var query = SearchQuery() {
+        didSet { if query != oldValue { search() } }
+    }
+    public var order = PhotoOrder() {
+        didSet { if order != oldValue { search() } }
+    }
+    public var mode = Mode.grid
+    /// Width of the cell of the grid.
+    public var thumbnailWidth = 180.0
+
+    /// IDs of the photos which match the query.
+    public private(set) var ids: [Int64] = []
+    /// It changes when the photos may have to be drawn again.
+    public private(set) var revision = 0
+    public private(set) var facets: [Facet: [FacetValue]] = [:]
+    public private(set) var folders: [Folder] = []
+    public private(set) var albums: [SmartAlbum] = []
+    /// The conditions without the value for all tags.
+    public private(set) var tagConditions: [SearchQuery.TagCondition] = []
+    public private(set) var progress = Library.Progress.idle
+    public private(set) var pendingWriteCount = 0
+    public var errorMessage: String?
+
+    public var selection: Set<Int64> = [] {
+        didSet { if selection != oldValue { loadSelection() } }
+    }
+    /// The details of the selected photos in the order of the IDs. It is limited to keep the inspector responsive.
+    public private(set) var selectedPhotos: [Photo] = []
+    public private(set) var selectedTags: [String: TagValue] = [:]
+    /// The photo which is shown in the whole window. It stays opened when it doesn't match the query anymore.
+    public var openedID: Int64? {
+        didSet {
+            if openedID == nil {
+                selection.formIntersection(ids)
+            }
+        }
+    }
+
+    private static let maximumDetails = 200
+
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var sourcesTask: Task<Void, Never>?
+    @ObservationIgnored private var selectionTask: Task<Void, Never>?
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// The number of the photos before the opened photo while it is not in the IDs.
+    @ObservationIgnored private var openedPosition = 0
+    /// The edits take a long time when a lot of photos are selected. They are applied in the order.
+    private let editQueue = DispatchQueue(label: "dev.f110.sift.edit", qos: .userInitiated)
+
+    public init(library: Library) {
+        self.library = library
+        let events = library.events()
+        eventTask = Task { [weak self] in
+            for await event in events {
+                self?.handle(event)
+            }
+        }
+        reloadSources()
+        search()
+    }
+
+    /// Waits for the edits because they would be lost when the process exits.
+    public func close() {
+        for task in [searchTask, sourcesTask, selectionTask, eventTask, refreshTask] {
+            task?.cancel()
+        }
+        editQueue.sync {}
+    }
+
+    // MARK: Search
+
+    public func search() {
+        searchTask?.cancel()
+        let (catalog, query, order, openedID) = (library.catalog, query, order, openedID)
+        searchTask = Task {
+            do {
+                let (ids, removedID) = try await Self.background {
+                    (try catalog.search(query, order: order), try openedID.flatMap { try catalog.photos([$0]).isEmpty ? $0 : nil })
+                }
+                guard !Task.isCancelled else { return }
+                update(ids, removedID: removedID)
+                let facets = try await withThrowingTaskGroup(of: (Facet, [FacetValue]).self) { group in
+                    for facet in Facet.allCases {
+                        group.addTask { (facet, try catalog.values(of: facet, in: query)) }
+                    }
+                    var facets: [Facet: [FacetValue]] = [:]
+                    for try await (facet, values) in group {
+                        facets[facet] = values
+                    }
+                    return facets
+                }
+                guard !Task.isCancelled else { return }
+                self.facets = facets
+            } catch {
+                guard !Task.isCancelled else { return }
+                errorMessage = "\(error)"
+            }
+        }
+    }
+
+    private func update(_ newIDs: [Int64], removedID: Int64?) {
+        lazy var matched = Set(newIDs)
+        if let openedID, !newIDs.contains(openedID) {
+            let previous = ids[..<(ids.firstIndex(of: openedID) ?? openedPosition)].last { matched.contains($0) }
+            openedPosition = previous.flatMap(newIDs.firstIndex(of:)).map { $0 + 1 } ?? 0
+        }
+        ids = newIDs
+        revision += 1
+        if !selection.isEmpty {
+            selection = selection.filter { matched.contains($0) || ($0 == openedID && $0 != removedID) }
+            loadSelection()
+        }
+    }
+
+    public func toggle(_ value: String, of facet: Facet) {
+        var values = query.facets[facet] ?? []
+        if values.remove(value) == nil {
+            values.insert(value)
+        }
+        query.facets[facet] = values.isEmpty ? nil : values
+    }
+
+    public func setRange(_ bounds: Bounds, of field: SearchQuery.Field) {
+        query.ranges[field] = bounds.isEmpty ? nil : bounds
+    }
+
+    private func handle(_ event: Library.Event) {
+        switch event {
+        case .changed:
+            guard refreshTask == nil else { return }
+            refreshTask = Task {
+                // The changes are notified for each batch of the background work.
+                try? await Task.sleep(for: .milliseconds(200))
+                refreshTask = nil
+                guard !Task.isCancelled else { return }
+                reloadSources()
+                search()
+            }
+        case .progress(let progress):
+            self.progress = progress
+        case .failed(let message):
+            errorMessage = message
+        }
+    }
+
+    private func reloadSources() {
+        sourcesTask?.cancel()
+        let userStore = library.userStore
+        sourcesTask = Task {
+            do {
+                let result = try await Self.background {
+                    (
+                        try userStore.folders(), try userStore.smartAlbums(),
+                        try userStore.tagNames().map { SearchQuery.TagCondition(name: $0.name, kind: $0.kind) }, try userStore.pendingWriteCount()
+                    )
+                }
+                guard !Task.isCancelled else { return }
+                (folders, albums, tagConditions, pendingWriteCount) = result
+            } catch {
+                guard !Task.isCancelled else { return }
+                errorMessage = "\(error)"
+            }
+        }
+    }
+
+    // MARK: Selection
+
+    private func loadSelection() {
+        selectionTask?.cancel()
+        let library = library
+        let ids = selection.sorted().prefix(Self.maximumDetails)
+        selectionTask = Task {
+            do {
+                let result = try await Self.background {
+                    (try library.catalog.photos(Array(ids)), ids.count == 1 ? try library.userStore.tags(of: ids[0]) : [:])
+                }
+                guard !Task.isCancelled else { return }
+                (selectedPhotos, selectedTags) = result
+            } catch {
+                guard !Task.isCancelled else { return }
+                errorMessage = "\(error)"
+            }
+        }
+    }
+
+    /// Shows the photo next to the opened photo. The photo which isn't in the IDs anymore is between the photos around its former position.
+    public func openNeighbor(offset: Int) {
+        guard let openedID else { return }
+        let index = ids.firstIndex(of: openedID).map { $0 + offset } ?? (offset > 0 ? openedPosition + offset - 1 : openedPosition + offset)
+        guard ids.indices.contains(index) else { return }
+        self.openedID = ids[index]
+        selection = [ids[index]]
+    }
+
+    // MARK: Editing
+
+    public func edit(_ edit: SidecarEdit) {
+        performEdit { library, ids in try library.edit(ids, edit) }
+    }
+
+    public func setTag(name: String, value: TagValue?) {
+        performEdit { library, ids in try library.setTag(ids, name: name, value: value) }
+    }
+
+    private func performEdit(_ body: @escaping @Sendable (Library, [Int64]) throws -> Void) {
+        guard !selection.isEmpty else { return }
+        editQueue.async { [weak self, library, selection] in
+            do {
+                try body(library, selection.sorted())
+            } catch {
+                Task { @MainActor in self?.errorMessage = "\(error)" }
+            }
+        }
+    }
+
+    // MARK: Sources
+
+    public func addFolders(_ urls: [URL]) {
+        perform {
+            for url in urls {
+                try library.addFolder(url)
+            }
+        }
+        reloadSources()
+    }
+
+    /// The root of the volume is shown by the name of the volume.
+    func name(of folder: Folder) -> String {
+        guard folder.location.path.isEmpty else { return folder.name }
+        return library.resolver.mountPoint(of: folder.location.volume)?.lastPathComponent ?? "未接続のボリューム"
+    }
+
+    public func removeFolder(_ folder: Folder) {
+        perform { try library.removeFolder(folder) }
+        if query.folder == folder.location {
+            query.folder = nil
+        }
+        reloadSources()
+    }
+
+    public func saveAlbum(name: String) {
+        perform { try library.userStore.addSmartAlbum(name: name, query: query, order: order) }
+        reloadSources()
+    }
+
+    public func renameAlbum(_ album: SmartAlbum, name: String) {
+        perform { try library.userStore.renameSmartAlbum(id: album.id, name: name) }
+        reloadSources()
+    }
+
+    public func removeAlbum(_ album: SmartAlbum) {
+        perform { try library.userStore.removeSmartAlbum(id: album.id) }
+        reloadSources()
+    }
+
+    public func open(_ album: SmartAlbum) {
+        query = album.query
+        order = album.order
+    }
+
+    private func perform(_ body: () throws -> Void) {
+        do {
+            try body()
+        } catch {
+            errorMessage = "\(error)"
+        }
+    }
+
+    private nonisolated static func background<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await Task.detached(priority: .userInitiated, operation: body).value
+    }
+}
+
+/// Calls the closure now and every time the observed properties change.
+@MainActor
+func trackChanges(_ body: @escaping @MainActor () -> Void) {
+    withObservationTracking {
+        body()
+    } onChange: {
+        DispatchQueue.main.async { trackChanges(body) }
+    }
+}
