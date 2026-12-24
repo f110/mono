@@ -30,22 +30,21 @@ type FSM struct {
 	// DisableErrorOutput allows to disable writing the error to stderr.
 	DisableErrorOutput bool
 
-	ch         chan State
-	funcs      map[State]StateFunc
-	initState  State
-	closeState State
-	ctx        context.Context
-	cancel     context.CancelFunc
-	beClosing  bool
-	lastErr    error
+	funcs       map[State]StateFunc
+	initState   State
+	closeState  State
+	shutdownCtx context.Context
+	shutdown    context.CancelFunc
 }
 
 func NewFSM(funcs map[State]StateFunc, initState, closeState State) *FSM {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &FSM{
-		ch:         make(chan State),
-		funcs:      funcs,
-		initState:  initState,
-		closeState: closeState,
+		funcs:       funcs,
+		initState:   initState,
+		closeState:  closeState,
+		shutdownCtx: ctx,
+		shutdown:    cancel,
 	}
 }
 
@@ -74,107 +73,74 @@ func (f *FSM) SignalHandling(signals ...os.Signal) {
 	go func() {
 		for sig := range signalCh {
 			if slices.Contains(signals, sig) {
-				f.nextState(f.closeState)
+				f.Shutdown()
 				return
 			}
 		}
 	}()
 }
 
+// Shutdown requests to enter the close state by cancelling the context of the running state function.
+// It doesn't wait for the close state, so that a state function can call it.
 func (f *FSM) Shutdown() {
-	f.nextState(f.closeState)
+	f.shutdown()
 }
 
-func (f *FSM) context() context.Context {
-	if f.ctx == nil {
-		return context.Background()
-	}
-	return f.ctx
-}
-
-func (f *FSM) setContext(ctx context.Context) {
-	f.ctx = ctx
-	go func() {
-		<-ctx.Done()
-		f.nextState(f.closeState)
-	}()
-}
-
+// LoopContext executes the state functions one by one in the calling goroutine.
+// When ctx is cancelled or Shutdown is called, the context of the state functions is cancelled and the close state is
+// entered after the running state function returns. Therefore, a state function which blocks has to return when its
+// context is cancelled.
 func (f *FSM) LoopContext(ctx context.Context) error {
-	f.setContext(ctx)
-	return f.Loop()
-}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(f.shutdownCtx, cancel)()
 
-func (f *FSM) Loop() error {
-	go func() {
-		f.nextState(f.initState)
-	}()
-	defer func() {
-		if f.cancel != nil {
-			f.cancel()
-		}
-	}()
-
+	var lastErr error
+	closing := false
+	state := f.initState
 	for {
-		s, open := <-f.ch
-		if !open {
-			return f.lastErr
-		}
-		if s == f.closeState {
-			f.beClosing = true
+		if !closing && state == f.closeState {
+			closing = true
 			if f.CloseContext != nil {
-				c, cancel := f.CloseContext()
-				f.ctx = c
-				f.cancel = cancel
+				closeCtx, closeCancel := f.CloseContext()
+				if closeCancel != nil {
+					defer closeCancel()
+				}
+				ctx = closeCtx
 			}
 		}
 
-		var fn StateFunc
-		if v, ok := f.funcs[s]; ok {
-			fn = v
-		} else {
+		fn, ok := f.funcs[state]
+		if !ok {
 			return ErrUnrecognizedState
 		}
-
-		go func() {
-			if nxt, err := fn(f.context()); err != nil {
-				if !f.DisableErrorOutput {
-					fmt.Fprintf(os.Stderr, "%+v\n", err)
-				}
-				f.lastErr = err
-
-				// When the function for close state is returning an error, we should stop the main loop ASAP.
-				if s == f.closeState {
-					ch := f.ch
-					f.ch = nil
-					close(ch)
-					return
-				}
-				// When one of a function for close state is returning an error, we also should stop the main loop immediately.
-				if f.beClosing {
-					ch := f.ch
-					f.ch = nil
-					if ch != nil {
-						close(ch)
-					}
-					return
-				}
-
-				f.nextState(f.closeState)
-			} else if nxt == CloseState {
-				ch := f.ch
-				f.ch = nil
-				close(ch)
-			} else if nxt > 0 {
-				f.nextState(nxt)
+		next, err := fn(ctx)
+		switch {
+		case err != nil:
+			if !f.DisableErrorOutput {
+				fmt.Fprintf(os.Stderr, "%+v\n", err)
 			}
-		}()
+			if closing {
+				return err
+			}
+			lastErr = err
+			state = f.closeState
+		case next == CloseState:
+			return lastErr
+		case next > 0:
+			state = next
+		case closing:
+			return lastErr
+		default:
+			<-ctx.Done()
+		}
+		if !closing && (ctx.Err() != nil || f.shutdownCtx.Err() != nil) {
+			state = f.closeState
+		}
 	}
 }
 
-func (f *FSM) nextState(s State) {
-	ch := f.ch
-	if ch != nil {
-		ch <- s
-	}
+// Loop is LoopContext without the cancellation by the caller.
+func (f *FSM) Loop() error {
+	return f.LoopContext(context.Background())
 }
