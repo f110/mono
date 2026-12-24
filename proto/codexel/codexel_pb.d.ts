@@ -5313,8 +5313,8 @@ export declare const RepositoryService: GenService<{
     output: typeof ResponseForgetRepositoryWorkspaceSchema;
   },
   /**
-   * RemoveWorkspace removes the workspace and its directory. The working copy is snapshotted before removing. The
-   * workspace opened in Codexel can't be removed.
+   * RemoveWorkspace removes the workspace and its directory. The working copy is snapshotted before removing. The output
+   * base is also deleted if the workspace is of Bazel. The workspace opened in Codexel can't be removed.
    *
    * @generated from rpc mono.codexel.RepositoryService.RemoveWorkspace
    */

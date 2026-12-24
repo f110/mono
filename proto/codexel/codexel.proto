@@ -122,8 +122,8 @@ service RepositoryService {
   // ForgetWorkspace stops tracking the workspace. The directory is left. The workspace opened in Codexel can't be
   // forgotten.
   rpc ForgetWorkspace(RequestForgetRepositoryWorkspace) returns (ResponseForgetRepositoryWorkspace);
-  // RemoveWorkspace removes the workspace and its directory. The working copy is snapshotted before removing. The
-  // workspace opened in Codexel can't be removed.
+  // RemoveWorkspace removes the workspace and its directory. The working copy is snapshotted before removing. The output
+  // base is also deleted if the workspace is of Bazel. The workspace opened in Codexel can't be removed.
   rpc RemoveWorkspace(RequestRemoveRepositoryWorkspace) returns (ResponseRemoveRepositoryWorkspace);
   // RenameWorkspace renames the workspace of the repository.
   rpc RenameWorkspace(RequestRenameRepositoryWorkspace) returns (ResponseRenameRepositoryWorkspace);

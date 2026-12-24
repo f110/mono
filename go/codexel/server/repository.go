@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -792,7 +793,7 @@ func (h *RepositoryHandler) AddWorkspace(ctx context.Context, req *connect.Reque
 
 func (h *RepositoryHandler) ForgetWorkspace(ctx context.Context, req *connect.Request[api.RequestForgetRepositoryWorkspace]) (*connect.Response[api.ResponseForgetRepositoryWorkspace], error) {
 	name := req.Msg.GetName()
-	out, err := mutateClosedWorkspace(ctx, h.config, req.Msg.GetPath(), name, func(r *jujutsu.Repository) (string, error) { return r.WorkspaceForget(ctx, name) })
+	out, err := mutateClosedWorkspace(ctx, h.config, req.Msg.GetPath(), name, func(r *jujutsu.Repository, _ string) (string, error) { return r.WorkspaceForget(ctx, name) })
 	if err != nil {
 		return nil, err
 	}
@@ -801,7 +802,31 @@ func (h *RepositoryHandler) ForgetWorkspace(ctx context.Context, req *connect.Re
 
 func (h *RepositoryHandler) RemoveWorkspace(ctx context.Context, req *connect.Request[api.RequestRemoveRepositoryWorkspace]) (*connect.Response[api.ResponseRemoveRepositoryWorkspace], error) {
 	name := req.Msg.GetName()
-	out, err := mutateClosedWorkspace(ctx, h.config, req.Msg.GetPath(), name, func(r *jujutsu.Repository) (string, error) { return r.WorkspaceRemove(ctx, name) })
+	out, err := mutateClosedWorkspace(ctx, h.config, req.Msg.GetPath(), name, func(r *jujutsu.Repository, root string) (string, error) {
+		isBazel := root != "" && slices.ContainsFunc(bazelBoundaryFiles, func(v string) bool {
+			info, err := os.Stat(filepath.Join(root, v))
+			return err == nil && info.Mode().IsRegular()
+		})
+		var cleanErr error
+		if isBazel {
+			// The output base is found by the path of the workspace, so it has to be deleted before the directory.
+			cmd := exec.CommandContext(ctx, "bazel", "clean", "--expunge")
+			cmd.Dir = root
+			if out, err := cmd.CombinedOutput(); err != nil {
+				cleanErr = xerrors.WithMessagef(err, "failed to delete the output base of Bazel: %s", bytes.TrimSpace(out))
+				logger.Log.Warn("Failed to delete the output base of Bazel", slog.String("root", root), logger.E(cleanErr))
+			}
+		}
+		out, err := r.WorkspaceRemove(ctx, name)
+		if err != nil {
+			return "", err
+		}
+		if cleanErr != nil {
+			// The workspace is removed even if the output base is left, because the output base is only the cache.
+			out += "\n" + cleanErr.Error()
+		}
+		return out, nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -937,6 +962,9 @@ func (h *RepositoryHandler) languageServer(ctx context.Context, repo *jujutsu.Re
 // without the type parameters and the name of the method.
 var methodName = regexp.MustCompile(`^\(\*?([^)\[]+)(?:\[[^)]*\])?\)\.(.+)$`)
 
+// bazelBoundaryFiles is the files which mark the root of the workspace of Bazel.
+var bazelBoundaryFiles = []string{"MODULE.bazel", "REPO.bazel", "WORKSPACE.bazel", "WORKSPACE"}
+
 // symbolKindOrder is the order of the kinds of the symbols in the same level. The kinds follow the order of the
 // declarations in the Go file, and the types are in the same group because all of them are declared by type.
 var symbolKindOrder = map[string]int{"constant": 1, "variable": 2, "struct": 3, "interface": 3, "class": 3, "field": 4, "method": 5, "function": 6}
@@ -1028,9 +1056,10 @@ func mutate(conf *config.File, path string, fn func(*jujutsu.Repository) (string
 	return out, nil
 }
 
-// mutateClosedWorkspace runs fn on the workspace of name in the repository of path. The workspace opened in Codexel is
-// rejected because fn stops tracking the workspace.
-func mutateClosedWorkspace(ctx context.Context, conf *config.File, path, name string, fn func(*jujutsu.Repository) (string, error)) (string, error) {
+// mutateClosedWorkspace runs fn on the workspace of name in the repository of path. fn takes the root of the workspace,
+// which is empty if jj doesn't know it. The workspace opened in Codexel is rejected because fn stops tracking the
+// workspace.
+func mutateClosedWorkspace(ctx context.Context, conf *config.File, path, name string, fn func(repo *jujutsu.Repository, root string) (string, error)) (string, error) {
 	if name == "" {
 		return "", connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}
@@ -1046,12 +1075,17 @@ func mutateClosedWorkspace(ctx context.Context, conf *config.File, path, name st
 	if err != nil {
 		return "", connect.NewError(connect.CodeInternal, err)
 	}
+	var root string
 	for _, w := range workspaces {
-		if w.Name == name && slices.ContainsFunc(c.Repositories, func(r *config.Repository) bool { return sameDir(r.Path, w.Root) }) {
+		if w.Name != name {
+			continue
+		}
+		if slices.ContainsFunc(c.Repositories, func(r *config.Repository) bool { return sameDir(r.Path, w.Root) }) {
 			return "", connect.NewError(connect.CodeFailedPrecondition, xerrors.Newf("%s is opened. Close it first", w.Root))
 		}
+		root = w.Root
 	}
-	out, err := fn(repo)
+	out, err := fn(repo, root)
 	if err != nil {
 		return "", toJujutsuError(err)
 	}

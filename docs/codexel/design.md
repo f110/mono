@@ -224,6 +224,13 @@ workspace 一覧では `d` で remove (`jj workspace remove`)、`f` で forget �
 remove は ignore されたファイルも消え、undo してもディレクトリは戻らないので確認ダイアログを出してから実行する。
 remove・forget ともに Codexel で開いている workspace は対象にできない。開いているリポジトリのディレクトリや working copy がなくなるため。
 
+Bazel のリポジトリの workspace を remove する時は、先にその workspace で `bazel clean --expunge` を実行して output base も消す。output base は workspace のパスごとに作られ、ディレクトリだけを消すと残り続けるため。
+
+- workspace のルートに `MODULE.bazel` `REPO.bazel` `WORKSPACE.bazel` `WORKSPACE` のいずれかのファイルがあれば Bazel のリポジトリとみなす
+- output base のパスは `.bazelrc` の `--output_user_root` などで変わるので、計算せず Bazel に消させる
+- output base を消せなかった場合も workspace は remove し、エラーを remove の結果と一緒に表示する。output base はキャッシュで、残っても作業に影響しないため
+- forget ではディレクトリが残り、引き続きビルドに使えるので消さない
+
 リビジョングラフからも remove できる (#204)。working copy のリビジョンを見て消す対象を選べるため。
 選択中のリビジョンの「⋯」メニューに、そのリビジョンを working copy にしている workspace ごとに「Remove the workspace `<name>`」を出す。
 破壊的な操作なので Abandon と同じグループに赤字で置き、workspace 一覧と同じ確認ダイアログを出してから実行する。

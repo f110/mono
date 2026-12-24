@@ -154,6 +154,52 @@ func TestRemoveWorkspaceRejectsOpenedWorkspace(t *testing.T) {
 	assertion.MustNoError(t, err)
 }
 
+func TestRemoveWorkspaceDeletesOutputBase(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+
+	cases := []struct {
+		Name     string
+		File     string
+		Script   string
+		Commands string
+		Output   string
+	}{
+		{Name: "Bazel", File: "MODULE.bazel", Commands: "clean --expunge\n"},
+		{Name: "LegacyBazel", File: "WORKSPACE", Commands: "clean --expunge\n"},
+		{Name: "NotBazel", File: "go.mod"},
+		{Name: "DirectoryNamedWorkspace", File: "WORKSPACE/main.go"},
+		{Name: "Failure", File: "MODULE.bazel", Script: "echo broken >&2; exit 1", Commands: "clean --expunge\n", Output: "broken"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			repo, _ := newStackRepository(t)
+			workspace := repo + "-x"
+			runCommand(t, repo, "jj", "workspace", "add", "--name=x", workspace)
+			assertion.MustNoError(t, os.MkdirAll(filepath.Dir(filepath.Join(workspace, tc.File)), 0755))
+			assertion.MustNoError(t, os.WriteFile(filepath.Join(workspace, tc.File), nil, 0644))
+			bin := t.TempDir()
+			commands := filepath.Join(bin, "commands")
+			script := "#!/bin/sh\n[ \"$(pwd -P)\" = '" + workspace + "' ] || exit 1\necho \"$@\" >> '" + commands + "'\n" + tc.Script + "\n"
+			assertion.MustNoError(t, os.WriteFile(filepath.Join(bin, "bazel"), []byte(script), 0755))
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			h := NewRepositoryHandler(newConfig(t, repo))
+
+			res, err := h.RemoveWorkspace(t.Context(), connect.NewRequest(api.RequestRemoveRepositoryWorkspace_builder{Path: new(repo), Name: new("x")}.Build()))
+			assertion.MustNoError(t, err)
+			assertion.Contains(t, res.Msg.GetOutput(), tc.Output)
+			_, err = os.Stat(workspace)
+			assertion.True(t, os.IsNotExist(err))
+			got, err := os.ReadFile(commands)
+			if tc.Commands != "" {
+				assertion.MustNoError(t, err)
+			}
+			assertion.Equal(t, string(got), tc.Commands)
+		})
+	}
+}
+
 func TestGetFileRejectsPathOutsideRepository(t *testing.T) {
 	repo := t.TempDir()
 	h := NewRepositoryHandler(newConfig(t, repo))
