@@ -229,7 +229,7 @@ export const FileView = ({
         <Typography color="text.secondary">Binary file</Typography>
       ) : previewable && preview ? (
         <Box className="markdown-body" sx={{ '& pre': { overflowX: 'auto' }, '& img': { maxWidth: '100%' } }}>
-          {text !== undefined && <Markdown text={text} />}
+          {text !== undefined && <Markdown text={text} source={{ repoPath, revision, file }} />}
         </Box>
       ) : (
         <Box

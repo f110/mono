@@ -5,7 +5,19 @@ import { RepositoryService } from '../connect/codexel_pb.js'
 import { imageType } from '../lib/file.ts'
 
 // FileImage shows the image file at the revision.
-export const FileImage = ({ repoPath, revision, file }: { repoPath: string; revision: string; file: string }) => {
+export const FileImage = ({
+  repoPath,
+  revision,
+  file,
+  alt,
+  title,
+}: {
+  repoPath: string
+  revision: string
+  file: string
+  alt?: string
+  title?: string
+}) => {
   const { data, error } = useQuery(RepositoryService.method.getFile, { path: repoPath, revision, file }, { staleTime: Infinity })
   const [url, setUrl] = useState<string>()
 
@@ -28,5 +40,5 @@ export const FileImage = ({ repoPath, revision, file }: { repoPath: string; revi
       </Typography>
     )
   }
-  return url && <Box component="img" src={url} sx={{ maxWidth: '100%' }} />
+  return url && <Box component="img" src={url} alt={alt} title={title} sx={{ maxWidth: '100%' }} />
 }

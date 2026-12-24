@@ -424,7 +424,7 @@ export const FileDiffView = ({
       )}
       {collapsed || showImage ? null : showPreview ? (
         <Box className="markdown-body" sx={{ p: 2, '& pre': { overflowX: 'auto' }, '& img': { maxWidth: '100%' } }}>
-          {lines ? <Markdown text={lines.join('\n')} /> : 'Loading…'}
+          {lines ? <Markdown text={lines.join('\n')} source={{ repoPath, revision, file: file.path }} /> : 'Loading…'}
         </Box>
       ) : (
         <Box
