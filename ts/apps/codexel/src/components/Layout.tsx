@@ -5,6 +5,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import { SystemService } from '../connect/codexel_pb.js'
+import { useRoundNotification } from '../hooks/useRoundNotification.ts'
 import { selectHighlightTheme, themes, useHighlightTheme } from '../lib/highlight.ts'
 import { ignoreKey, isInput } from '../lib/keys.ts'
 import { ShortcutHelpDialog } from './ShortcutHelpDialog.tsx'
@@ -25,6 +26,7 @@ export const Layout = () => {
   const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null)
   const theme = useHighlightTheme()
   const router = useRouter()
+  useRoundNotification()
 
   // ? opens the help, Esc blurs the input without clearing it and Alt with the keys of screenKeys moves to the screen. See
   // docs/ui-conventions.md. Alt with the key is ignored by the same conditions as the shortcut key except the modifier.

@@ -353,9 +353,14 @@ export const ReviewPage = () => {
       }).catch(() => {}),
     [reviewId, run],
   )
+  const unresolved = review?.comments.filter((c) => !c.resolved).length ?? 0
   const finish = useCallback(
     () =>
       run(async () => {
+        // The browsers allow requesting the permission of the notification of the next round only by the operation of the user.
+        if (unresolved > 0 && 'Notification' in window) {
+          void Notification.requestPermission()
+        }
         const res = await client.finish({ reviewId })
         const names = res.notifiedAgents.map((a) => `${a.kind} (${a.workspaceLabel || a.paneId})`)
         if (res.review?.state === ReviewState.APPROVED) {
@@ -364,7 +369,7 @@ export const ReviewPage = () => {
         }
         setMessage({ text: names.length > 0 ? `Notified ${names.join(', ')}` : 'No agent created these changes', error: false })
       }).catch(() => {}),
-    [reviewId, run],
+    [reviewId, run, unresolved],
   )
 
   // The keys move the cursor over the lines in the order of the document. The lines of the collapsed files are skipped
@@ -430,7 +435,6 @@ export const ReviewPage = () => {
   }
   const round = review.rounds[toRound - 1]
   const reviewComments = review.comments.filter((c) => !c.changeId)
-  const unresolved = review.comments.filter((c) => !c.resolved).length
 
   return (
     <Stack sx={{ height: '100%' }}>
