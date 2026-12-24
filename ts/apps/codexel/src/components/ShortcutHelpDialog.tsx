@@ -24,7 +24,7 @@ const diffSection: Section = {
   shortcuts: [
     ['] / [', 'Next / previous hunk'],
     ['|', 'Toggle the split view'],
-    ['m', 'Toggle the preview of Markdown'],
+    ['m', 'Toggle the preview of Markdown and SVG'],
   ],
 }
 
@@ -121,7 +121,7 @@ const screens: { routeId: string; sections: Section[] }[] = [
           ['Enter', 'Open the file / toggle the directory'],
           ['H / L', 'Previous / next tab'],
           ['x', 'Close the tab'],
-          ['m', 'Toggle the preview of Markdown'],
+          ['m', 'Toggle the preview of Markdown and SVG'],
           ['s', 'Search the files'],
           ['S', 'Toggle the structure of the file'],
           ['/', 'Focus the filter'],

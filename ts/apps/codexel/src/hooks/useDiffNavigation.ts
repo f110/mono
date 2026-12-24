@@ -13,8 +13,8 @@ export type DiffNavigation = {
 }
 
 // useDiffNavigation handles the keys of the diff in the container: | toggles the split view, m toggles the preview of
-// Markdown and ] / [ move to the next / previous hunk. The keys are handled only while enabled. The setting of the split view
-// is kept in the local storage.
+// Markdown and SVG and ] / [ move to the next / previous hunk. The keys are handled only while enabled. The setting of the
+// split view is kept in the local storage.
 export const useDiffNavigation = (container: RefObject<HTMLElement | null>, enabled = true): DiffNavigation => {
   const [split, setSplit] = useState(() => localStorage.getItem(splitKey) === 'true')
   const [preview, setPreview] = useState(false)

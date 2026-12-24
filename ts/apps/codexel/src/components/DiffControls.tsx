@@ -3,7 +3,7 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import type { DiffNavigation } from '../hooks/useDiffNavigation.ts'
 
-// DiffControls is the buttons of the diff: the split view, the preview of Markdown and the move to the next / previous hunk.
+// DiffControls is the buttons of the diff: the split view, the preview of Markdown and SVG and the move to the next / previous hunk.
 export const DiffControls = ({ navigation }: { navigation: DiffNavigation }) => (
   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
     <ToggleButton size="small" value="split" selected={navigation.split} onChange={navigation.toggleSplit} title="|" sx={{ py: 0.25 }}>

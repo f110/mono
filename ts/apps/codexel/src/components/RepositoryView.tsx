@@ -1284,7 +1284,7 @@ export const RepositoryView = ({
             { label: 'Refresh', shortcut: 'r', run: () => refetch() },
             { label: 'Focus the revset', shortcut: '/', run: () => setTimeout(() => revsetRef.current?.focus(), 0) },
             { label: 'Toggle the split view', shortcut: '|', run: () => pressKey('|') },
-            { label: 'Toggle the preview of Markdown', shortcut: 'm', run: () => pressKey('m') },
+            { label: 'Toggle the preview of Markdown and SVG', shortcut: 'm', run: () => pressKey('m') },
             { label: 'Next hunk', shortcut: ']', run: () => pressKey(']') },
             { label: 'Previous hunk', shortcut: '[', run: () => pressKey('[') },
             ...(aliasData?.aliases ?? []).map((a) => ({

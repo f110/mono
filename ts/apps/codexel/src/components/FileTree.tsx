@@ -22,7 +22,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import SearchIcon from '@mui/icons-material/Search'
 import { LocationKind, RepositoryService, type DocumentSymbol, type SearchMatch, type SourceLocation } from '../connect/codexel_pb.js'
-import { isMarkdown } from '../lib/file.ts'
+import { imageType, isMarkdown, isSvg } from '../lib/file.ts'
 import {
   fileBrowserState,
   fileLocation,
@@ -36,6 +36,7 @@ import {
 } from '../lib/fileTree.ts'
 import { useTokenizer, type Token } from '../lib/highlight.ts'
 import { FileIcon, FolderIcon } from './FileIcon.tsx'
+import { FileImage } from './FileImage.tsx'
 import { ignoreKey, isInputSubmitKey } from '../lib/keys.ts'
 import { Markdown } from './Markdown.tsx'
 import { SymbolIcon } from './SymbolIcon.tsx'
@@ -128,10 +129,10 @@ const structureKey = 'codexel.files.structure'
 // UTF-16 code units.
 type SymbolRange = { line: number; start: number; end: number }
 
-// FileView shows the content of the file at the revision with the syntax highlighting. Markdown is rendered while preview
-// is on. scrollRef is scrolled to line if it is given, and to scrollTop otherwise after the content is loaded. symbol is
-// highlighted, and the identifier clicked in the code is passed to onClickSymbol. The identifiers are colored by gopls if
-// semantic is true. The History button is shown only if onHistory is given.
+// FileView shows the content of the file at the revision with the syntax highlighting. The images are shown, and Markdown
+// and SVG are rendered while preview is on. scrollRef is scrolled to line if it is given, and to scrollTop otherwise after
+// the content is loaded. symbol is highlighted, and the identifier clicked in the code is passed to onClickSymbol. The
+// identifiers are colored by gopls if semantic is true. The History button is shown only if onHistory is given.
 export const FileView = ({
   repoPath,
   revision,
@@ -173,27 +174,42 @@ export const FileView = ({
     () => (text !== undefined && !binary ? tokenize(text, semanticTokens.data?.tokens) : []),
     [text, binary, tokenize, semanticTokens.data],
   )
-  const markdown = isMarkdown(file)
+  const previewable = isMarkdown(file) || isSvg(file)
+  const showImage = imageType(file) !== undefined && (binary || (previewable && preview))
   const codeRef = useRef<HTMLDivElement>(null)
+  const restored = useRef<number>(undefined)
+  const restoreScroll = useCallback(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollTop
+      restored.current = scrollRef.current.scrollTop
+    }
+  }, [scrollRef, scrollTop])
   useLayoutEffect(() => {
-    if (!data || !scrollRef.current) {
+    if (!data) {
       return
     }
     const target = line !== undefined ? codeRef.current?.children[line - 1] : undefined
     if (target) {
       target.scrollIntoView({ block: 'center' })
     } else {
-      scrollRef.current.scrollTop = scrollTop
+      restoreScroll()
     }
-  }, [data, scrollRef, scrollTop, line])
+  }, [data, restoreScroll, line])
+
+  // The position can be out of the content until the images are loaded, so it is restored again unless the user scrolled.
+  const onImageLoad = () => {
+    if (restored.current !== undefined && scrollRef.current?.scrollTop === restored.current) {
+      restoreScroll()
+    }
+  }
 
   return (
-    <Box sx={{ p: 2 }}>
+    <Box sx={{ p: 2, overflowAnchor: 'none' }} onLoadCapture={onImageLoad}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
         <Typography variant="body2" sx={{ fontFamily: 'monospace', flex: 1 }}>
           {file}
         </Typography>
-        {markdown && (
+        {previewable && (
           <ToggleButton size="small" value="preview" selected={preview} onChange={onTogglePreview} title="m" sx={{ py: 0.25 }}>
             Preview
           </ToggleButton>
@@ -205,9 +221,13 @@ export const FileView = ({
         )}
       </Stack>
       {error && <Typography color="error">{error.message}</Typography>}
-      {binary ? (
+      {showImage ? (
+        <Box sx={{ '& img': { display: 'block', border: 1, borderColor: 'divider' } }}>
+          <FileImage repoPath={repoPath} revision={revision} file={file} />
+        </Box>
+      ) : binary ? (
         <Typography color="text.secondary">Binary file</Typography>
-      ) : markdown && preview ? (
+      ) : previewable && preview ? (
         <Box className="markdown-body" sx={{ '& pre': { overflowX: 'auto' }, '& img': { maxWidth: '100%' } }}>
           {text !== undefined && <Markdown text={text} />}
         </Box>
@@ -700,7 +720,7 @@ export type FileBrowser = { tree: ReactNode; tabs: ReactNode; content: ReactNode
 // useFileBrowser returns the file browser of the revision. Opening the file pushes the position to the history, so the
 // browser back returns to the file and the scroll position opened before. onRestore is called with the revision of the
 // position restored by the browser back and forward. The keys are handled only while it is not hidden, and the tabs and
-// the preview of Markdown are kept while it is hidden. Markdown is previewed by default, and m toggles it to the source.
+// the preview are kept while it is hidden. Markdown and SVG are previewed by default, and m toggles them to the source.
 // request opens the file every time its seq changes. Nothing is shown until revision is given.
 // The tree shows the files of revision while it is not hidden, and the files of workingCopy while it is hidden. The file
 // selected in the tree of workingCopy is passed to onOpenWorkingCopy. The revision, the tabs, the active file and the

@@ -5,7 +5,7 @@ import { Box, Button, Chip, Stack, Typography } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import { DiffLineKind, DiffLineSchema, FileStatus, RepositoryService, type DiffLine, type FileDiff, type Hunk } from '../connect/codexel_pb.js'
 import { lineRanges, lineSide, splitRows, type LineSide, type Range } from '../lib/diffLines.ts'
-import { imageType, isMarkdown } from '../lib/file.ts'
+import { imageType, isMarkdown, isSvg } from '../lib/file.ts'
 import { useTokenizer, type Token } from '../lib/highlight.ts'
 import { FileImage } from './FileImage.tsx'
 import { Markdown } from './Markdown.tsx'
@@ -215,6 +215,7 @@ export const FileDiffView = ({
   const expandable =
     title === undefined && !file.binary && file.status !== FileStatus.ADDED && file.status !== FileStatus.DELETED && file.hunks.length > 0
   const showPreview = title === undefined && preview && isMarkdown(file.path) && file.status !== FileStatus.DELETED
+  const showImage = imageType(file.path) !== undefined && (file.binary || (title === undefined && preview && isSvg(file.path)))
   const content = useQuery(
     RepositoryService.method.getFile,
     { path: repoPath, revision, file: file.path },
@@ -415,15 +416,13 @@ export const FileDiffView = ({
         {actions}
       </Stack>
       {!collapsed && children}
-      {!collapsed && file.binary && imageType(file.path) && (
-        <ImageDiff file={file} repoPath={repoPath} revision={revision} oldRevision={oldRevision} />
-      )}
-      {!collapsed && file.binary && !imageType(file.path) && (
+      {!collapsed && showImage && <ImageDiff file={file} repoPath={repoPath} revision={revision} oldRevision={oldRevision} />}
+      {!collapsed && file.binary && !showImage && (
         <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
           Binary file
         </Typography>
       )}
-      {collapsed ? null : showPreview ? (
+      {collapsed || showImage ? null : showPreview ? (
         <Box className="markdown-body" sx={{ p: 2, '& pre': { overflowX: 'auto' }, '& img': { maxWidth: '100%' } }}>
           {lines ? <Markdown text={lines.join('\n')} /> : 'Loading…'}
         </Box>
