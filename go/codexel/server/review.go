@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -28,6 +29,10 @@ const (
 	// reviewPromptPath is the path of the prompt of the agent which reviews the changes. It is read at reviewPromptRevision.
 	reviewPromptPath     = ".codexel/review.md"
 	reviewPromptRevision = "trunk()"
+
+	// watchBufferSize is the number of the rounds which wait for being sent to the client of Watch. The following rounds
+	// are dropped so that the slow client doesn't block the start of the round.
+	watchBufferSize = 16
 )
 
 type ReviewHandler struct {
@@ -36,12 +41,22 @@ type ReviewHandler struct {
 	runtimes  *agentRuntimes
 	approvals *review.Approvals
 	now       func() time.Time
+
+	watchersMu sync.Mutex
+	watchers   map[chan *api.Review]struct{}
 }
 
 var _ api.ReviewServiceHandler = (*ReviewHandler)(nil)
 
 func NewReviewHandler(conf *config.File, store *review.Store, herdrClient *herdr.Client, coreClient *herdrcore.Client) *ReviewHandler {
-	return &ReviewHandler{config: conf, store: store, runtimes: &agentRuntimes{herdr: herdrClient, core: coreClient}, approvals: review.NewApprovals(), now: time.Now}
+	return &ReviewHandler{
+		config:    conf,
+		store:     store,
+		runtimes:  &agentRuntimes{herdr: herdrClient, core: coreClient},
+		approvals: review.NewApprovals(),
+		now:       time.Now,
+		watchers:  make(map[chan *api.Review]struct{}),
+	}
 }
 
 type authorKey struct{}
@@ -425,7 +440,43 @@ func (h *ReviewHandler) StartNextRound(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, toReviewError(err)
 	}
-	return connect.NewResponse(api.ResponseStartNextRound_builder{Review: toReview(r)}.Build()), nil
+	res := toReview(r)
+	h.watchersMu.Lock()
+	for ch := range h.watchers {
+		select {
+		case ch <- res:
+		default:
+		}
+	}
+	h.watchersMu.Unlock()
+	return connect.NewResponse(api.ResponseStartNextRound_builder{Review: res}.Build()), nil
+}
+
+// Watch sends the headers after subscribing so that the client can know when it starts to receive the rounds.
+func (h *ReviewHandler) Watch(ctx context.Context, _ *connect.Request[api.RequestWatchReviews], stream *connect.ServerStream[api.ResponseWatchReviews]) error {
+	ch := make(chan *api.Review, watchBufferSize)
+	h.watchersMu.Lock()
+	h.watchers[ch] = struct{}{}
+	h.watchersMu.Unlock()
+	defer func() {
+		h.watchersMu.Lock()
+		delete(h.watchers, ch)
+		h.watchersMu.Unlock()
+	}()
+	if err := stream.Send(nil); err != nil {
+		return xerrors.WithStack(err)
+	}
+
+	for {
+		select {
+		case r := <-ch:
+			if err := stream.Send(api.ResponseWatchReviews_builder{Review: r}.Build()); err != nil {
+				return xerrors.WithStack(err)
+			}
+		case <-ctx.Done():
+			return nil
+		}
+	}
 }
 
 // reviewAgent returns the working directory and the prompt of the agent which reviews the open review and comments on

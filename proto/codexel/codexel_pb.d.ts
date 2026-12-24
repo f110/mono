@@ -3996,6 +3996,34 @@ export declare type ResponseStartNextRound = Message<"mono.codexel.ResponseStart
 export declare const ResponseStartNextRoundSchema: GenMessage<ResponseStartNextRound>;
 
 /**
+ * @generated from message mono.codexel.RequestWatchReviews
+ */
+export declare type RequestWatchReviews = Message<"mono.codexel.RequestWatchReviews"> & {
+};
+
+/**
+ * Describes the message mono.codexel.RequestWatchReviews.
+ * Use `create(RequestWatchReviewsSchema)` to create a new message.
+ */
+export declare const RequestWatchReviewsSchema: GenMessage<RequestWatchReviews>;
+
+/**
+ * @generated from message mono.codexel.ResponseWatchReviews
+ */
+export declare type ResponseWatchReviews = Message<"mono.codexel.ResponseWatchReviews"> & {
+  /**
+   * @generated from field: mono.codexel.Review review = 1;
+   */
+  review?: Review;
+};
+
+/**
+ * Describes the message mono.codexel.ResponseWatchReviews.
+ * Use `create(ResponseWatchReviewsSchema)` to create a new message.
+ */
+export declare const ResponseWatchReviewsSchema: GenMessage<ResponseWatchReviews>;
+
+/**
  * @generated from message mono.codexel.RequestRoundDiff
  */
 export declare type RequestRoundDiff = Message<"mono.codexel.RequestRoundDiff"> & {
@@ -5506,6 +5534,16 @@ export declare const ReviewService: GenService<{
     methodKind: "unary";
     input: typeof RequestStartNextRoundSchema;
     output: typeof ResponseStartNextRoundSchema;
+  },
+  /**
+   * Watch sends the review every time the next round is started. The rounds started before the call are not sent.
+   *
+   * @generated from rpc mono.codexel.ReviewService.Watch
+   */
+  watch: {
+    methodKind: "server_streaming";
+    input: typeof RequestWatchReviewsSchema;
+    output: typeof ResponseWatchReviewsSchema;
   },
   /**
    * RoundDiff returns the diff of the change between the rounds.

@@ -224,6 +224,8 @@ const (
 	// ReviewServiceStartNextRoundProcedure is the fully-qualified name of the ReviewService's
 	// StartNextRound RPC.
 	ReviewServiceStartNextRoundProcedure = "/mono.codexel.ReviewService/StartNextRound"
+	// ReviewServiceWatchProcedure is the fully-qualified name of the ReviewService's Watch RPC.
+	ReviewServiceWatchProcedure = "/mono.codexel.ReviewService/Watch"
 	// ReviewServiceRoundDiffProcedure is the fully-qualified name of the ReviewService's RoundDiff RPC.
 	ReviewServiceRoundDiffProcedure = "/mono.codexel.ReviewService/RoundDiff"
 	// ReviewServiceSetViewedProcedure is the fully-qualified name of the ReviewService's SetViewed RPC.
@@ -1806,6 +1808,7 @@ type ReviewServiceClient interface {
 	Finish(context.Context, *connect.Request[RequestFinish]) (*connect.Response[ResponseFinish], error)
 	Discard(context.Context, *connect.Request[RequestDiscard]) (*connect.Response[ResponseDiscard], error)
 	StartNextRound(context.Context, *connect.Request[RequestStartNextRound]) (*connect.Response[ResponseStartNextRound], error)
+	Watch(context.Context, *connect.Request[RequestWatchReviews]) (*connect.ServerStreamForClient[ResponseWatchReviews], error)
 	RoundDiff(context.Context, *connect.Request[RequestRoundDiff]) (*connect.Response[ResponseRoundDiff], error)
 	SetViewed(context.Context, *connect.Request[RequestSetViewed]) (*connect.Response[ResponseSetViewed], error)
 }
@@ -1905,6 +1908,12 @@ func NewReviewServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(reviewServiceMethods.ByName("StartNextRound")),
 			connect.WithClientOptions(opts...),
 		),
+		watch: connect.NewClient[RequestWatchReviews, ResponseWatchReviews](
+			httpClient,
+			baseURL+ReviewServiceWatchProcedure,
+			connect.WithSchema(reviewServiceMethods.ByName("Watch")),
+			connect.WithClientOptions(opts...),
+		),
 		roundDiff: connect.NewClient[RequestRoundDiff, ResponseRoundDiff](
 			httpClient,
 			baseURL+ReviewServiceRoundDiffProcedure,
@@ -1936,6 +1945,7 @@ type reviewServiceClient struct {
 	finish                *connect.Client[RequestFinish, ResponseFinish]
 	discard               *connect.Client[RequestDiscard, ResponseDiscard]
 	startNextRound        *connect.Client[RequestStartNextRound, ResponseStartNextRound]
+	watch                 *connect.Client[RequestWatchReviews, ResponseWatchReviews]
 	roundDiff             *connect.Client[RequestRoundDiff, ResponseRoundDiff]
 	setViewed             *connect.Client[RequestSetViewed, ResponseSetViewed]
 }
@@ -2010,6 +2020,11 @@ func (c *reviewServiceClient) StartNextRound(ctx context.Context, req *connect.R
 	return c.startNextRound.CallUnary(ctx, req)
 }
 
+// Watch calls mono.codexel.ReviewService.Watch.
+func (c *reviewServiceClient) Watch(ctx context.Context, req *connect.Request[RequestWatchReviews]) (*connect.ServerStreamForClient[ResponseWatchReviews], error) {
+	return c.watch.CallServerStream(ctx, req)
+}
+
 // RoundDiff calls mono.codexel.ReviewService.RoundDiff.
 func (c *reviewServiceClient) RoundDiff(ctx context.Context, req *connect.Request[RequestRoundDiff]) (*connect.Response[ResponseRoundDiff], error) {
 	return c.roundDiff.CallUnary(ctx, req)
@@ -2036,6 +2051,7 @@ type ReviewServiceHandler interface {
 	Finish(context.Context, *connect.Request[RequestFinish]) (*connect.Response[ResponseFinish], error)
 	Discard(context.Context, *connect.Request[RequestDiscard]) (*connect.Response[ResponseDiscard], error)
 	StartNextRound(context.Context, *connect.Request[RequestStartNextRound]) (*connect.Response[ResponseStartNextRound], error)
+	Watch(context.Context, *connect.Request[RequestWatchReviews], *connect.ServerStream[ResponseWatchReviews]) error
 	RoundDiff(context.Context, *connect.Request[RequestRoundDiff]) (*connect.Response[ResponseRoundDiff], error)
 	SetViewed(context.Context, *connect.Request[RequestSetViewed]) (*connect.Response[ResponseSetViewed], error)
 }
@@ -2131,6 +2147,12 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(reviewServiceMethods.ByName("StartNextRound")),
 		connect.WithHandlerOptions(opts...),
 	)
+	reviewServiceWatchHandler := connect.NewServerStreamHandler(
+		ReviewServiceWatchProcedure,
+		svc.Watch,
+		connect.WithSchema(reviewServiceMethods.ByName("Watch")),
+		connect.WithHandlerOptions(opts...),
+	)
 	reviewServiceRoundDiffHandler := connect.NewUnaryHandler(
 		ReviewServiceRoundDiffProcedure,
 		svc.RoundDiff,
@@ -2173,6 +2195,8 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 			reviewServiceDiscardHandler.ServeHTTP(w, r)
 		case ReviewServiceStartNextRoundProcedure:
 			reviewServiceStartNextRoundHandler.ServeHTTP(w, r)
+		case ReviewServiceWatchProcedure:
+			reviewServiceWatchHandler.ServeHTTP(w, r)
 		case ReviewServiceRoundDiffProcedure:
 			reviewServiceRoundDiffHandler.ServeHTTP(w, r)
 		case ReviewServiceSetViewedProcedure:
@@ -2240,6 +2264,10 @@ func (UnimplementedReviewServiceHandler) Discard(context.Context, *connect.Reque
 
 func (UnimplementedReviewServiceHandler) StartNextRound(context.Context, *connect.Request[RequestStartNextRound]) (*connect.Response[ResponseStartNextRound], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.ReviewService.StartNextRound is not implemented"))
+}
+
+func (UnimplementedReviewServiceHandler) Watch(context.Context, *connect.Request[RequestWatchReviews], *connect.ServerStream[ResponseWatchReviews]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.ReviewService.Watch is not implemented"))
 }
 
 func (UnimplementedReviewServiceHandler) RoundDiff(context.Context, *connect.Request[RequestRoundDiff]) (*connect.Response[ResponseRoundDiff], error) {

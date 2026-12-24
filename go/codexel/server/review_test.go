@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -309,6 +311,54 @@ func TestFinishNotifiesAgents(t *testing.T) {
 	assertion.Contains(t, reqs[2].Params["text"].(string), "approved")
 	assertion.MustLen(t, res.Msg.GetNotifiedAgents(), 1)
 	assertion.Equal(t, res.Msg.GetNotifiedAgents()[0].GetPaneId(), "w1:p1")
+}
+
+func TestWatchReviews(t *testing.T) {
+	if *jjBinaryPath == "" {
+		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
+	}
+
+	repo, _ := newStackRepository(t, "a")
+	change := runCommand(t, repo, "jj", "log", "--no-graph", "--revisions=@-", "--template=change_id.short()")
+	h := NewReviewHandler(newConfig(t, repo), review.NewStore(newDatabase(t)), nil, nil)
+	mux := http.NewServeMux()
+	mux.Handle(api.NewReviewServiceHandler(h))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client := api.NewReviewServiceClient(srv.Client(), srv.URL)
+	started, err := client.Start(t.Context(), connect.NewRequest(api.RequestStartReview_builder{Path: new(repo), ChangeIds: []string{change}}.Build()))
+	assertion.MustNoError(t, err)
+	id := started.Msg.GetReview().GetId()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	var streams []*connect.ServerStreamForClient[api.ResponseWatchReviews]
+	for range 2 {
+		stream, err := client.Watch(ctx, connect.NewRequest(&api.RequestWatchReviews{}))
+		assertion.MustNoError(t, err)
+		// Watch returns before the server subscribes, and the headers are sent after that.
+		stream.ResponseHeader()
+		streams = append(streams, stream)
+	}
+
+	// Only the start of the round is sent.
+	_, err = client.AddComment(t.Context(), connect.NewRequest(api.RequestAddComment_builder{ReviewId: new(id), Body: new("fix")}.Build()))
+	assertion.MustNoError(t, err)
+	_, err = client.StartNextRound(t.Context(), connect.NewRequest(api.RequestStartNextRound_builder{ReviewId: new(id)}.Build()))
+	assertion.MustNoError(t, err)
+	for _, v := range streams {
+		assertion.True(t, v.Receive())
+		assertion.Equal(t, v.Msg().GetReview().GetId(), id)
+		assertion.Len(t, v.Msg().GetReview().GetRounds(), 2)
+	}
+
+	// The closed stream doesn't prevent the others from receiving the next round.
+	streams[0].Close()
+	_, err = client.StartNextRound(t.Context(), connect.NewRequest(api.RequestStartNextRound_builder{ReviewId: new(id)}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.True(t, streams[1].Receive())
+	assertion.Len(t, streams[1].Msg().GetReview().GetRounds(), 3)
+	streams[1].Close()
 }
 
 func TestListUnreviewedCommits(t *testing.T) {
