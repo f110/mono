@@ -1,0 +1,17 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//build/rules/swift:def.bzl", "swift_test")
+
+swift_library(
+    name = "xmp",
+    srcs = ["Sidecar.swift"],
+    features = ["swift.enable_v6"],
+    module_name = "SiftXMP",
+    visibility = ["//swift/sift:__subpackages__"],
+)
+
+swift_test(
+    name = "xmp_test",
+    size = "small",
+    srcs = ["SidecarTest.swift"],
+    deps = [":xmp"],
+)
