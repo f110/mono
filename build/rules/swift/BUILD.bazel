@@ -1,0 +1,6 @@
+load(":def.bzl", "xctest_runner")
+
+xctest_runner(
+    name = "xctest_runner",
+    visibility = ["//visibility:public"],
+)
