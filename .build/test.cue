@@ -6,6 +6,7 @@ jobs: {
 			"-//containers/zoekt-indexer/...",
 			"-//containers/zoekt-webserver/...",
 			"-//py/...",
+			"-//swift/...",
 		]
 		cache_test_results: true
 		platforms: ["@rules_go//go/toolchain:linux_amd64"]

@@ -21,6 +21,7 @@
 - `ts/`: TypeScript。pnpm workspace + turbo 構成。`ts/apps/` がアプリ、`ts/packages/` が共有設定。
 - `py/`: Python プロジェクト。
 - `ruby/`: Ruby のスクリプト類。
+- `swift/`: Swift のプロジェクト。`swift/sift/` は macOS の写真ビューア。
 - `sh/`: シェルスクリプトで実装されたコマンド。
 - `cmd/`: Go以外も含むトップレベルのコマンド (`mirror-releases`, `rotarypress` 等)。
 
