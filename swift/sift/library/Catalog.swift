@@ -25,6 +25,17 @@ public struct Photo: Identifiable, Equatable, Sendable {
     }
 }
 
+/// The values of the sidecar which are common to the photos.
+public struct CommonValues: Equatable, Sendable {
+    /// It is nil when the photos have the different ratings.
+    public var rating: Int?
+    /// It is nil when the photos have the different labels or no label.
+    public var label: String?
+    public var keywords: [String] = []
+
+    public init() {}
+}
+
 /// The photos in the small area of the map.
 public struct MapCell: Hashable, Sendable {
     public let count: Int
@@ -273,6 +284,31 @@ public final class Catalog: @unchecked Sendable {
                 photo.companions = try reader.query("SELECT name FROM photos WHERE primary_id = ? ORDER BY name", [id]) { $0.string(0) }
                 return photo
             }
+        }
+    }
+
+    /// Returns the values which all of the photos have. The IDs which don't exist are ignored.
+    public func commonValues(of ids: [Int64]) throws -> CommonValues {
+        let condition = "IN (SELECT value FROM json_each(?))"
+        let parameters = ["[\(ids.map(String.init).joined(separator: ","))]"]
+        return try read { reader in
+            var values = CommonValues()
+            let count = try reader.queryOne(
+                """
+                SELECT count(*), CASE WHEN min(rating) = max(rating) THEN min(rating) END,
+                    CASE WHEN count(label) = count(*) AND min(label) = max(label) THEN min(label) END
+                FROM photos WHERE id \(condition)
+                """, parameters
+            ) { row in
+                (values.rating, values.label) = (row.optionalInt(1), row.optionalString(2))
+                return row.int(0)
+            }
+            let keywords = try reader.query(
+                "SELECT keyword FROM keywords WHERE photo_id \(condition) GROUP BY keyword HAVING count(*) = ?", parameters + [count ?? 0]
+            ) { $0.string(0) }
+            let first = try reader.queryOne("SELECT \(Self.columns) FROM photos WHERE id \(condition) ORDER BY id LIMIT 1", parameters, Self.photo)
+            values.keywords = first?.values.allKeywords.filter(keywords.contains) ?? []
+            return values
         }
     }
 

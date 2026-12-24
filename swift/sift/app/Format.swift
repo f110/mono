@@ -25,6 +25,14 @@ enum Format {
         rating == 0 ? "レーティングなし" : stars(rating)
     }
 
+    static func title(of kind: TagValue.Kind) -> String {
+        switch kind {
+        case .text: "文字列"
+        case .number: "数値"
+        case .date: "日付"
+        }
+    }
+
     static func shutterSpeed(_ seconds: Double) -> String {
         if seconds >= 0.3 {
             return "\(number(seconds))\""

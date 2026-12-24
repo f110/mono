@@ -59,6 +59,8 @@ public final class BrowserModel {
     }
     /// The details of the selected photos in the order of the IDs. It is limited to keep the inspector responsive.
     public private(set) var selectedPhotos: [Photo] = []
+    /// The values which all of the selected photos have.
+    public private(set) var commonValues = CommonValues()
     public private(set) var selectedTags: [String: TagValue] = [:]
     /// The photo which is shown in the whole window. It stays opened when it doesn't match the query anymore.
     public var openedID: Int64? {
@@ -69,7 +71,7 @@ public final class BrowserModel {
         }
     }
 
-    private static let maximumDetails = 200
+    private nonisolated static let maximumDetails = 200
 
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var sourcesTask: Task<Void, Never>?
@@ -202,14 +204,17 @@ public final class BrowserModel {
     private func loadSelection() {
         selectionTask?.cancel()
         let library = library
-        let ids = selection.sorted().prefix(Self.maximumDetails)
+        let ids = selection.sorted()
         selectionTask = Task {
             do {
                 let result = try await Self.background {
-                    (try library.catalog.photos(Array(ids)), ids.count == 1 ? try library.userStore.tags(of: ids[0]) : [:])
+                    (
+                        try library.catalog.photos(Array(ids.prefix(Self.maximumDetails))), try library.catalog.commonValues(of: ids),
+                        ids.count == 1 ? try library.userStore.tags(of: ids[0]) : [:]
+                    )
                 }
                 guard !Task.isCancelled else { return }
-                (selectedPhotos, selectedTags) = result
+                (selectedPhotos, commonValues, selectedTags) = result
             } catch {
                 guard !Task.isCancelled else { return }
                 errorMessage = "\(error)"

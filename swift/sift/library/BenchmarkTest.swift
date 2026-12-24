@@ -77,4 +77,13 @@ final class BenchmarkTest: XCTestCase {
         let ids = Array(try catalog.search(SearchQuery()).prefix(100))
         try measureMedian("details of 100 photos", limit: .milliseconds(16)) { try catalog.photos(ids).count }
     }
+
+    func testCommonValues() throws {
+        let catalog = Self.catalog!
+        let ids = try catalog.search(SearchQuery())
+        try measureMedian("common values of all photos", limit: .milliseconds(500)) {
+            _ = try catalog.commonValues(of: ids)
+            return ids.count
+        }
+    }
 }

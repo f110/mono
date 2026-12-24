@@ -608,6 +608,28 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try fixture.photos(query), [])
     }
 
+    func testCommonValues() async throws {
+        for (index, name) in ["a.NEF", "b.NEF", "c.NEF"].enumerated() {
+            try fixture.write(name) { $0.seed = UInt8(index) }
+        }
+        try await addDisk()
+        let ids = try fixture.photos().map(\.id)
+        func common(_ ids: [Int64]) throws -> (Int?, String?, [String]) {
+            let values = try library.catalog.commonValues(of: ids)
+            return (values.rating, values.label, values.keywords)
+        }
+        XCTAssertTrue(try common(ids) == (0, nil, []))
+        try library.edit(ids, SidecarEdit(rating: 3, label: .set("Red"), addedKeywords: ["海", "旅行|京都", "朝"]))
+        XCTAssertTrue(try common(ids) == (3, "Red", ["旅行|京都", "海", "朝"]))
+        try library.edit([ids[1]], SidecarEdit(rating: 5, label: .clear, removedKeywords: ["海"]))
+        XCTAssertTrue(try common(ids) == (nil, nil, ["旅行|京都", "朝"]))
+        XCTAssertTrue(try common([ids[1]]) == (5, nil, ["旅行|京都", "朝"]))
+        try library.edit([ids[1]], SidecarEdit(label: .set("Blue")))
+        XCTAssertTrue(try common(ids) == (nil, nil, ["旅行|京都", "朝"]))
+        XCTAssertTrue(try common([ids[0], ids[2], 999]) == (3, "Red", ["旅行|京都", "海", "朝"]))
+        XCTAssertTrue(try common([]) == (nil, nil, []))
+    }
+
     func testLocationSearch() async throws {
         try await indexForSearch()
         XCTAssertEqual(try fixture.names { $0.location = .missing }, ["nowhere.JPG"])
