@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { create } from '@bufbuild/protobuf'
 import { useQuery } from '@connectrpc/connect-query'
 import { Box, Button, Chip, Stack, Typography } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import { DiffLineKind, DiffLineSchema, FileStatus, RepositoryService, type DiffLine, type FileDiff, type Hunk } from '../connect/codexel_pb.js'
 import { lineRanges, lineSide, splitRows, type LineSide, type Range } from '../lib/diffLines.ts'
+import { imageType, isMarkdown } from '../lib/file.ts'
 import { useTokenizer, type Token } from '../lib/highlight.ts'
+import { FileImage } from './FileImage.tsx'
 import { Markdown } from './Markdown.tsx'
 
 const statusLabel: Record<FileStatus, string> = {
@@ -33,18 +35,6 @@ const marker: Record<DiffLineKind, string> = {
   [DiffLineKind.ADDED]: '+',
   [DiffLineKind.REMOVED]: '-',
 }
-
-const imageTypes: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  ico: 'image/x-icon',
-}
-
-const extension = (path: string) => path.split('.').pop()?.toLowerCase() ?? ''
-export const isMarkdown = (path: string) => ['md', 'markdown'].includes(extension(path))
 
 // The elements of the lines are plain elements styled by the classes in the container of the file. The diff has many
 // lines, and the sx of MUI on each line is too slow to render.
@@ -146,14 +136,6 @@ const gaps = (hunks: Hunk[]): Gap[] => {
 
 const decoder = new TextDecoder()
 
-// useFile reads the file at the revision when enabled is true.
-const useFile = (repoPath: string, revision: string | undefined, file: string, enabled: boolean) =>
-  useQuery(
-    RepositoryService.method.getFile,
-    { path: repoPath, revision: revision ?? '', file },
-    { enabled: enabled && revision !== undefined, staleTime: Infinity },
-  )
-
 const ImageDiff = ({
   file,
   repoPath,
@@ -164,43 +146,25 @@ const ImageDiff = ({
   repoPath: string
   revision: string
   oldRevision: string | undefined
-}) => {
-  const type = imageTypes[extension(file.path)]
-  const newImage = useFile(repoPath, revision, file.path, file.status !== FileStatus.DELETED)
-  const oldImage = useFile(repoPath, oldRevision, file.oldPath || file.path, file.status !== FileStatus.ADDED)
-  const [urls, setUrls] = useState<{ old?: string; new?: string }>({})
-
-  useEffect(() => {
-    const toUrl = (content: Uint8Array | undefined) => (content ? URL.createObjectURL(new Blob([content as BlobPart], { type })) : undefined)
-    const next = { old: toUrl(oldImage.data?.content), new: toUrl(newImage.data?.content) }
-    setUrls(next)
-    return () => {
-      for (const u of [next.old, next.new]) {
-        if (u) URL.revokeObjectURL(u)
-      }
-    }
-  }, [oldImage.data, newImage.data, type])
-
-  return (
-    <Stack direction="row" spacing={2} sx={{ p: 1 }}>
-      {[
-        { label: 'Before', url: urls.old },
-        { label: 'After', url: urls.new },
-      ].map((v) => (
-        <Box key={v.label} sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="caption" color="text.secondary">
-            {v.label}
-          </Typography>
-          {v.url ? (
-            <Box component="img" src={v.url} sx={{ display: 'block', maxWidth: '100%', border: 1, borderColor: 'divider' }} />
-          ) : (
-            <Typography color="text.disabled">-</Typography>
-          )}
-        </Box>
-      ))}
-    </Stack>
-  )
-}
+}) => (
+  <Stack direction="row" spacing={2} sx={{ p: 1 }}>
+    {[
+      { label: 'Before', path: file.oldPath || file.path, revision: file.status !== FileStatus.ADDED ? oldRevision : undefined },
+      { label: 'After', path: file.path, revision: file.status !== FileStatus.DELETED ? revision : undefined },
+    ].map((v) => (
+      <Box key={v.label} sx={{ flex: 1, minWidth: 0, '& img': { display: 'block', border: 1, borderColor: 'divider' } }}>
+        <Typography variant="caption" component="div" color="text.secondary">
+          {v.label}
+        </Typography>
+        {v.revision !== undefined ? (
+          <FileImage repoPath={repoPath} revision={v.revision} file={v.path} />
+        ) : (
+          <Typography color="text.disabled">-</Typography>
+        )}
+      </Box>
+    ))}
+  </Stack>
+)
 
 // FileDiffView shows the diff of the file in the unified or the split format. revision is the commit of the new side
 // and oldRevision is the one of the old side (the parent). The unchanged lines and the images are read from them.
@@ -251,7 +215,11 @@ export const FileDiffView = ({
   const expandable =
     title === undefined && !file.binary && file.status !== FileStatus.ADDED && file.status !== FileStatus.DELETED && file.hunks.length > 0
   const showPreview = title === undefined && preview && isMarkdown(file.path) && file.status !== FileStatus.DELETED
-  const content = useFile(repoPath, revision, file.path, (expandable && expanded.size > 0) || showPreview)
+  const content = useQuery(
+    RepositoryService.method.getFile,
+    { path: repoPath, revision, file: file.path },
+    { enabled: (expandable && expanded.size > 0) || showPreview, staleTime: Infinity },
+  )
   const lines = useMemo(() => {
     if (!content.data) return undefined
     const text = decoder.decode(content.data.content)
@@ -447,10 +415,10 @@ export const FileDiffView = ({
         {actions}
       </Stack>
       {!collapsed && children}
-      {!collapsed && file.binary && imageTypes[extension(file.path)] && (
+      {!collapsed && file.binary && imageType(file.path) && (
         <ImageDiff file={file} repoPath={repoPath} revision={revision} oldRevision={oldRevision} />
       )}
-      {!collapsed && file.binary && !imageTypes[extension(file.path)] && (
+      {!collapsed && file.binary && !imageType(file.path) && (
         <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
           Binary file
         </Typography>

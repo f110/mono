@@ -22,6 +22,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import SearchIcon from '@mui/icons-material/Search'
 import { LocationKind, RepositoryService, type DocumentSymbol, type SearchMatch, type SourceLocation } from '../connect/codexel_pb.js'
+import { isMarkdown } from '../lib/file.ts'
 import {
   fileBrowserState,
   fileLocation,
@@ -36,7 +37,6 @@ import {
 import { useTokenizer, type Token } from '../lib/highlight.ts'
 import { FileIcon, FolderIcon } from './FileIcon.tsx'
 import { ignoreKey, isInputSubmitKey } from '../lib/keys.ts'
-import { isMarkdown } from './FileDiffView.tsx'
 import { Markdown } from './Markdown.tsx'
 import { SymbolIcon } from './SymbolIcon.tsx'
 
