@@ -1,0 +1,226 @@
+import AppKit
+import Quartz
+import SiftLibrary
+import SiftLibraryTest
+import XCTest
+
+/// Adds the folders and browses the photos.
+@MainActor
+final class GridTest: ScenarioTestCase {
+    // MARK: Folder
+
+    func testAddFolder() throws {
+        driver = try Driver { try $0.write("a.NEF") }
+        try driver.wait("the window is not shown") { driver.window.isVisible }
+        XCTAssertEqual(driver.visibleNames, [])
+
+        try driver.menu("Sift", "設定…")
+        try driver.press("add-folder")
+        try driver.waitForNames(["a.NEF"])
+        XCTAssertNotNil(try driver.find("folder-disk"))
+
+        try driver.press("remove-folder-disk")
+        try driver.waitForNames([])
+    }
+
+    func testNewPhotoAppears() throws {
+        try launch()
+        try driver.fixture.write("home/new.JPG") { $0.dateTime = "2026:12:01 00:00:00" }
+        try driver.waitForNames(["new.JPG", "tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+    }
+
+    // MARK: Grid
+
+    func testThumbnailsAreShown() throws {
+        try launch()
+        try driver.wait("the thumbnails are not loaded") {
+            (try? driver.grid.visibleItems().allSatisfy { $0.view.accessibilityValue() as? String == "loaded" }) == true
+        }
+        driver.attachScreenshot("grid")
+        XCTAssertEqual(try driver.find("count").value, "4枚")
+    }
+
+    /// Launches the application with 60 photos whose names are the positions in the grid. ISO of the photos in the set is 6400.
+    private func launchManyPhotos(highISO: Set<Int> = []) throws {
+        driver = try Driver { fixture in
+            for index in 0..<60 {
+                try fixture.write(String(format: "%02d.JPG", index)) {
+                    ($0.width, $0.height, $0.seed) = (60, 40, UInt8(index))
+                    $0.dateTime = String(format: "2026:01:01 00:%02d:00", 59 - index)
+                    $0.iso = highISO.contains(index) ? 6400 : 100
+                }
+            }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.wait("the photos are not imported") { driver.model.progress == .idle && driver.model.ids.count == 60 && !driver.visibleNames.isEmpty }
+    }
+
+    private var selectedNames: [String] {
+        let photos = try? driver.model.library.catalog.photos(driver.model.ids.filter(driver.model.selection.contains))
+        return photos?.map(\.name) ?? []
+    }
+
+    func testExtendSelectionAfterSelectedPhotoDisappears() throws {
+        try launchManyPhotos(highISO: Set(0..<10))
+        driver.model.selection = [driver.model.ids[30]]
+        driver.pump(0.1)
+        driver.model.query.ranges[.iso] = Bounds(min: 6400)
+        try driver.wait("the photos are not narrowed") { driver.visibleNames.count == 10 }
+        driver.arrow(NSRightArrowFunctionKey, code: 124, modifiers: .shift)
+        XCTAssertEqual(selectedNames, ["00.JPG"])
+        driver.arrow(NSRightArrowFunctionKey, code: 124, modifiers: .shift)
+        XCTAssertEqual(selectedNames, ["00.JPG", "01.JPG"])
+    }
+
+    func testExtendSelectionAfterEndsOfSelectionDisappear() throws {
+        try launchManyPhotos(highISO: [0, 1, 2, 10, 20, 30, 53, 54, 55, 56])
+        driver.model.selection = [driver.model.ids[52]]
+        driver.pump(0.1)
+        for _ in 0..<49 {
+            driver.arrow(NSLeftArrowFunctionKey, code: 123, modifiers: .shift, wait: 0)
+        }
+        XCTAssertEqual(driver.model.selection.count, 50)
+        driver.model.query.ranges[.iso] = Bounds(min: 6400)
+        try driver.wait("the photos are not narrowed") { driver.visibleNames.count == 10 }
+        XCTAssertEqual(selectedNames, ["10.JPG", "20.JPG", "30.JPG"])
+        // The selection was extended to the left, so that it shrinks from the left.
+        driver.arrow(NSRightArrowFunctionKey, code: 124, modifiers: .shift)
+        XCTAssertEqual(selectedNames, ["20.JPG", "30.JPG"])
+    }
+
+    func testNewPhotoDoesNotScroll() throws {
+        try launchManyPhotos()
+        driver.click(try driver.position(of: "00.JPG"))
+        let scrollView = try XCTUnwrap(try driver.grid.enclosingScrollView)
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 1500))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        try driver.fixture.write("new.JPG") { $0.dateTime = "2025:01:01 00:00:00" }
+        try driver.wait("the photo is not added") { (try? driver.grid.numberOfItems(inSection: 0)) == 61 }
+        driver.pump(0.2)
+        XCTAssertEqual(scrollView.contentView.bounds.minY, 1500)
+        XCTAssertEqual(try driver.grid.selectionIndexPaths, [IndexPath(item: 0, section: 0)])
+        XCTAssertEqual(selectedNames, ["00.JPG"])
+    }
+
+    func testSelectionByMouseAndKeyboard() throws {
+        try launch()
+        try select("wide.NEF")
+        XCTAssertEqual(try driver.find("detail-レンズ").value, "Nikkor Z 24-70mm f/2.8 S")
+        driver.attachScreenshot("inspector")
+
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not selected") { driver.model.selectedPhotos.map(\.name) == ["night.JPG"] }
+        driver.arrow(NSRightArrowFunctionKey, code: 124, modifiers: .shift)
+        try driver.wait("the selection is not extended") { driver.model.selection.count == 2 }
+        driver.click(try driver.position(of: "tele.NEF"), modifiers: .command)
+        try driver.wait("the photo is not added to the selection") { driver.model.selection.count == 3 }
+        XCTAssertEqual(try driver.find("selection-count").value, "3枚を選択")
+        try driver.menu("編集", "すべてを選択")
+        try driver.wait("all photos are not selected") { driver.model.selection.count == 4 }
+    }
+
+    func testOrder() throws {
+        try launch()
+        try driver.choose("ファイル名", from: "order")
+        try driver.waitForNames(["wide.NEF", "tele.NEF", "old.JPG", "night.JPG"])
+        try driver.choose("昇順", from: "order")
+        try driver.waitForNames(["night.JPG", "old.JPG", "tele.NEF", "wide.NEF"])
+    }
+
+    /// The photo in the viewer is the only one to edit.
+    func testOpenPhotoFromMenu() throws {
+        try launch()
+        try driver.menu("編集", "すべてを選択")
+        try driver.wait("all photos are not selected") { driver.model.selection.count == 4 }
+        try driver.menu("写真", "写真を開く")
+        XCTAssertEqual(try driver.find("viewer").label, "tele.NEF")
+        XCTAssertEqual(selectedNames, ["tele.NEF"])
+    }
+
+    func testOpenPhoto() throws {
+        try launch()
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        let viewer = try driver.find("viewer")
+        XCTAssertEqual(viewer.label, "tele.NEF")
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "600x400" }
+        driver.attachScreenshot("viewer")
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not shown") { driver.element("viewer")?.label == "wide.NEF" }
+        driver.arrow(NSLeftArrowFunctionKey, code: 123)
+        try driver.wait("the previous photo is not shown") { driver.element("viewer")?.label == "tele.NEF" }
+        driver.key("\u{1b}", code: 53)
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        XCTAssertEqual(driver.model.selectedPhotos.map(\.name), ["tele.NEF"])
+    }
+
+    func testOpenInOtherApplications() throws {
+        try launch()
+        try select("wide.NEF")
+        try driver.menu("写真", "外部エディタで開く")
+        XCTAssertEqual(driver.openedFiles.map { $0.urls.map(\.lastPathComponent) }, [["wide.NEF"]])
+        XCTAssertNil(driver.openedFiles[0].application)
+        try driver.menu("写真", "Finderで表示")
+        XCTAssertEqual(driver.revealedFiles.map(\.lastPathComponent), ["wide.NEF"])
+
+        let grid = try driver.grid
+        let index = try XCTUnwrap(grid.selectionIndexPaths.first)
+        let writer = grid.delegate?.collectionView?(grid, pasteboardWriterForItemAt: index) as? NSURL
+        XCTAssertEqual(writer?.lastPathComponent, "wide.NEF")
+    }
+
+    func testRevealManyPhotos() throws {
+        // The photos are kept because the folder is not registered.
+        driver = try Driver { try LargeLibrary.fill($0.library.catalog, $0.library.userStore, count: 230) }
+        try driver.wait("the photos are not shown") { !driver.visibleNames.isEmpty }
+        try driver.menu("編集", "すべてを選択")
+        try driver.wait("the details are not loaded") { !driver.model.selectedPhotos.isEmpty }
+        try driver.menu("写真", "Finderで表示")
+        XCTAssertEqual(Set(driver.revealedFiles.map(\.lastPathComponent)), Set((0..<230).map { "DSC_\($0).NEF" }))
+        driver.fixture.volumes.unmount("disk")
+        let item = try XCTUnwrap(try contextMenu(of: "DSC_229.NEF").items.first { $0.title == "Finderで表示" })
+        XCTAssertFalse(try XCTUnwrap(driver.delegate.windowController).validateMenuItem(item), "the photos in the offline volume are revealed")
+    }
+
+    private func contextMenu(of name: String) throws -> NSMenu {
+        let point = try driver.position(of: name)
+        let event = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: driver.window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1))
+        return try XCTUnwrap(driver.grid.menu(for: event))
+    }
+
+    /// The menu is validated before the details of the photo are loaded.
+    func testContextMenuOfUnselectedPhoto() throws {
+        try launch()
+        let controller = try XCTUnwrap(driver.delegate.windowController)
+        for name in ["old.JPG", "wide.NEF"] {
+            let menu = try contextMenu(of: name)
+            for title in ["外部エディタで開く", "Finderで表示"] {
+                let item = try XCTUnwrap(menu.items.first { $0.title == title })
+                XCTAssertTrue(controller.validateMenuItem(item), "\(title) of \(name) is disabled")
+                XCTAssertTrue(NSApp.sendAction(item.action!, to: controller, from: item))
+            }
+        }
+        XCTAssertEqual(driver.openedFiles.map { $0.urls.map(\.lastPathComponent) }, [["old.JPG"], ["wide.NEF"]])
+        XCTAssertEqual(driver.revealedFiles.map(\.lastPathComponent), ["old.JPG", "wide.NEF"])
+    }
+
+    func testContextMenu() throws {
+        try launch()
+        try select("tele.NEF")
+        let menu = try contextMenu(of: "old.JPG")
+        XCTAssertEqual(menu.items.map(\.title).filter { !$0.isEmpty }, ["写真を開く", "外部エディタで開く", "Finderで表示", "レーティング", "ラベル"])
+        try driver.wait("the photo under the cursor is not selected") { driver.model.selectedPhotos.map(\.name) == ["old.JPG"] }
+    }
+
+    func testQuickLook() throws {
+        try launch()
+        try select("wide.NEF")
+        driver.key(" ", code: 49)
+        let panel = try XCTUnwrap(QLPreviewPanel.shared())
+        try driver.wait("the panel is not shown") { panel.isVisible && (panel.currentPreviewItem?.previewItemURL)??.lastPathComponent == "wide.NEF" }
+        driver.key(" ", code: 49)
+        try driver.wait("the panel is not closed") { !panel.isVisible }
+    }
+}

@@ -1,0 +1,46 @@
+load("//build/rules/swift:def.bzl", "swift_test")
+
+# The windows are shown on the screen, but the application is not activated, so that it doesn't take the focus of the keyboard.
+[
+    swift_test(
+        name = name + "_test",
+        size = "medium",
+        srcs = [
+            "Driver.swift",
+            name.capitalize() + "Test.swift",
+        ],
+        resources = ["//swift/sift/geo:places"],
+        deps = [
+            "//swift/sift/app",
+            "//swift/sift/image",
+            "//swift/sift/image/imagetest",
+            "//swift/sift/library",
+            "//swift/sift/library/librarytest",
+            "//swift/sift/xmp",
+        ],
+    )
+    for name in [
+        "edit",
+        "grid",
+        "map",
+        "search",
+    ]
+]
+
+swift_test(
+    name = "performance_test",
+    size = "medium",
+    srcs = [
+        "Driver.swift",
+        "PerformanceTest.swift",
+    ],
+    tags = ["exclusive"],
+    deps = [
+        "//swift/sift/app",
+        "//swift/sift/image",
+        "//swift/sift/image/imagetest",
+        "//swift/sift/library",
+        "//swift/sift/library/librarytest",
+        "//swift/sift/xmp",
+    ],
+)

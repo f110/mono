@@ -1,0 +1,97 @@
+import AppKit
+import SiftImage
+import SiftLibrary
+import SiftLibraryTest
+import XCTest
+
+/// Shows the photos on the map and the statistics of them.
+@MainActor
+final class MapTest: ScenarioTestCase {
+    // MARK: Map and statistics
+
+    func testMap() throws {
+        try launch()
+        try driver.menu("表示", "地図")
+        _ = try driver.find("draw-region")
+        driver.pump(1)
+        driver.attachScreenshot("map")
+        try driver.press("draw-region")
+        let map = try driver.find("map").frame
+        let frame = driver.window.convertFromScreen(map)
+        // The photo in Hokkaido is in the upper right of the map which contains both of the photos.
+        driver.drag(from: NSPoint(x: frame.midX, y: frame.midY), to: NSPoint(x: frame.maxX - 10, y: frame.maxY - 80))
+        try driver.wait("the region is not selected") { driver.model.query.region != nil && driver.model.ids.count == 1 }
+        try driver.menu("表示", "一覧")
+        try driver.waitForNames(["tele.NEF"])
+        try driver.press("clear-region")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+    }
+
+    /// Launches the application and shows the map of the small photos which were taken in each position.
+    private func launchMap(_ positions: [(coordinate: Coordinate, count: Int)]) throws {
+        driver = try Driver { fixture in
+            for (position, (coordinate, count)) in positions.enumerated() {
+                for index in 0..<count {
+                    try fixture.write("\(position)-\(index).NEF") {
+                        ($0.width, $0.height, $0.seed, $0.coordinate) = (60, 40, UInt8(position * 128 + index), coordinate)
+                    }
+                }
+            }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        let count = positions.map(\.count).reduce(0, +)
+        try driver.wait("the photos are not imported") { driver.model.progress == .idle && driver.model.ids.count == count }
+        try driver.menu("表示", "地図")
+    }
+
+    /// Clicks the marker whose title has the suffix until the photos are selected because the click may only zoom the map.
+    private func clickMarker(_ title: String, until condition: () -> Bool) throws {
+        try driver.wait("the photos of \(title) are not selected") {
+            if let marker = driver.element("map")?.first(where: { $0.label?.hasSuffix(title) == true }) {
+                let frame = driver.window.convertFromScreen(marker.frame)
+                driver.click(NSPoint(x: frame.midX, y: frame.midY))
+                driver.pump(0.5)
+            }
+            return condition()
+        }
+    }
+
+    func testPhotosAtSamePosition() throws {
+        try launchMap([(Coordinate(latitude: 35, longitude: 135.77), 100), (Coordinate(latitude: 43.06, longitude: 141.35), 3)])
+        try clickMarker("3枚") { driver.model.selection.count == 3 }
+        try clickMarker("100枚") { driver.model.selection.count == 100 }
+        try driver.wait("the inspector doesn't show the photos") { driver.element("selection-count")?.value == "100枚を選択" }
+        driver.attachScreenshot("same position")
+    }
+
+    /// The markers overlap each other even if the map is zoomed to the limit.
+    func testPhotosAtNearPosition() throws {
+        try launchMap([(Coordinate(latitude: 35, longitude: 135.77), 1), (Coordinate(latitude: 35, longitude: 135.77001), 1)])
+        // The title of the cluster is the one of the photo in it.
+        try clickMarker("枚") { driver.model.selection.count == 2 }
+    }
+
+    func testStatistics() throws {
+        try launch()
+        try driver.menu("表示", "統計")
+        _ = try driver.find("histogram-focalLength")
+        _ = try driver.find("histogram-lens")
+        driver.pump(0.5)
+        driver.attachScreenshot("statistics")
+    }
+
+    /// The labels of the axis are not the elements of the accessibility, so that they are found in the image.
+    func testNamesOfLensesAreNextToBars() throws {
+        driver = try Driver { try LargeLibrary.fill($0.library.catalog, $0.library.userStore, count: 230) }
+        try driver.menu("表示", "統計")
+        let chart = try driver.find("histogram-lens")
+        driver.pump(0.5)
+        driver.attachScreenshot("lenses")
+        for name in ["NIKKOR Z 180-600mm f/5.6-6.3 VR", "NIKKOR Z 24-70mm f/2.8 S", "NIKKOR Z 35mm f/1.8 S", "NIKKOR Z 50mm f/1.8 S"] {
+            let row = try XCTUnwrap(chart.first { $0.label == name }, name).frame
+            let names = NSRect(x: row.minX - 150, y: row.minY, width: 100, height: row.height)
+            XCTAssertTrue(try driver.isDrawn(in: names.insetBy(dx: 0, dy: row.height / 2 - 1)), "\(name) is not at the center of the bar")
+            XCTAssertFalse(try driver.isDrawn(in: names.offsetBy(dx: 0, dy: row.height / 2).insetBy(dx: 0, dy: row.height / 2 - 1)), "\(name) is between the bars")
+        }
+    }
+}

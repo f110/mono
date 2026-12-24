@@ -1,0 +1,161 @@
+import AppKit
+import SiftLibrary
+import SiftLibraryTest
+import SiftXMP
+import XCTest
+
+/// Edits the metadata, which is written to the sidecars.
+@MainActor
+final class EditTest: ScenarioTestCase {
+    // MARK: Edit
+
+    func testRating() throws {
+        try launch()
+        try select("wide.NEF")
+        try driver.press("rating-4")
+        try driver.wait("the sidecar is not written") { (try? sidecar("trip/wide.NEF").rating) == 4 }
+        driver.key("5", code: 23, modifiers: .command)
+        try driver.wait("the shortcut doesn't work") { (try? sidecar("trip/wide.NEF").rating) == 5 }
+        try driver.press("facet-rating-5")
+        try driver.waitForNames(["wide.NEF"])
+    }
+
+    func testBatchEdit() throws {
+        try launch()
+        try driver.menu("編集", "すべてを選択")
+        try driver.wait("all photos are not selected") { driver.model.selectedPhotos.count == 4 }
+        try driver.choose("ブルー", from: "label")
+        try driver.input("旅行|京都", to: "add-keyword")
+        for path in ["trip/wide.NEF", "trip/tele.NEF", "home/night.JPG", "home/old.JPG"] {
+            try driver.wait("the sidecar of \(path) is not written") {
+                let values = try? sidecar(path)
+                return values?.label == "Blue" && values?.hierarchicalKeywords == ["旅行|京都"]
+            }
+        }
+        try driver.press("remove-keyword-旅行|京都")
+        try driver.wait("the keyword is not removed") { (try? sidecar("home/old.JPG").keywords) == [] }
+    }
+
+    /// The inspector only has the details of some of the photos.
+    func testBatchEditOfManyPhotos() throws {
+        driver = try Driver { fixture in
+            try LargeLibrary.fill(fixture.library.catalog, fixture.library.userStore, count: 230)
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+            // The photos are kept because the volume is offline.
+            fixture.volumes.unmount("disk")
+            try fixture.library.edit(Array(1...230), SidecarEdit(rating: 3, label: .set("Blue"), addedKeywords: ["共通"]))
+            try fixture.library.edit(Array(1...200), SidecarEdit(addedKeywords: ["一部"]))
+            try fixture.library.edit(Array(201...230), SidecarEdit(rating: 5, label: .set("Red")))
+        }
+        try driver.wait("the photos are not shown") { !driver.visibleNames.isEmpty }
+        try driver.menu("編集", "すべてを選択")
+        _ = try driver.find("remove-keyword-共通")
+        XCTAssertNil(driver.element("remove-keyword-一部"))
+        XCTAssertEqual(driver.element("label")?.value, "なし")
+        try driver.press("rating-3")
+        var query = SearchQuery()
+        query.facets[.rating] = ["3"]
+        try driver.wait("the ratings are not the same") { (try? driver.model.library.catalog.count(query)) == 230 }
+    }
+
+    /// The rated photos disappear from the list one after another.
+    func testRatingOfUnratedPhotosInViewer() throws {
+        try launch()
+        try driver.press("facet-rating-0")
+        driver.click(try driver.position(of: "wide.NEF"), count: 2)
+        _ = try driver.find("viewer")
+        driver.key("3", code: 20, modifiers: .command)
+        try driver.wait("the photo doesn't disappear from the list") { driver.model.ids.count == 3 }
+        XCTAssertEqual(driver.element("viewer")?.label, "wide.NEF")
+        driver.key("5", code: 23, modifiers: .command)
+        try driver.wait("the opened photo can't be edited again") { (try? sidecar("trip/wide.NEF").rating) == 5 }
+        try driver.wait("the inspector doesn't show the opened photo") { driver.model.selectedPhotos.map(\.values.rating) == [5] }
+
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not shown") { driver.element("viewer")?.label == "night.JPG" }
+        driver.key("2", code: 19, modifiers: .command)
+        try driver.wait("the photo doesn't disappear from the list") { driver.model.ids.count == 2 }
+        driver.arrow(NSLeftArrowFunctionKey, code: 123)
+        try driver.wait("the previous photo is not shown") { driver.element("viewer")?.label == "tele.NEF" }
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not shown") { driver.element("viewer")?.label == "old.JPG" }
+        driver.key("1", code: 18, modifiers: .command)
+        try driver.wait("the photo doesn't disappear from the list") { driver.model.ids.count == 1 }
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        XCTAssertEqual(driver.element("viewer")?.label, "old.JPG")
+
+        driver.key("\u{1b}", code: 53)
+        try driver.waitForNames(["tele.NEF"])
+        XCTAssertEqual(driver.model.selection, [], "the photo which is not in the list is selected")
+    }
+
+    func testOpenedPhotoIsRemoved() throws {
+        try launch()
+        driver.click(try driver.position(of: "wide.NEF"), count: 2)
+        _ = try driver.find("viewer")
+        for name in ["wide.NEF", "wide.JPG"] {
+            try FileManager.default.removeItem(at: driver.fixture.disk.appendingPathComponent("trip/\(name)"))
+        }
+        try driver.wait("the photo doesn't disappear from the list") { driver.model.ids.count == 3 }
+        XCTAssertEqual(driver.model.selection, [])
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not shown") { driver.element("viewer")?.label == "night.JPG" }
+    }
+
+    func testEditsBeforeQuitAreApplied() throws {
+        try launch()
+        try driver.menu("編集", "すべてを選択")
+        for index in 0..<50 {
+            driver.model.edit(SidecarEdit(rating: index % 6))
+            driver.model.setTag(name: "n", value: .number(Double(index)))
+        }
+        let library = driver.model.library
+        driver.delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        for photo in try library.catalog.photos(Array(driver.model.ids)) {
+            XCTAssertEqual(photo.values.rating, 1, photo.name)
+            XCTAssertEqual(try library.userStore.tags(of: photo.id), ["n": .number(49)], photo.name)
+        }
+    }
+
+    func testTag() throws {
+        try launch()
+        try select("wide.NEF")
+        try driver.input("点数", to: "tag-name")
+        try driver.choose("数値", from: "tag-kind")
+        try driver.input("80", to: "tag-value")
+        _ = try driver.find("remove-tag-点数")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: driver.fixture.disk.appendingPathComponent("trip/wide.NEF.xmp").path))
+        try driver.press("facet-tag-点数")
+        try driver.waitForNames(["wide.NEF"])
+    }
+
+    func testExternalChange() throws {
+        try launch()
+        try Sidecar.write([SidecarEdit(rating: 3)], to: driver.fixture.disk.appendingPathComponent("trip/tele.NEF.xmp"))
+        _ = try driver.find("facet-rating-3")
+        try driver.press("facet-rating-3")
+        try driver.waitForNames(["tele.NEF"])
+    }
+
+    // MARK: Offline
+
+    func testOfflineVolume() throws {
+        try launch()
+        driver.fixture.volumes.unmount("disk")
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didUnmountNotification, object: nil)
+        try driver.input("400", to: "focalLength-min")
+        try driver.waitForNames(["tele.NEF"])
+        try select("tele.NEF")
+        driver.key("\r", code: 36)
+        try driver.wait("the thumbnail is not shown") { driver.element("viewer")?.value == "600x400" }
+        driver.key("\u{1b}", code: 53)
+        try driver.press("rating-2")
+        XCTAssertEqual(try driver.find("pending-writes").value, "書き込み待ち 1枚")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: driver.fixture.disk.appendingPathComponent("trip/tele.NEF.xmp").path))
+
+        driver.fixture.volumes.mount("disk", at: driver.fixture.disk)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didMountNotification, object: nil)
+        try driver.wait("the sidecar is not written after the volume is mounted") { (try? sidecar("trip/tele.NEF").rating) == 2 }
+        try driver.wait("the message remains") { driver.element("pending-writes") == nil }
+    }
+}
