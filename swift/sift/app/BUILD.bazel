@@ -8,6 +8,7 @@ swift_library(
         "Format.swift",
         "ImageLoader.swift",
         "InspectorView.swift",
+        "MapViewController.swift",
         "SidebarView.swift",
     ],
     features = ["swift.enable_v6"],

@@ -649,6 +649,10 @@ final class LibraryTest: XCTestCase {
         var query = SearchQuery()
         query.region = Region(south: 30, north: 40, west: 130, east: 140)
         XCTAssertEqual(try library.catalog.mapCells(query, region: world, cellSize: 90).map(\.count), [1])
+        for cell in try library.catalog.mapCells(SearchQuery(), region: world, cellSize: 90) {
+            query.region = cell.region
+            XCTAssertEqual(try library.catalog.count(query), cell.count)
+        }
         let bounds = try XCTUnwrap(try library.catalog.boundingRegion(SearchQuery()))
         XCTAssertEqual(bounds.south, -17.8, accuracy: 0.001)
         XCTAssertEqual(bounds.north, 43.06, accuracy: 0.001)

@@ -42,8 +42,8 @@ public struct MapCell: Hashable, Sendable {
     /// The center of the photos.
     public let latitude: Double
     public let longitude: Double
-    /// One of the photos.
-    public let photoID: Int64
+    /// The smallest region which contains the photos.
+    public let region: Region
     /// It is only available when the cell has one photo.
     public let direction: Double?
 }
@@ -253,15 +253,17 @@ public final class Catalog: @unchecked Sendable {
             return query.condition()
         }
         let sql = """
-            SELECT count(*), avg(photos.latitude), avg(photos.longitude), max(photos.id), max(photos.direction)
+            SELECT count(*), avg(photos.latitude), avg(photos.longitude), max(photos.direction),
+                min(photos.latitude), max(photos.latitude), min(photos.longitude), max(photos.longitude)
             FROM photos WHERE \(condition)\(selection.map { " AND \($0.0)" } ?? "")
             GROUP BY CAST(floor(photos.latitude / ?) AS INTEGER), CAST(floor(photos.longitude / ?) AS INTEGER)
             """
         return try read {
             try $0.query(sql, parameters + (selection?.1 ?? []) + [cellSize, cellSize]) { row in
                 MapCell(
-                    count: row.int(0), latitude: row.double(1), longitude: row.double(2), photoID: row.int64(3),
-                    direction: row.int(0) == 1 ? row.optionalDouble(4) : nil)
+                    count: row.int(0), latitude: row.double(1), longitude: row.double(2),
+                    region: Region(south: row.double(4), north: row.double(5), west: row.double(6), east: row.double(7)),
+                    direction: row.int(0) == 1 ? row.optionalDouble(3) : nil)
             }
         }
     }
