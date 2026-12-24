@@ -1,0 +1,11 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+
+swift_library(
+    name = "imagetest",
+    testonly = True,
+    srcs = ["Fixture.swift"],
+    features = ["swift.enable_v6"],
+    module_name = "SiftImageTest",
+    visibility = ["//swift/sift:__subpackages__"],
+    deps = ["//swift/sift/image"],
+)

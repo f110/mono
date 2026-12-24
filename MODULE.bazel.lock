@@ -769,7 +769,7 @@
     },
     "@@rules_rust+//crate_universe:extension.bzl%crate": {
       "general": {
-        "bzlTransitiveDigest": "Oyg3FlJU3ppia3yCC071std5omG7QxTc/o4st4URGf8=",
+        "bzlTransitiveDigest": "ByrdvSMUu8FQPi6NgwiShFDbtPKLNiwiil4yySPWrZ4=",
         "usagesDigest": "x0vrCWeHpY81Qjj7vEW+k03YwVf1a+fL0Y9237dy0E4=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
@@ -1096,11 +1096,6 @@
           ],
           [
             "rules_cc+",
-            "bazel_features",
-            "bazel_features+"
-          ],
-          [
-            "rules_cc+",
             "bazel_tools",
             "bazel_tools"
           ],
@@ -1149,7 +1144,7 @@
     },
     "@@rules_rust+//crate_universe/private:internal_extensions.bzl%cu_nr": {
       "general": {
-        "bzlTransitiveDigest": "gTRKmfv9fRkRv0zo3Vn9agJxhiAiKM/9I9wbOXZ/uEY=",
+        "bzlTransitiveDigest": "TF0NuKUekNbonZbLKxkgzrvM5N32l4L5GNJOe5C257E=",
         "usagesDigest": "tG3p3Nb5XxC7vWY/bcKdb//g0HoAxpxxH3F5/jBVlk4=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
@@ -1240,11 +1235,6 @@
             "bazel_features+",
             "bazel_features_version",
             "bazel_features++version_extension+bazel_features_version"
-          ],
-          [
-            "rules_cc+",
-            "bazel_features",
-            "bazel_features+"
           ],
           [
             "rules_cc+",

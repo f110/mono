@@ -1,0 +1,54 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//build/rules/swift:def.bzl", "swift_test")
+
+# The table of the lenses is maintained by ExifTool. Update the version of the archive to support new lenses.
+genrule(
+    name = "gen_lens_table",
+    srcs = ["@exiftool_nikon//file"],
+    outs = ["LensTable.swift"],
+    cmd = """awk '
+        BEGIN { print "let lensTableText = #\\"\\"\\""; quote = sprintf("%c", 39) }
+        /^%nikonLensIDs = \\(/ { mount = "F"; next }
+        /^%Image::ExifTool::Nikon::LensData0800 = \\(/ { z = 1 }
+        z && /Name => .LensID.,/ { mount = "Z"; next }
+        /^\\);/ || (mount == "Z" && /^        },/) { mount = ""; next }
+        mount == "" || /^ *#/ { next }
+        mount == "F" && $$0 !~ "^ *" quote "[0-9A-F][0-9A-F] " { next }
+        mount == "Z" && $$0 !~ "^ *[0-9]+ => " quote { next }
+        {
+            split($$0, columns, " => ")
+            id = columns[1]
+            gsub("[ ]*" quote "|^ +| +$$", "", id)
+            name = columns[2]
+            sub("^" quote, "", name)
+            sub(quote ",.*$$", "", name)
+            print (mount == "Z" ? "Z:" : "") id "\\t" name
+        }
+        END { print "\\"\\"\\"#" }
+    ' $< > $@""",
+)
+
+swift_library(
+    name = "image",
+    srcs = [
+        "ByteReader.swift",
+        "HEIF.swift",
+        "ImageFile.swift",
+        "NikonMakerNote.swift",
+        "TIFF.swift",
+        ":gen_lens_table",
+    ],
+    features = ["swift.enable_v6"],
+    module_name = "SiftImage",
+    visibility = ["//swift/sift:__subpackages__"],
+)
+
+swift_test(
+    name = "image_test",
+    size = "small",
+    srcs = ["ImageFileTest.swift"],
+    deps = [
+        ":image",
+        "//swift/sift/image/imagetest",
+    ],
+)

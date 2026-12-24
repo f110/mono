@@ -284,6 +284,13 @@ http_file(
     urls = ["https://github.com/buchgr/bazel-remote/releases/download/v2.6.1/bazel-remote-2.6.1-linux-amd64"],
 )
 
+http_file(
+    name = "exiftool_nikon",
+    downloaded_file_path = "Nikon.pm",
+    sha256 = "df591d56a832f4af9009ed411ae2418f5ecf09545dcc2f74d6d2737a77db54c5",
+    urls = ["https://raw.githubusercontent.com/exiftool/exiftool/13.71/lib/Image/ExifTool/Nikon.pm"],
+)
+
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
