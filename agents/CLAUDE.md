@@ -23,7 +23,7 @@
     - 該当する space がない場合は起動せずに人間に伝える
     - tab は新しく採番する。`tb` + 16バイトの乱数の hex (例: `tb$(openssl rand -hex 16)`)
     - `hc run --bg --name ticket-<N> --cwd <jj workspaceのパス> --label repo=<repo> --label ticket=<N> --label herdr.space=<space> --label herdr.tab=<tab> --no-parent --outlive-parent claude`
-5. プロンプトを送る: `hc send ticket-<N> "#<N> に対応してください。コミットとIN_REVIEWへの変更後も終了せず、Codexelのレビューが完了するまで対応を続けてください。返答が必要なコメントのないレビューが完了したら終了してください。" --wait --timeout 60`
+5. プロンプトを送る: `hc send ticket-<N> "#<N> に対応してください。" --wait --timeout 60`
 6. 人間に、どのチケットをどのリポジトリのどのエージェントに振ったかを短く報告する
 
 ## レビュー
