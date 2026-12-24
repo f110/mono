@@ -291,6 +291,13 @@ http_file(
     urls = ["https://raw.githubusercontent.com/exiftool/exiftool/13.71/lib/Image/ExifTool/Nikon.pm"],
 )
 
+http_file(
+    name = "japanese_addresses",
+    downloaded_file_path = "japanese_addresses.csv",
+    sha256 = "e97dc0e334dd96cf5d6017a10e5c54fd44f143551528d1fcff7373bcfe1fb88f",
+    urls = ["https://raw.githubusercontent.com/geolonia/japanese-addresses/384a5b52472363416275ac6c3e30a678b6b1252d/data/latest.csv"],
+)
+
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
@@ -306,4 +313,12 @@ http_archive(
     sha256 = "8279672f8652f41632315e9375e54c989bd05f7f668e37fb79cf6377ce0fd35b",
     strip_prefix = "packages/jaeger-ui/build",
     urls = ["https://github.com/jaegertracing/jaeger-ui/releases/download/v2.14.1/assets.tar.gz"],
+)
+
+http_archive(
+    name = "geonames_cities",
+    build_file_content = '''filegroup(name = "files", srcs = ["cities.json", "admin1.json"], visibility = ["//visibility:public"])''',
+    sha256 = "212a63794a465757634675b023363f772d2b2321eb397ba9b93ad8fa2bbdcb5d",
+    strip_prefix = "package",
+    urls = ["https://registry.npmjs.org/cities.json/-/cities.json-1.1.67.tgz"],
 )

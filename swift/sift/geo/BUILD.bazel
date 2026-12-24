@@ -1,0 +1,46 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//build/rules/swift:def.bzl", "swift_test")
+
+genrule(
+    name = "places",
+    srcs = [
+        "places.sql",
+        "@geonames_cities//:files",
+        "@japanese_addresses//file",
+    ],
+    outs = ["places.sqlite"],
+    cmd = """
+        for f in $(locations @geonames_cities//:files); do cp $$f $(@D)/; done
+        root=$$PWD
+        cd $(@D)
+        /usr/bin/sqlite3 places.sqlite \\
+            ".import --csv $$root/$(location @japanese_addresses//file) addresses" \\
+            "CREATE TABLE regions AS SELECT value ->> 'code' AS code, value ->> 'name' AS name FROM json_each(CAST(readfile('admin1.json') AS TEXT))" \\
+            "CREATE UNIQUE INDEX regions_code ON regions (code)" \\
+            ".read $$root/$(location places.sql)"
+    """,
+    visibility = ["//swift/sift:__subpackages__"],
+)
+
+swift_library(
+    name = "geo",
+    srcs = [
+        "ReverseGeocoder.swift",
+        "Sun.swift",
+    ],
+    features = ["swift.enable_v6"],
+    module_name = "SiftGeo",
+    visibility = ["//swift/sift:__subpackages__"],
+    deps = ["//swift/sift/sqlite"],
+)
+
+swift_test(
+    name = "geo_test",
+    size = "small",
+    srcs = ["GeoTest.swift"],
+    resources = [":places"],
+    deps = [
+        ":geo",
+        "//swift/sift/sqlite",
+    ],
+)
