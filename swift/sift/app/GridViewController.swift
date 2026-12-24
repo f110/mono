@@ -1,0 +1,423 @@
+import AppKit
+import Quartz
+import SiftLibrary
+import SiftXMP
+
+/// The layout of the cells with the same size. The position is calculated from the index, so that it doesn't depend on the number of the photos.
+final class GridLayout: NSCollectionViewLayout {
+    static let spacing = 8.0
+
+    var itemWidth = 180.0 {
+        didSet { if itemWidth != oldValue { invalidateLayout() } }
+    }
+
+    private(set) var columns = 1
+    private var itemSize = NSSize.zero
+    private var count = 0
+    private var width = 0.0
+
+    override func prepare() {
+        guard let collectionView else { return }
+        width = Double((collectionView.enclosingScrollView?.contentSize ?? collectionView.bounds.size).width)
+        count = collectionView.numberOfSections > 0 ? collectionView.numberOfItems(inSection: 0) : 0
+        columns = max(1, Int((width - Self.spacing) / (itemWidth + Self.spacing)))
+        let actualWidth = ((width - Self.spacing) / Double(columns) - Self.spacing).rounded(.down)
+        itemSize = NSSize(width: actualWidth, height: (actualWidth * 0.75).rounded() + PhotoCell.captionHeight)
+    }
+
+    override var collectionViewContentSize: NSSize {
+        let rows = (count + columns - 1) / columns
+        return NSSize(width: width, height: Double(rows) * (itemSize.height + Self.spacing) + Self.spacing)
+    }
+
+    override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
+        guard count > 0, rect.maxY > 0 else { return [] }
+        let rowHeight = itemSize.height + Self.spacing
+        let first = max(0, Int((rect.minY - Self.spacing) / rowHeight)) * columns
+        let last = min(count, (Int(rect.maxY / rowHeight) + 1) * columns)
+        guard first < last else { return [] }
+        return (first..<last).map { attributes(at: $0) }
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
+        indexPath.item < count ? attributes(at: indexPath.item) : nil
+    }
+
+    override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
+        collectionView?.enclosingScrollView.map { Double($0.contentSize.width) != width } ?? false
+    }
+
+    private func attributes(at index: Int) -> NSCollectionViewLayoutAttributes {
+        let result = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: index, section: 0))
+        result.frame = NSRect(
+            x: Self.spacing + Double(index % columns) * (itemSize.width + Self.spacing),
+            y: Self.spacing + Double(index / columns) * (itemSize.height + Self.spacing), width: itemSize.width, height: itemSize.height)
+        return result
+    }
+}
+
+/// The view of the photo in the grid. The layers are updated directly to keep scrolling smooth.
+final class PhotoCell: NSView {
+    static let captionHeight = 34.0
+
+    private let imageLayer = CALayer()
+    private let labelLayer = CALayer()
+    private let nameField = NSTextField(labelWithString: "")
+    private let detailField = NSTextField(labelWithString: "")
+
+    var isSelected = false {
+        didSet { needsDisplay = true }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        imageLayer.contentsGravity = .resizeAspect
+        imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        labelLayer.cornerRadius = 4
+        labelLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull()]
+        layer?.addSublayer(imageLayer)
+        layer?.addSublayer(labelLayer)
+        for field in [nameField, detailField] {
+            field.font = .systemFont(ofSize: 11)
+            field.lineBreakMode = .byTruncatingMiddle
+            addSubview(field)
+        }
+        detailField.textColor = .secondaryLabelColor
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = isSelected ? NSColor.selectedContentBackgroundColor.cgColor : nil
+        imageLayer.backgroundColor = imageLayer.contents == nil ? NSColor.quaternarySystemFill.cgColor : nil
+        nameField.textColor = isSelected ? .alternateSelectedControlTextColor : .labelColor
+        detailField.textColor = isSelected ? .alternateSelectedControlTextColor : .secondaryLabelColor
+    }
+
+    override func layout() {
+        super.layout()
+        let caption = Self.captionHeight
+        imageLayer.frame = NSRect(x: 4, y: caption, width: bounds.width - 8, height: bounds.height - caption - 4)
+        nameField.frame = NSRect(x: 4, y: 17, width: bounds.width - 20, height: 15)
+        detailField.frame = NSRect(x: 4, y: 2, width: bounds.width - 8, height: 15)
+        labelLayer.frame = NSRect(x: bounds.width - 14, y: 20, width: 8, height: 8)
+        imageLayer.contentsScale = window?.backingScaleFactor ?? 2
+    }
+
+    func clear() {
+        imageLayer.contents = nil
+        labelLayer.isHidden = true
+        nameField.stringValue = ""
+        detailField.stringValue = ""
+        setAccessibilityIdentifier(nil)
+    }
+
+    func show(_ photo: Photo, _ image: CGImage?) {
+        imageLayer.contents = image
+        nameField.stringValue = photo.companions.isEmpty ? photo.name : "\(photo.name) + \(photo.companions.count)"
+        detailField.stringValue = Format.stars(photo.values.rating)
+        labelLayer.isHidden = photo.values.label == nil
+        labelLayer.backgroundColor = photo.values.label.map { Format.color(ofLabel: $0).cgColor }
+        setAccessibilityIdentifier("photo-\(photo.name)")
+        setAccessibilityLabel("\(photo.name) \(Format.stars(photo.values.rating))")
+        setAccessibilityValue(image == nil ? "loading" : "loaded")
+        needsDisplay = true
+    }
+}
+
+final class PhotoItem: NSCollectionViewItem {
+    static let identifier = NSUserInterfaceItemIdentifier("PhotoItem")
+
+    private var operation: Operation?
+
+    var cell: PhotoCell { view as! PhotoCell }
+
+    override func loadView() {
+        view = PhotoCell()
+    }
+
+    override var isSelected: Bool {
+        didSet { cell.isSelected = isSelected }
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        operation?.cancel()
+        operation = nil
+        cell.clear()
+    }
+
+    /// The current image is kept until the new image is loaded.
+    func load(_ id: Int64, size: ThumbnailStore.Size, loader: ImageLoader) {
+        operation?.cancel()
+        operation = loader.loadThumbnail(of: id, size: size) { [weak self] photo, image in
+            self?.cell.show(photo, image)
+        }
+    }
+}
+
+final class PhotoCollectionView: NSCollectionView {
+    var onOpen: ((_ index: Int) -> Void)?
+    var onQuickLook: (() -> Void)?
+    var onMove: ((_ columns: Int, _ rows: Int, _ extends: Bool) -> Void)?
+    var menuForItem: ((IndexPath) -> NSMenu?)?
+
+    override func keyDown(with event: NSEvent) {
+        let extends = event.modifierFlags.contains(.shift)
+        switch event.specialKey {
+        case .leftArrow: onMove?(-1, 0, extends)
+        case .rightArrow: onMove?(1, 0, extends)
+        case .upArrow: onMove?(0, -1, extends)
+        case .downArrow: onMove?(0, 1, extends)
+        case .carriageReturn, .enter: selectionIndexPaths.map(\.item).min().map { onOpen?($0) }
+        default:
+            if event.charactersIgnoringModifiers == " " {
+                onQuickLook?()
+                return
+            }
+            super.keyDown(with: event)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        if event.clickCount == 2, let indexPath = indexPathForItem(at: convert(event.locationInWindow, from: nil)) {
+            onOpen?(indexPath.item)
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let indexPath = indexPathForItem(at: convert(event.locationInWindow, from: nil)) else { return nil }
+        return menuForItem?(indexPath)
+    }
+}
+
+/// Shows the photos in the virtualized grid.
+final class GridViewController: NSViewController, NSCollectionViewDataSource, NSCollectionViewDelegate, @preconcurrency QLPreviewPanelDataSource,
+    @preconcurrency QLPreviewPanelDelegate
+{
+    let collectionView = PhotoCollectionView()
+
+    private let model: BrowserModel
+    private let loader: ImageLoader
+    private let layout = GridLayout()
+    private var ids: [Int64] = []
+    /// The position from which the selection is extended.
+    private var anchor = 0
+    private var cursor = 0
+    private var previewURLs: [URL] = []
+
+    init(model: BrowserModel, loader: ImageLoader) {
+        self.model = model
+        self.loader = loader
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func loadView() {
+        collectionView.collectionViewLayout = layout
+        collectionView.register(PhotoItem.self, forItemWithIdentifier: PhotoItem.identifier)
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.isSelectable = true
+        collectionView.allowsMultipleSelection = true
+        collectionView.backgroundColors = [.underPageBackgroundColor]
+        collectionView.setDraggingSourceOperationMask(.copy, forLocal: false)
+        collectionView.setAccessibilityIdentifier("grid")
+        // The selection is updated too because the collection view updates it after the event of the mouse is handled.
+        collectionView.onOpen = { [weak self] index in self.map { $0.model.open($0.ids[index]) } }
+        collectionView.onQuickLook = { [weak self] in self?.toggleQuickLook() }
+        collectionView.onMove = { [weak self] in self?.move(columns: $0, rows: $1, extends: $2) }
+        collectionView.menuForItem = { [weak self] in self?.menu(for: $0) }
+        let scrollView = NSScrollView()
+        scrollView.documentView = collectionView
+        scrollView.hasVerticalScroller = true
+        view = scrollView
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        trackChanges { [weak self] in
+            guard let self else { return }
+            _ = model.revision
+            layout.itemWidth = model.thumbnailWidth
+            update(model.ids)
+        }
+        trackChanges { [weak self] in
+            guard let self else { return }
+            show(selection: model.selection)
+        }
+    }
+
+    private func update(_ newIDs: [Int64]) {
+        loader.invalidateThumbnails()
+        if newIDs == ids {
+            for indexPath in collectionView.indexPathsForVisibleItems() {
+                (collectionView.item(at: indexPath) as? PhotoItem)?.load(ids[indexPath.item], size: thumbnailSize, loader: loader)
+            }
+            return
+        }
+        let ends = [anchor, cursor].map { ids.indices.contains($0) ? ids[$0] : nil }
+        ids = newIDs
+        collectionView.reloadData()
+        // The grid isn't scrolled because the selection doesn't change.
+        let indexPaths = indexPaths(of: model.selection)
+        collectionView.selectionIndexPaths = indexPaths
+        // The end of the selection whose photo disappeared is moved to the rest of the selection.
+        let (first, last) = (indexPaths.min()?.item ?? 0, indexPaths.max()?.item ?? 0)
+        let isForward = anchor <= cursor
+        anchor = ends[0].flatMap(ids.firstIndex(of:)) ?? (isForward ? first : last)
+        cursor = ends[1].flatMap(ids.firstIndex(of:)) ?? (isForward ? last : first)
+    }
+
+    private func indexPaths(of selection: Set<Int64>) -> Set<IndexPath> {
+        selection.isEmpty ? [] : Set(ids.indices.filter { selection.contains(ids[$0]) }.map { IndexPath(item: $0, section: 0) })
+    }
+
+    private var thumbnailSize: ThumbnailStore.Size {
+        let pixels = model.thumbnailWidth * (view.window?.backingScaleFactor ?? 2)
+        return pixels > Double(ThumbnailStore.Size.small.rawValue) * 1.5 ? .large : .small
+    }
+
+    // MARK: Selection
+
+    private func show(selection: Set<Int64>) {
+        let current = Set(collectionView.selectionIndexPaths.compactMap { ids.indices.contains($0.item) ? ids[$0.item] : nil })
+        guard current != selection else { return }
+        let indexPaths = indexPaths(of: selection)
+        collectionView.selectionIndexPaths = indexPaths
+        if indexPaths.count == 1, let index = indexPaths.first?.item {
+            anchor = index
+            cursor = index
+            collectionView.scrollToItems(at: indexPaths, scrollPosition: .nearestHorizontalEdge)
+            scrollToVisible(index)
+        }
+    }
+
+    private func scrollToVisible(_ index: Int) {
+        guard let frame = layout.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame else { return }
+        collectionView.scrollToVisible(frame.insetBy(dx: 0, dy: -GridLayout.spacing))
+    }
+
+    private func selectionDidChange() {
+        let indexPaths = collectionView.selectionIndexPaths
+        if indexPaths.count == 1, let index = indexPaths.first?.item {
+            anchor = index
+            cursor = index
+        }
+        model.selection = Set(indexPaths.map { ids[$0.item] })
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            reloadQuickLook()
+        }
+    }
+
+    private func move(columns: Int, rows: Int, extends: Bool) {
+        guard !ids.isEmpty else { return }
+        let next = collectionView.selectionIndexPaths.isEmpty ? 0 : cursor + columns + rows * layout.columns
+        guard ids.indices.contains(next) else { return }
+        cursor = next
+        if !extends || collectionView.selectionIndexPaths.isEmpty {
+            anchor = next
+        }
+        collectionView.selectionIndexPaths = Set((min(anchor, cursor)...max(anchor, cursor)).map { IndexPath(item: $0, section: 0) })
+        scrollToVisible(next)
+        model.selection = Set(collectionView.selectionIndexPaths.map { ids[$0.item] })
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            reloadQuickLook()
+        }
+    }
+
+    private func menu(for indexPath: IndexPath) -> NSMenu? {
+        if !collectionView.selectionIndexPaths.contains(indexPath) {
+            collectionView.selectionIndexPaths = [indexPath]
+            selectionDidChange()
+        }
+        return MainMenu.photoMenu()
+    }
+
+    // MARK: NSCollectionViewDataSource
+
+    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
+        ids.count
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
+        let item = collectionView.makeItem(withIdentifier: PhotoItem.identifier, for: indexPath) as! PhotoItem
+        item.load(ids[indexPath.item], size: thumbnailSize, loader: loader)
+        return item
+    }
+
+    // MARK: NSCollectionViewDelegate
+
+    func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+        selectionDidChange()
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        selectionDidChange()
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> (any NSPasteboardWriting)? {
+        guard let photo = try? model.library.catalog.photos([ids[indexPath.item]]).first else { return nil }
+        return model.library.url(of: photo) as NSURL?
+    }
+
+    // MARK: Quick Look
+
+    private func toggleQuickLook() {
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible {
+            panel.orderOut(nil)
+        } else {
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func reloadQuickLook() {
+        let ids = collectionView.selectionIndexPaths.sorted().map { self.ids[$0.item] }
+        previewURLs = ((try? model.library.catalog.photos(ids)) ?? []).compactMap(model.library.url(of:))
+        QLPreviewPanel.shared().reloadData()
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            let panel = QLPreviewPanel.shared()!
+            panel.dataSource = self
+            panel.delegate = self
+            reloadQuickLook()
+        }
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated { previewURLs = [] }
+    }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        previewURLs.count
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        previewURLs[index] as NSURL
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard event.type == .keyDown else { return false }
+        collectionView.keyDown(with: event)
+        return true
+    }
+}

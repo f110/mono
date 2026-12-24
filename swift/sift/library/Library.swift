@@ -142,6 +142,18 @@ public final class Library: Sendable {
         resolver.url(of: photo.location)
     }
 
+    /// Returns the URLs of the photos in the order of the IDs. The photos in the volumes which are offline are skipped.
+    public func urls(of ids: [Int64]) throws -> [URL] {
+        let locations = try catalog.locations(of: ids)
+        let mountPoints = Dictionary(uniqueKeysWithValues: Set(locations.map(\.volume)).map { ($0, resolver.mountPoint(of: $0)) })
+        return locations.compactMap { mountPoints[$0.volume]??.appendingPathComponent($0.path, isDirectory: false) }
+    }
+
+    /// Whether the volumes of some of the photos are mounted.
+    public func hasOnlinePhoto(_ ids: [Int64]) throws -> Bool {
+        try catalog.volumes(of: ids).contains { resolver.mountPoint(of: $0) != nil }
+    }
+
     // MARK: Editing
 
     /// Applies the change to the photos immediately and writes it to the sidecars in the background.

@@ -1,14 +1,21 @@
+load("@rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_swift//swift:swift.bzl", "swift_library")
-load("//build/rules/swift:def.bzl", "swift_test")
+load("//build/rules/swift:def.bzl", "MINIMUM_OS_VERSION", "swift_test")
 
 swift_library(
     name = "app",
     srcs = [
+        "AppDelegate.swift",
         "BrowserModel.swift",
         "Format.swift",
+        "GridViewController.swift",
         "ImageLoader.swift",
         "InspectorView.swift",
+        "MainMenu.swift",
+        "MainWindowController.swift",
         "MapViewController.swift",
+        "PhotoViewController.swift",
+        "SettingsView.swift",
         "SidebarView.swift",
         "StatisticsView.swift",
     ],
@@ -20,6 +27,23 @@ swift_library(
         "//swift/sift/library",
         "//swift/sift/xmp",
     ],
+)
+
+swift_library(
+    name = "main",
+    srcs = ["main.swift"],
+    features = ["swift.enable_v6"],
+    module_name = "SiftMain",
+    deps = [":app"],
+)
+
+macos_application(
+    name = "Sift",
+    bundle_id = "dev.f110.sift",
+    infoplists = ["Info.plist"],
+    minimum_os_version = MINIMUM_OS_VERSION,
+    resources = ["//swift/sift/geo:places"],
+    deps = [":main"],
 )
 
 swift_test(

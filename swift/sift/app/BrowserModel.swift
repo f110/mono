@@ -222,13 +222,18 @@ public final class BrowserModel {
         }
     }
 
+    /// Shows the photo in the whole window. Only this photo is edited while it is shown.
+    public func open(_ id: Int64) {
+        selection = [id]
+        openedID = id
+    }
+
     /// Shows the photo next to the opened photo. The photo which isn't in the IDs anymore is between the photos around its former position.
     public func openNeighbor(offset: Int) {
         guard let openedID else { return }
         let index = ids.firstIndex(of: openedID).map { $0 + offset } ?? (offset > 0 ? openedPosition + offset - 1 : openedPosition + offset)
         guard ids.indices.contains(index) else { return }
-        self.openedID = ids[index]
-        selection = [ids[index]]
+        open(ids[index])
     }
 
     // MARK: Editing

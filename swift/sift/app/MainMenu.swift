@@ -1,0 +1,105 @@
+import AppKit
+
+/// The actions are implemented by the responders.
+@MainActor
+@objc protocol PhotoActions {
+    func openPhoto(_ sender: Any?)
+    func openInEditor(_ sender: Any?)
+    func revealInFinder(_ sender: Any?)
+    func setRating(_ sender: NSMenuItem)
+    func setLabel(_ sender: NSMenuItem)
+    func showMode(_ sender: NSMenuItem)
+    func saveSmartAlbum(_ sender: Any?)
+    func focusSearch(_ sender: Any?)
+}
+
+@MainActor
+enum MainMenu {
+    static func make() -> NSMenu {
+        let menu = NSMenu()
+        add(
+            to: menu, title: "Sift",
+            [
+                NSMenuItem(title: "Siftについて", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
+                .separator(),
+                NSMenuItem(title: "設定…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ","),
+                .separator(),
+                NSMenuItem(title: "Siftを隠す", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+                NSMenuItem(title: "Siftを終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+            ])
+        add(
+            to: menu, title: "ファイル",
+            [
+                NSMenuItem(title: "フォルダを追加…", action: #selector(AppDelegate.addFolder(_:)), keyEquivalent: "o"),
+                NSMenuItem(title: "スマートアルバムとして保存…", action: #selector(PhotoActions.saveSmartAlbum(_:)), keyEquivalent: "s"),
+                .separator(),
+                NSMenuItem(title: "ウインドウを閉じる", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+            ])
+        add(
+            to: menu, title: "編集",
+            [
+                NSMenuItem(title: "取り消す", action: Selector(("undo:")), keyEquivalent: "z"),
+                NSMenuItem(title: "やり直す", action: Selector(("redo:")), keyEquivalent: "Z"),
+                .separator(),
+                NSMenuItem(title: "カット", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+                NSMenuItem(title: "コピー", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+                NSMenuItem(title: "ペースト", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+                NSMenuItem(title: "すべてを選択", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+                .separator(),
+                NSMenuItem(title: "検索", action: #selector(PhotoActions.focusSearch(_:)), keyEquivalent: "f"),
+            ])
+        let photo = photoMenu()
+        photo.title = "写真"
+        let photoItem = NSMenuItem()
+        photoItem.submenu = photo
+        menu.addItem(photoItem)
+        add(
+            to: menu, title: "表示",
+            BrowserModel.Mode.allCases.enumerated().map { index, mode in
+                let item = NSMenuItem(title: mode.title, action: #selector(PhotoActions.showMode(_:)), keyEquivalent: "\(index + 1)")
+                item.keyEquivalentModifierMask = [.command, .option]
+                item.tag = mode.rawValue
+                return item
+            } + [
+                .separator(),
+                NSMenuItem(title: "サイドバーを表示/隠す", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: ""),
+                NSMenuItem(title: "インスペクタを表示/隠す", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i"),
+            ])
+        return menu
+    }
+
+    /// The menu for the selected photos. It is also used as the context menu.
+    static func photoMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.items = [
+            NSMenuItem(title: "写真を開く", action: #selector(PhotoActions.openPhoto(_:)), keyEquivalent: ""),
+            NSMenuItem(title: "外部エディタで開く", action: #selector(PhotoActions.openInEditor(_:)), keyEquivalent: "e"),
+            NSMenuItem(title: "Finderで表示", action: #selector(PhotoActions.revealInFinder(_:)), keyEquivalent: "r"),
+            .separator(),
+        ]
+        add(
+            to: menu, title: "レーティング",
+            [0, 1, 2, 3, 4, 5, -1].map { rating in
+                let item = NSMenuItem(
+                    title: Format.title(ofRating: rating), action: #selector(PhotoActions.setRating(_:)), keyEquivalent: rating < 0 ? "" : "\(rating)")
+                item.tag = rating
+                return item
+            })
+        add(
+            to: menu, title: "ラベル",
+            ([("", "なし")] + Format.labels.map { ($0.value, $0.title) }).map { value, title in
+                let item = NSMenuItem(title: title, action: #selector(PhotoActions.setLabel(_:)), keyEquivalent: "")
+                item.representedObject = value
+                return item
+            })
+        return menu
+    }
+
+    private static func add(to menu: NSMenu, title: String, _ items: [NSMenuItem]) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let submenu = NSMenu(title: title)
+        submenu.items = items
+        item.submenu = submenu
+        menu.addItem(item)
+    }
+}

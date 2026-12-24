@@ -1,0 +1,380 @@
+import AppKit
+import SiftLibrary
+import SiftXMP
+import SwiftUI
+
+/// The window to browse the photos.
+public final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuItemValidation, NSSearchFieldDelegate, PhotoActions {
+    public let model: BrowserModel
+
+    private let configuration: AppConfiguration
+    private let content: ContentViewController
+    private let searchItem = NSSearchToolbarItem(itemIdentifier: .search)
+
+    init(model: BrowserModel, configuration: AppConfiguration) {
+        self.model = model
+        self.configuration = configuration
+        content = ContentViewController(model: model)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        super.init(window: window)
+        window.title = "Sift"
+        window.isReleasedWhenClosed = false
+
+        let split = NSSplitViewController()
+        let sidebarController = NSHostingController(rootView: SidebarView(model: model))
+        let inspectorController = NSHostingController(rootView: InspectorView(model: model))
+        // The size of the window must not follow the size of the content.
+        sidebarController.sizingOptions = []
+        inspectorController.sizingOptions = []
+        let sidebar = NSSplitViewItem(sidebarWithViewController: sidebarController)
+        sidebar.minimumThickness = 260
+        sidebar.maximumThickness = 400
+        let inspector = NSSplitViewItem(inspectorWithViewController: inspectorController)
+        inspector.minimumThickness = 260
+        inspector.maximumThickness = 400
+        let center = NSSplitViewItem(viewController: content)
+        center.minimumThickness = 400
+        split.splitViewItems = [sidebar, center, inspector]
+        window.contentViewController = split
+        window.initialFirstResponder = content.grid.collectionView
+        window.setContentSize(NSSize(width: 1400, height: 900))
+        window.minSize = NSSize(width: 960, height: 500)
+        window.center()
+        if configuration.savesWindowFrame {
+            window.setFrameAutosaveName("Main")
+        }
+
+        let toolbar = NSToolbar(identifier: "Main")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
+
+        trackChanges { [weak self] in
+            guard let self else { return }
+            if searchItem.searchField.stringValue != model.query.text, searchItem.searchField.currentEditor() == nil {
+                searchItem.searchField.stringValue = model.query.text
+            }
+        }
+        trackChanges { [weak self] in
+            guard let self, let message = model.errorMessage else { return }
+            model.errorMessage = nil
+            configuration.showError(message, self.window)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: PhotoActions
+
+    public func openPhoto(_ sender: Any?) {
+        guard let id = model.ids.first(where: model.selection.contains) else { return }
+        model.open(id)
+    }
+
+    public func openInEditor(_ sender: Any?) {
+        configuration.openInEditor(selectedURLs)
+    }
+
+    public func revealInFinder(_ sender: Any?) {
+        configuration.revealInFinder(selectedURLs)
+    }
+
+    public func setRating(_ sender: NSMenuItem) {
+        model.edit(SidecarEdit(rating: sender.tag))
+    }
+
+    public func setLabel(_ sender: NSMenuItem) {
+        guard let label = sender.representedObject as? String else { return }
+        model.edit(SidecarEdit(label: label.isEmpty ? .clear : .set(label)))
+    }
+
+    public func showMode(_ sender: NSMenuItem) {
+        guard let mode = BrowserModel.Mode(rawValue: sender.tag) else { return }
+        model.openedID = nil
+        model.mode = mode
+    }
+
+    public func saveSmartAlbum(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "現在の条件をスマートアルバムとして保存"
+        alert.addButton(withTitle: "保存").setAccessibilityIdentifier("save-album-ok")
+        alert.addButton(withTitle: "キャンセル")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.placeholderString = "名前"
+        field.setAccessibilityIdentifier("album-name")
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window!) { [model] response in
+            guard response == .alertFirstButtonReturn, !field.stringValue.isEmpty else { return }
+            model.saveAlbum(name: field.stringValue)
+        }
+    }
+
+    public func focusSearch(_ sender: Any?) {
+        searchItem.beginSearchInteraction()
+    }
+
+    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(openPhoto(_:)), #selector(setRating(_:)), #selector(setLabel(_:)):
+            return !model.selection.isEmpty
+        case #selector(openInEditor(_:)), #selector(revealInFinder(_:)):
+            return (try? model.library.hasOnlinePhoto(Array(model.selection))) == true
+        case #selector(showMode(_:)):
+            menuItem.state = menuItem.tag == model.mode.rawValue ? .on : .off
+            return true
+        default:
+            return true
+        }
+    }
+
+    private var selectedURLs: [URL] {
+        do {
+            return try model.library.urls(of: Array(model.selection))
+        } catch {
+            model.errorMessage = "\(error)"
+            return []
+        }
+    }
+
+    // MARK: NSToolbarDelegate
+
+    public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .order, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
+    }
+
+    public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    public func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        switch identifier {
+        case .mode:
+            return hostingItem(identifier, "表示", ModePicker(model: model))
+        case .order:
+            return hostingItem(identifier, "並べ替え", OrderPicker(model: model))
+        case .thumbnailWidth:
+            return hostingItem(identifier, "サムネイルの大きさ", ThumbnailWidthSlider(model: model))
+        case .saveAlbum:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = "スマートアルバムとして保存"
+            item.toolTip = item.label
+            item.image = NSImage(systemSymbolName: "plus.rectangle.on.folder", accessibilityDescription: item.label)
+            item.action = #selector(PhotoActions.saveSmartAlbum(_:))
+            return item
+        case .search:
+            searchItem.preferredWidthForSearchField = 220
+            searchItem.visibilityPriority = .high
+            searchItem.searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+            searchItem.searchField.placeholderString = "ファイル名、キーワード、地名"
+            searchItem.searchField.target = self
+            searchItem.searchField.action = #selector(searchTextDidChange(_:))
+            searchItem.searchField.setAccessibilityIdentifier("search")
+            return searchItem
+        default:
+            return nil
+        }
+    }
+
+    @objc private func searchTextDidChange(_ sender: NSSearchField) {
+        model.query.text = sender.stringValue
+    }
+
+    private func hostingItem(_ identifier: NSToolbarItem.Identifier, _ label: String, _ view: some View) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.label = label
+        item.view = NSHostingView(rootView: view)
+        return item
+    }
+}
+
+extension NSToolbarItem.Identifier {
+    fileprivate static let mode = Self("mode")
+    fileprivate static let order = Self("order")
+    fileprivate static let thumbnailWidth = Self("thumbnailWidth")
+    fileprivate static let saveAlbum = Self("saveAlbum")
+    fileprivate static let search = Self("search")
+}
+
+private struct ModePicker: View {
+    @Bindable var model: BrowserModel
+
+    var body: some View {
+        Picker("表示", selection: Binding(get: { model.mode }, set: { mode in
+            model.openedID = nil
+            model.mode = mode
+        })) {
+            ForEach(BrowserModel.Mode.allCases, id: \.self) { mode in
+                Label(mode.title, systemImage: mode.symbolName).help(mode.title).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityIdentifier("mode")
+    }
+}
+
+private struct OrderPicker: View {
+    @Bindable var model: BrowserModel
+
+    var body: some View {
+        Menu {
+            Picker("項目", selection: $model.order.key) {
+                ForEach(PhotoOrder.Key.allCases, id: \.self) { Text(title(of: $0)).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker("順序", selection: $model.order.ascending) {
+                Text("昇順").tag(true)
+                Text("降順").tag(false)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("\(title(of: model.order.key)) \(model.order.ascending ? "↑" : "↓")", systemImage: "arrow.up.arrow.down").labelStyle(.titleAndIcon)
+        }
+        .fixedSize()
+        .accessibilityIdentifier("order")
+    }
+
+    private func title(of key: PhotoOrder.Key) -> String {
+        switch key {
+        case .capturedAt: "撮影日時"
+        case .fileName: "ファイル名"
+        case .focalLength: "焦点距離"
+        case .aperture: "絞り"
+        case .shutterSpeed: "シャッター速度"
+        case .iso: "ISO"
+        case .rating: "レーティング"
+        case .body: "ボディ"
+        case .lens: "レンズ"
+        case .sunAltitude: "太陽の高度"
+        }
+    }
+}
+
+private struct ThumbnailWidthSlider: View {
+    @Bindable var model: BrowserModel
+
+    var body: some View {
+        Slider(value: $model.thumbnailWidth, in: 100...480)
+            .frame(width: 110)
+            .controlSize(.small)
+            .accessibilityIdentifier("thumbnail-width")
+    }
+}
+
+/// Switches the views in the center of the window.
+final class ContentViewController: NSViewController {
+    let grid: GridViewController
+    let viewer: PhotoViewController
+
+    private let model: BrowserModel
+    private lazy var map = MapViewController(model: model)
+    private lazy var statistics = {
+        let controller = NSHostingController(rootView: StatisticsView(model: model))
+        controller.sizingOptions = []
+        return controller
+    }()
+    private let container = NSView()
+    private var current: NSViewController?
+
+    init(model: BrowserModel) {
+        self.model = model
+        let loader = ImageLoader(library: model.library)
+        grid = GridViewController(model: model, loader: loader)
+        viewer = PhotoViewController(model: model, loader: loader)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func loadView() {
+        view = NSView()
+        let statusBar = NSHostingView(rootView: StatusBar(model: model))
+        statusBar.sizingOptions = [.intrinsicContentSize]
+        for subview in [container, statusBar] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+            subview.leadingAnchor.constraint(equalTo: view.leadingAnchor).isActive = true
+            subview.trailingAnchor.constraint(equalTo: view.trailingAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            container.topAnchor.constraint(equalTo: view.topAnchor), container.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        trackChanges { [weak self] in
+            guard let self else { return }
+            if model.openedID != nil {
+                show(viewer)
+                return
+            }
+            switch model.mode {
+            case .grid: show(grid)
+            case .map: show(map)
+            case .statistics: show(statistics)
+            }
+        }
+    }
+
+    private func show(_ controller: NSViewController) {
+        guard controller !== current else { return }
+        current?.view.removeFromSuperview()
+        current?.removeFromParent()
+        current = controller
+        addChild(controller)
+        controller.view.frame = container.bounds
+        controller.view.autoresizingMask = [.width, .height]
+        container.addSubview(controller.view)
+        view.window?.makeFirstResponder(controller === grid ? grid.collectionView : controller.view)
+    }
+}
+
+private struct StatusBar: View {
+    let model: BrowserModel
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(count).accessibilityIdentifier("count")
+            Spacer()
+            if model.pendingWriteCount > 0 {
+                Text("書き込み待ち \(model.pendingWriteCount)枚").accessibilityIdentifier("pending-writes")
+            }
+            if let progress {
+                ProgressView().controlSize(.mini)
+                Text(progress).accessibilityIdentifier("progress")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .padding(.horizontal, 12)
+        .frame(height: 24)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    private var count: String {
+        let total = "\(model.ids.count.formatted())枚"
+        return model.selection.isEmpty ? total : "\(total)中 \(model.selection.count.formatted())枚を選択"
+    }
+
+    private var progress: String? {
+        switch model.progress {
+        case .idle: nil
+        case .scanning: "フォルダを確認中"
+        case .thumbnail(let remaining): "サムネイルを作成中 残り\(remaining.formatted())枚"
+        case .makerNote(let remaining): "メーカーノートを取り込み中 残り\(remaining.formatted())枚"
+        case .derived(let remaining): "地名と太陽の位置を計算中 残り\(remaining.formatted())枚"
+        }
+    }
+}

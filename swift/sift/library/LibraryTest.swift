@@ -501,6 +501,21 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try library.userStore.pendingWriteCount(), 0)
     }
 
+    func testURLsOfPhotos() async throws {
+        try fixture.write("a/1.NEF")
+        try fixture.write("b/2.NEF") { $0.seed = 2 }
+        try await addDisk()
+        let ids = try fixture.photos().map(\.id)
+        XCTAssertEqual(try library.urls(of: ids.reversed()), try fixture.photos().sorted { $0.id < $1.id }.map { try XCTUnwrap(library.url(of: $0)) })
+        XCTAssertEqual(try library.urls(of: [ids[1], 999]).map(\.lastPathComponent), ["2.NEF"])
+        XCTAssertEqual(try library.urls(of: []), [])
+        XCTAssertTrue(try library.hasOnlinePhoto(ids))
+        XCTAssertFalse(try library.hasOnlinePhoto([]))
+        fixture.volumes.unmount("disk")
+        XCTAssertEqual(try library.urls(of: ids), [])
+        XCTAssertFalse(try library.hasOnlinePhoto(ids))
+    }
+
     // MARK: Search
 
     private func indexForSearch() async throws {

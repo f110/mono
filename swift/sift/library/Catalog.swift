@@ -292,7 +292,7 @@ public final class Catalog: @unchecked Sendable {
     /// Returns the values which all of the photos have. The IDs which don't exist are ignored.
     public func commonValues(of ids: [Int64]) throws -> CommonValues {
         let condition = "IN (SELECT value FROM json_each(?))"
-        let parameters = ["[\(ids.map(String.init).joined(separator: ","))]"]
+        let parameters = [Self.jsonArray(ids)]
         return try read { reader in
             var values = CommonValues()
             let count = try reader.queryOne(
@@ -311,6 +311,22 @@ public final class Catalog: @unchecked Sendable {
             let first = try reader.queryOne("SELECT \(Self.columns) FROM photos WHERE id \(condition) ORDER BY id LIMIT 1", parameters, Self.photo)
             values.keywords = first?.values.allKeywords.filter(keywords.contains) ?? []
             return values
+        }
+    }
+
+    /// Returns the locations of the photos in the order of the IDs.
+    func locations(of ids: [Int64]) throws -> [FileLocation] {
+        try read {
+            try $0.query("SELECT volume, path FROM photos WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id", [Self.jsonArray(ids)]) {
+                FileLocation(volume: $0.string(0), path: $0.string(1))
+            }
+        }
+    }
+
+    /// Returns the volumes which have the photos.
+    func volumes(of ids: [Int64]) throws -> [String] {
+        try read {
+            try $0.query("SELECT DISTINCT volume FROM photos WHERE id IN (SELECT value FROM json_each(?))", [Self.jsonArray(ids)]) { $0.string(0) }
         }
     }
 
@@ -520,6 +536,11 @@ public final class Catalog: @unchecked Sendable {
         }
         defer { lock.withLock { idleReaders.append(reader) } }
         return try body(reader)
+    }
+
+    /// The IDs are passed as a parameter because the number of the parameters is limited.
+    private static func jsonArray(_ ids: [Int64]) -> String {
+        "[\(ids.map(String.init).joined(separator: ","))]"
     }
 
     private static func photo(_ row: Row) throws -> Photo {
