@@ -204,6 +204,8 @@ Wait:
 			if pr.Ready(ctx, database.SchemaHash) {
 				break Wait
 			}
+		case <-ctx.Done():
+			return fsm.Wait()
 		case <-timeout:
 			return fsm.Error(xerrors.Define("waiting db migration was timed out").WithStack())
 		}
@@ -395,7 +397,7 @@ func (p *process) startApiServer(ctx context.Context) (fsm.State, error) {
 
 // leaderElection will get the lock.
 // Next state: stateStartWorker
-func (p *process) leaderElection(_ context.Context) (fsm.State, error) {
+func (p *process) leaderElection(ctx context.Context) (fsm.State, error) {
 	if p.k8sClient == nil || p.conf.LeaderElection == nil {
 		logger.Log.Info("Skip leader election")
 		return fsm.Next(stateStartWorker)
@@ -440,8 +442,8 @@ func (p *process) leaderElection(_ context.Context) (fsm.State, error) {
 
 	select {
 	case <-elected:
-	case <-p.ctx.Done():
-		return fsm.Error(p.ctx.Err())
+	case <-ctx.Done():
+		return fsm.Wait()
 	}
 
 	return fsm.Next(stateStartWorker)

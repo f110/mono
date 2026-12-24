@@ -60,9 +60,13 @@ go_test(
     deps = [
         "//go/build/internal/componentconfig",
         "//go/build/internal/database",
+        "//go/build/internal/database/dao",
         "//go/fsm",
         "//go/git",
         "//go/logger",
         "//go/testing/assertion",
+        "@io_k8s_api//coordination/v1:coordination",
+        "@io_k8s_apimachinery//pkg/apis/meta/v1:meta",
+        "@io_k8s_client_go//kubernetes/fake",
     ],
 )

@@ -2,15 +2,20 @@ package builder
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
 	"go.f110.dev/mono/go/build/internal/componentconfig"
 	"go.f110.dev/mono/go/build/internal/database"
+	"go.f110.dev/mono/go/build/internal/database/dao"
 	"go.f110.dev/mono/go/fsm"
 	"go.f110.dev/mono/go/git"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
+	coordinationv1 "k8s.io/api/coordination/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
 
 func TestMain(m *testing.M) {
@@ -117,6 +122,60 @@ func TestGitDataRepositories(t *testing.T) {
 	assertion.True(t, got[0] != b)
 	assertion.Equal(t, got[0].URL, "https://example.com/b2.git")
 	assertion.True(t, got[1] == c)
+}
+
+func TestProcess_CancelWhileWaiting(t *testing.T) {
+	newTestProcess := func(t *testing.T) *process {
+		p := newProcess(&componentconfig.Builder{
+			GitHub:         &componentconfig.GitHub{},
+			LeaderElection: &componentconfig.LeaderElection{LeaseLockName: "builder", LeaseLockNamespace: "default"},
+		})
+		t.Cleanup(p.cancel)
+		return p
+	}
+	run := func(t *testing.T, fn fsm.StateFunc) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		var s fsm.State
+		var err error
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			s, err = fn(ctx)
+		}()
+		select {
+		case <-done:
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, s, fsm.WaitState)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the state function doesn't return after the context is cancelled")
+		}
+	}
+
+	t.Run("CheckMigrate", func(t *testing.T) {
+		db, err := sql.Open("mysql", "root@tcp(127.0.0.1:1)/build")
+		assertion.MustNoError(t, err)
+		t.Cleanup(func() { db.Close() })
+		p := newTestProcess(t)
+		p.dao = dao.NewOptions(db)
+
+		run(t, p.checkMigrate)
+	})
+
+	t.Run("LeaderElection", func(t *testing.T) {
+		p := newTestProcess(t)
+		p.k8sClient = fake.NewClientset(&coordinationv1.Lease{
+			ObjectMeta: metav1.ObjectMeta{Name: "builder", Namespace: "default"},
+			Spec: coordinationv1.LeaseSpec{
+				HolderIdentity:       new("other"),
+				LeaseDurationSeconds: new(int32(3600)),
+				AcquireTime:          new(metav1.NowMicro()),
+				RenewTime:            new(metav1.NowMicro()),
+			},
+		})
+
+		run(t, p.leaderElection)
+	})
 }
 
 func TestGitDataUpdater_Run(t *testing.T) {
