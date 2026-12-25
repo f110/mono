@@ -168,6 +168,7 @@ final class PhotoCollectionView: NSCollectionView {
     var onOpen: ((_ index: Int) -> Void)?
     var onQuickLook: (() -> Void)?
     var onMove: ((_ columns: Int, _ rows: Int, _ extends: Bool) -> Void)?
+    var onExtend: ((_ index: Int) -> Void)?
     var menuForItem: ((IndexPath) -> NSMenu?)?
 
     override func keyDown(with event: NSEvent) {
@@ -188,8 +189,15 @@ final class PhotoCollectionView: NSCollectionView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        let indexPath = indexPathForItem(at: convert(event.locationInWindow, from: nil))
+        // The collection view would only toggle the item.
+        if let indexPath, event.modifierFlags.intersection([.shift, .command, .control]) == .shift {
+            window?.makeFirstResponder(self)
+            onExtend?(indexPath.item)
+            return
+        }
         super.mouseDown(with: event)
-        if event.clickCount == 2, let indexPath = indexPathForItem(at: convert(event.locationInWindow, from: nil)) {
+        if event.clickCount == 2, let indexPath {
             onOpen?(indexPath.item)
         }
     }
@@ -239,6 +247,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         collectionView.onOpen = { [weak self] index in self.map { $0.model.open($0.ids[index]) } }
         collectionView.onQuickLook = { [weak self] in self?.toggleQuickLook() }
         collectionView.onMove = { [weak self] in self?.move(columns: $0, rows: $1, extends: $2) }
+        collectionView.onExtend = { [weak self] in self?.extendSelection(to: $0) }
         collectionView.menuForItem = { [weak self] in self?.menu(for: $0) }
         let scrollView = NSScrollView()
         scrollView.documentView = collectionView
@@ -297,9 +306,9 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         guard current != selection else { return }
         let indexPaths = indexPaths(of: selection)
         collectionView.selectionIndexPaths = indexPaths
+        anchor = indexPaths.min()?.item ?? 0
+        cursor = indexPaths.max()?.item ?? 0
         if indexPaths.count == 1, let index = indexPaths.first?.item {
-            anchor = index
-            cursor = index
             collectionView.scrollToItems(at: indexPaths, scrollPosition: .nearestHorizontalEdge)
             scrollToVisible(index)
         }
@@ -326,16 +335,30 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         guard !ids.isEmpty else { return }
         let next = collectionView.selectionIndexPaths.isEmpty ? 0 : cursor + columns + rows * layout.columns
         guard ids.indices.contains(next) else { return }
-        cursor = next
-        if !extends || collectionView.selectionIndexPaths.isEmpty {
-            anchor = next
+        if extends {
+            extendSelection(to: next)
+        } else {
+            collectionView.selectionIndexPaths = [IndexPath(item: next, section: 0)]
+            selectionDidChange()
         }
-        collectionView.selectionIndexPaths = Set((min(anchor, cursor)...max(anchor, cursor)).map { IndexPath(item: $0, section: 0) })
         scrollToVisible(next)
-        model.selection = Set(collectionView.selectionIndexPaths.map { ids[$0.item] })
-        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
-            reloadQuickLook()
+    }
+
+    /// Selects the photos from the anchor to the index. The groups of the adjacent photos which have either of them are replaced like NSTableView.
+    private func extendSelection(to index: Int) {
+        var selection = IndexSet(collectionView.selectionIndexPaths.map(\.item))
+        if selection.isEmpty {
+            anchor = 0
         }
+        for end in [anchor, index] {
+            if let range = selection.rangeView.first(where: { $0.contains(end) }) {
+                selection.remove(integersIn: range)
+            }
+        }
+        selection.insert(integersIn: min(anchor, index)...max(anchor, index))
+        cursor = index
+        collectionView.selectionIndexPaths = Set(selection.map { IndexPath(item: $0, section: 0) })
+        selectionDidChange()
     }
 
     private func menu(for indexPath: IndexPath) -> NSMenu? {
@@ -361,10 +384,20 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     // MARK: NSCollectionViewDelegate
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+        anchor = indexPaths.min()?.item ?? anchor
+        cursor = indexPaths.max()?.item ?? cursor
         selectionDidChange()
     }
 
     func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        // The selection is extended from the next photo like NSTableView.
+        let selection = IndexSet(collectionView.selectionIndexPaths.map(\.item))
+        if let removed = indexPaths.max()?.item, let nearest = selection.integerGreaterThan(removed) ?? selection.integerLessThan(removed),
+            let range = selection.rangeView.first(where: { $0.contains(nearest) })
+        {
+            anchor = nearest
+            cursor = nearest > removed ? range.upperBound - 1 : range.lowerBound
+        }
         selectionDidChange()
     }
 

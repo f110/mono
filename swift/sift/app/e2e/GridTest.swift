@@ -79,6 +79,51 @@ final class GridTest: ScenarioTestCase {
         return photos?.map(\.name) ?? []
     }
 
+    /// The expected values are the selection of NSTableView by the same operations.
+    func testSelectionByClicksWithModifiers() throws {
+        try launchManyPhotos()
+        let cases: [(steps: String, expected: [Int])] = [
+            ("5 ⇧8", [5, 6, 7, 8]),
+            ("5 ⇧8 ⇧6", [5, 6]),
+            ("5 ⇧8 ⇧2", [2, 3, 4, 5]),
+            ("⇧4", [0, 1, 2, 3, 4]),
+            ("2 ⌘6", [2, 6]),
+            ("2 ⌘6 ⌘6", [2]),
+            ("2 ⌘6 ⇧8", [2, 6, 7, 8]),
+            ("2 ⌘6 ⇧8 ⇧7", [2, 6, 7]),
+            ("2 ⌘6 ⇧4", [2, 4, 5, 6]),
+            ("2 ⌘6 ⌘6 ⇧8", [2, 3, 4, 5, 6, 7, 8]),
+            ("2 ⌘6 ⌘⇧9", [2, 6, 9]),
+            ("2 ⇧6 ⌘4", [2, 3, 5, 6]),
+            ("2 ⇧6 ⌘4 ⇧8", [2, 3, 5, 6, 7, 8]),
+            ("2 ⇧6 ⌘4 ⇧1", [1, 2, 3, 4, 5]),
+            ("2 ⇧6 ⌘4 ⇧3", [3, 4, 5]),
+            ("2 ⇧6 ⌘6 ⇧8", [5, 6, 7, 8]),
+            ("2 ⌘6 ⌘9 ⌘6 ⇧4", [2, 4, 5, 6, 7, 8, 9]),
+            ("2 ⌘6 →", [7]),
+            ("2 ⌘6 ⇧→", [2, 6, 7]),
+            ("2 ⇧6 ⌘4 →", [7]),
+        ]
+        for (steps, expected) in cases {
+            driver.model.selection = []
+            driver.pump(0.1)
+            for step in steps.split(separator: " ") {
+                var modifiers: NSEvent.ModifierFlags = step.contains("⇧") ? .shift : []
+                if step.contains("⌘") {
+                    modifiers.insert(.command)
+                }
+                if step.hasSuffix("→") {
+                    driver.arrow(NSRightArrowFunctionKey, code: 124, modifiers: modifiers)
+                } else {
+                    let index = try XCTUnwrap(Int(step.filter(\.isNumber)))
+                    driver.click(try driver.position(of: String(format: "%02d.JPG", index)), modifiers: modifiers)
+                }
+            }
+            XCTAssertEqual(selectedNames, expected.map { String(format: "%02d.JPG", $0) }, steps)
+            XCTAssertEqual(try driver.grid.selectionIndexPaths, Set(expected.map { IndexPath(item: $0, section: 0) }), steps)
+        }
+    }
+
     func testExtendSelectionAfterSelectedPhotoDisappears() throws {
         try launchManyPhotos(highISO: Set(0..<10))
         driver.model.selection = [driver.model.ids[30]]
