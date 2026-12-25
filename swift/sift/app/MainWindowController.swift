@@ -343,24 +343,51 @@ private struct StatusBar: View {
     let model: BrowserModel
 
     var body: some View {
-        HStack(spacing: 16) {
-            Text(count).accessibilityIdentifier("count")
-            Spacer()
-            if model.pendingWriteCount > 0 {
-                Text("書き込み待ち \(model.pendingWriteCount)枚").accessibilityIdentifier("pending-writes")
+        VStack(spacing: 2) {
+            HStack(spacing: 16) {
+                Text(count).accessibilityIdentifier("count")
+                Spacer()
+                if model.pendingWriteCount > 0 {
+                    Text("書き込み待ち \(model.pendingWriteCount)枚").accessibilityIdentifier("pending-writes")
+                }
+                switch model.progress {
+                case .idle:
+                    EmptyView()
+                case .scanning:
+                    Text("フォルダを確認中").accessibilityIdentifier("progress")
+                case .working(let work, let completed, let total):
+                    Text("\(title(of: work)) \(completed.formatted())/\(total.formatted())枚完了").accessibilityIdentifier("progress")
+                }
             }
-            if let progress {
-                ProgressView().controlSize(.mini)
-                Text(progress).accessibilityIdentifier("progress")
+            .lineLimit(1)
+            if model.progress != .idle {
+                ProgressView(value: fraction)
+                    .progressViewStyle(.linear)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("progress-bar")
+                    // The bar would show the previous work for a while because the change of the value is animated.
+                    .id(work)
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
         .monospacedDigit()
         .padding(.horizontal, 12)
-        .frame(height: 24)
+        // The height is constant so that the grid doesn't move when the work starts.
+        .frame(height: 36)
         .frame(maxWidth: .infinity)
         .background(.bar)
+    }
+
+    /// It is nil while the total isn't known.
+    private var fraction: Double? {
+        guard case .working(_, let completed, let total) = model.progress else { return nil }
+        return Double(completed) / Double(total)
+    }
+
+    private var work: Library.Work? {
+        guard case .working(let work, _, _) = model.progress else { return nil }
+        return work
     }
 
     private var count: String {
@@ -368,13 +395,13 @@ private struct StatusBar: View {
         return model.selection.isEmpty ? total : "\(total)中 \(model.selection.count.formatted())枚を選択"
     }
 
-    private var progress: String? {
-        switch model.progress {
-        case .idle: nil
-        case .scanning: "フォルダを確認中"
-        case .thumbnail(let remaining): "サムネイルを作成中 残り\(remaining.formatted())枚"
-        case .makerNote(let remaining): "メーカーノートを取り込み中 残り\(remaining.formatted())枚"
-        case .derived(let remaining): "地名と太陽の位置を計算中 残り\(remaining.formatted())枚"
+    private func title(of work: Library.Work) -> String {
+        switch work {
+        case .importing: "写真を読み込み中"
+        case .thumbnail: "サムネイルを作成中"
+        case .makerNote: "メーカーノートを取り込み中"
+        case .derived: "地名と太陽の位置を計算中"
+        case .writing: "サイドカーに書き込み中"
         }
     }
 }

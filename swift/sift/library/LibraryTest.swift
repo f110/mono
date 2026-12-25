@@ -1,5 +1,6 @@
 import Foundation
 import SiftImage
+import SiftImageTest
 @testable import SiftLibrary
 import SiftLibraryTest
 import SiftXMP
@@ -68,6 +69,76 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(library.thumbnails.image(for: hash, size: .small)?.width, 256)
         XCTAssertEqual(library.thumbnails.image(for: hash, size: .large)?.width, 600, "the small photo is not enlarged")
         XCTAssertNil(photos[1].place)
+    }
+
+    func testProgress() async throws {
+        // It is larger than the batch of the background work.
+        let count = 70
+        for index in 0..<count {
+            try fixture.write("\(index).NEF") { ($0.width, $0.height, $0.seed) = (60, 40, UInt8(index)) }
+        }
+        let events = library.events()
+        try library.addFolder(fixture.disk)
+        var completed: [Library.Work: [Int]] = [:]
+        for await event in events {
+            guard case .progress(let progress) = event else { continue }
+            if progress == .idle { break }
+            guard case .working(let work, let value, let total) = progress else { continue }
+            XCTAssertEqual(total, count, "\(work)")
+            completed[work, default: []].append(value)
+        }
+        XCTAssertEqual(Set(completed.keys), [.importing, .thumbnail, .makerNote, .derived])
+        for (work, values) in completed {
+            XCTAssertEqual(values.first, 0, "\(work)")
+            XCTAssertEqual(values.last, count, "\(work)")
+            XCTAssertEqual(values, values.sorted(), "\(work)")
+        }
+
+        let ids = try fixture.photos().prefix(2).map(\.id)
+        let written = try await writingProgress { try library.edit(ids, SidecarEdit(rating: 3)) }
+        XCTAssertEqual(written.first, .working(.writing, completed: 0, total: 2))
+        XCTAssertEqual(written.last, .working(.writing, completed: 2, total: 2))
+    }
+
+    /// Returns the progress of writing the sidecars until the background work finishes.
+    private func writingProgress(_ edit: () throws -> Void) async throws -> [Library.Progress] {
+        let events = library.events()
+        try edit()
+        var result: [Library.Progress] = []
+        for await event in events {
+            guard case .progress(let progress) = event else { continue }
+            if progress == .idle { break }
+            if case .working(.writing, _, _) = progress {
+                result.append(progress)
+            }
+        }
+        return result
+    }
+
+    func testProgressOfWritingWithPendingPhotos() async throws {
+        try fixture.write("a.NEF")
+        try fixture.write("broken.NEF") { $0.seed = 9 }
+        try Data("broken".utf8).write(to: fixture.disk.appendingPathComponent("broken.NEF.xmp"))
+        let usb = fixture.root.appendingPathComponent("usb")
+        try FileManager.default.createDirectory(at: usb, withIntermediateDirectories: true)
+        for index in 0..<3 {
+            var photo = PhotoFixture()
+            photo.seed = UInt8(index + 2)
+            try photo.write(to: usb.appendingPathComponent("usb\(index).NEF"))
+        }
+        fixture.volumes.mount("usb", at: usb)
+        try library.addFolder(usb)
+        try await addDisk()
+        let photos = try fixture.photos()
+        fixture.volumes.unmount("usb")
+
+        let offline = try await writingProgress { try library.edit(photos.filter { $0.location.volume == "usb" }.map(\.id), SidecarEdit(rating: 3)) }
+        XCTAssertEqual(offline, [])
+        let online = try await writingProgress { try library.edit(photos.filter { $0.location.volume == "disk" }.map(\.id), SidecarEdit(rating: 3)) }
+        XCTAssertEqual(online.first, .working(.writing, completed: 0, total: 2))
+        XCTAssertEqual(online.last, .working(.writing, completed: 2, total: 2), "the photo which can't be written is not counted")
+        XCTAssertEqual(try sidecar("a.NEF").rating, 3)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 4)
     }
 
     func testUnreadableFileIsListed() async throws {
@@ -144,9 +215,9 @@ final class LibraryTest: XCTestCase {
         try move("new/a.NEF", "moved/b.NEF")
         try await wait { try self.fixture.names() == ["b.NEF"] }
         try Sidecar.write([SidecarEdit(rating: 5)], to: fixture.disk.appendingPathComponent("moved/b.NEF.xmp"))
-        try await wait { try self.photo("b.NEF").values.rating == 5 }
+        try await wait { try self.fixture.photos().map(\.values.rating) == [5] }
         try move("moved", "renamed")
-        try await wait { try self.photo("b.NEF").location.path == "renamed/b.NEF" }
+        try await wait { try self.fixture.photos().map(\.location.path) == ["renamed/b.NEF"] }
     }
 
     func testChangesInHiddenDirectoryAndPackageAreIgnored() async throws {

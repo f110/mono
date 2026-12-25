@@ -29,6 +29,25 @@ final class GridTest: ScenarioTestCase {
         try driver.waitForNames(["new.JPG", "tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
     }
 
+    func testProgressIsShown() throws {
+        let count = 300
+        driver = try Driver { fixture in
+            for index in 0..<count {
+                try fixture.write("\(index).JPG") { $0.seed = UInt8(truncatingIfNeeded: index) }
+            }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.wait("the progress is not shown") {
+            driver.element("progress")?.value?.wholeMatch(of: /.+ \d+\/300枚完了/) != nil && driver.element("progress-bar") != nil
+        }
+        let width = try XCTUnwrap(driver.element("progress-bar")).frame.width
+        XCTAssertGreaterThan(width, try driver.grid.visibleRect.width * 0.95)
+        driver.attachScreenshot("progress")
+        try driver.wait("the progress remains", timeout: 30) { driver.model.progress == .idle && driver.element("progress") == nil }
+        XCTAssertNil(driver.element("progress-bar"))
+        XCTAssertEqual(try driver.find("count").value, "300枚")
+    }
+
     // MARK: Grid
 
     func testThumbnailsAreShown() throws {

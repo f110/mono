@@ -17,10 +17,18 @@ public final class Library: Sendable {
 
     public enum Progress: Sendable, Equatable {
         case idle
+        /// The files are being listed, so that the total isn't known.
         case scanning
-        case thumbnail(remaining: Int)
-        case makerNote(remaining: Int)
-        case derived(remaining: Int)
+        case working(Work, completed: Int, total: Int)
+    }
+
+    /// The work whose files can be counted.
+    public enum Work: Sendable {
+        case importing
+        case thumbnail
+        case makerNote
+        case derived
+        case writing
     }
 
     private struct Scan: Hashable {
@@ -49,6 +57,8 @@ public final class Library: Sendable {
     private let logger = Logger(subsystem: "dev.f110.sift", category: "library")
 
     private static let batchSize = 64
+    /// The window is drawn for each notification.
+    private static let progressInterval = Duration.milliseconds(50)
     /// The position is not accurate when the camera couldn't fix it for this time.
     private static let positionTolerance = 60.0
 
@@ -145,13 +155,18 @@ public final class Library: Sendable {
     /// Returns the URLs of the photos in the order of the IDs. The photos in the volumes which are offline are skipped.
     public func urls(of ids: [Int64]) throws -> [URL] {
         let locations = try catalog.locations(of: ids)
-        let mountPoints = Dictionary(uniqueKeysWithValues: Set(locations.map(\.volume)).map { ($0, resolver.mountPoint(of: $0)) })
-        return locations.compactMap { mountPoints[$0.volume]??.appendingPathComponent($0.path, isDirectory: false) }
+        let mountPoints = mountPoints(of: locations)
+        return locations.compactMap { mountPoints[$0.volume]?.appendingPathComponent($0.path, isDirectory: false) }
     }
 
     /// Whether the volumes of some of the photos are mounted.
     public func hasOnlinePhoto(_ ids: [Int64]) throws -> Bool {
         try catalog.volumes(of: ids).contains { resolver.mountPoint(of: $0) != nil }
+    }
+
+    /// Returns the mount points of the volumes which are online. The volume is resolved only once because it takes time for a lot of photos.
+    private func mountPoints(of locations: [FileLocation]) -> [String: URL] {
+        Dictionary(uniqueKeysWithValues: Set(locations.map(\.volume)).compactMap { volume in resolver.mountPoint(of: volume).map { (volume, $0) } })
     }
 
     // MARK: Editing
@@ -228,6 +243,7 @@ public final class Library: Sendable {
             case write
             case stages
         }
+        var completed: [Stage: Int] = [:]
         while true {
             let work = state.withLock { state -> Work? in
                 if !state.isStopped {
@@ -254,7 +270,7 @@ public final class Library: Sendable {
                         notify(.changed)
                     }
                 case .stages:
-                    if try processBatch() {
+                    if try processBatch(&completed) {
                         notify(.changed)
                     } else {
                         state.withLock { $0.needsStages = false }
@@ -280,6 +296,21 @@ public final class Library: Sendable {
     private func notify(_ event: Event) {
         for observer in state.withLock({ Array($0.observers.values) }) {
             observer.yield(event)
+        }
+    }
+
+    /// Notifies the progress and returns the closure to call for each finished file.
+    private func counter(_ work: Work, completed: Int = 0, total: Int) -> @Sendable () -> Void {
+        notify(.progress(.working(work, completed: completed, total: total)))
+        let state = OSAllocatedUnfairLock(initialState: (completed: completed, notifiedAt: ContinuousClock.now))
+        return { [self] in
+            state.withLock { state in
+                state.completed += 1
+                let now = ContinuousClock.now
+                guard state.completed == total || now - state.notifiedAt >= Self.progressInterval else { return }
+                state.notifiedAt = now
+                notify(.progress(.working(work, completed: state.completed, total: total)))
+            }
         }
     }
 
@@ -356,9 +387,11 @@ public final class Library: Sendable {
         guard !targets.isEmpty, let mountPoint = resolver.mountPoint(of: scan.location.volume) else { return false }
 
         var changed = false
+        let advance = counter(.importing, total: targets.count)
         for start in stride(from: 0, to: targets.count, by: Self.batchSize * 4) {
             guard !state.withLock({ $0.isStopped }) else { return changed }
             let loaded = concurrentMap(Array(targets[start..<min(start + Self.batchSize * 4, targets.count)])) { location -> Loaded? in
+                defer { advance() }
                 let url = mountPoint.appendingPathComponent(location.path)
                 let file = photos[location]!
                 let sidecar = sidecars[location.path + ".xmp"]
@@ -493,34 +526,36 @@ public final class Library: Sendable {
     // MARK: Stages
 
     /// Processes some photos of the earliest stage. Returns false when all photos are done.
-    private func processBatch() throws -> Bool {
+    /// The numbers of the photos which are already processed are kept by the caller to show the progress over the batches.
+    private func processBatch(_ completed: inout [Stage: Int]) throws -> Bool {
         let volumes = try catalog.volumes().filter { resolver.mountPoint(of: $0) != nil }
         guard !volumes.isEmpty else { return false }
         for stage in [Stage.thumbnail, .makerNote, .derived] {
             let photos = try catalog.pending(stage, volumes: volumes, limit: Self.batchSize)
             guard !photos.isEmpty else { continue }
             let remaining = try catalog.pendingCount(stage, volumes: volumes)
+            let done = completed[stage, default: 0]
+            let total = done + remaining
             switch stage {
             case .thumbnail:
-                notify(.progress(.thumbnail(remaining: remaining)))
-                try processThumbnails(photos)
+                try processThumbnails(photos, advance: counter(.thumbnail, completed: done, total: total))
             case .makerNote:
-                notify(.progress(.makerNote(remaining: remaining)))
-                try processMakerNotes(photos)
+                try processMakerNotes(photos, advance: counter(.makerNote, completed: done, total: total))
             case .derived:
-                notify(.progress(.derived(remaining: remaining)))
-                try processDerived(photos)
+                try processDerived(photos, advance: counter(.derived, completed: done, total: total))
             case .done:
                 break
             }
+            completed[stage] = done + photos.count
             return true
         }
         return false
     }
 
-    private func processThumbnails(_ photos: [Photo]) throws {
+    private func processThumbnails(_ photos: [Photo], advance: @Sendable () -> Void) throws {
         let results = concurrentMap(photos) { photo -> Result<(hashes: ImageHashes?, error: String?), any Error> in
-            Result {
+            defer { advance() }
+            return Result {
                 var hashes: ImageHashes?
                 do {
                     let file = try self.file(of: photo)
@@ -553,9 +588,10 @@ public final class Library: Sendable {
         }
     }
 
-    private func processMakerNotes(_ photos: [Photo]) throws {
+    private func processMakerNotes(_ photos: [Photo], advance: @Sendable () -> Void) throws {
         let results = concurrentMap(photos) { photo -> Result<NikonMakerNote?, any Error> in
-            Result {
+            defer { advance() }
+            return Result {
                 do {
                     return try self.file(of: photo).makerNote()
                 } catch is ImageFormatError {
@@ -585,8 +621,9 @@ public final class Library: Sendable {
         try catalog.skip(stage, id: photo.id)
     }
 
-    private func processDerived(_ photos: [Photo]) throws {
+    private func processDerived(_ photos: [Photo], advance: @Sendable () -> Void) throws {
         let results = concurrentMap(photos) { photo -> (sun: SunPosition?, place: String?) in
+            defer { advance() }
             guard let coordinate = photo.metadata.coordinate else { return (nil, nil) }
             let sun = photo.metadata.capturedAt.map { capturedAt in
                 SunPosition(
@@ -606,14 +643,24 @@ public final class Library: Sendable {
 
     /// Writes the changes which are waiting. Returns whether some sidecars are written.
     private func writeSidecars() throws -> Bool {
-        let writes = Dictionary(grouping: try userStore.pendingWrites(), by: \.photoID)
+        let pending = Dictionary(grouping: try userStore.pendingWrites(), by: \.photoID).sorted { $0.value[0].sequence < $1.value[0].sequence }
+        let located = try pending.compactMap { id, writes in try userStore.location(of: id).map { (id: id, writes: writes, location: $0) } }
+        let mountPoints = mountPoints(of: located.map(\.location))
+        // The others wait until the volume is mounted.
+        let targets = located.compactMap { id, writes, location -> (id: Int64, writes: [PendingWrite], photo: URL)? in
+            guard let photo = mountPoints[location.volume]?.appendingPathComponent(location.path), FileManager.default.fileExists(atPath: photo.path) else {
+                return nil
+            }
+            return (id, writes, photo)
+        }
         var failures: [String] = []
         var isWritten = false
-        for (id, writes) in writes.sorted(by: { $0.value[0].sequence < $1.value[0].sequence }) {
+        let advance = targets.isEmpty ? {} : counter(.writing, total: targets.count)
+        for (id, writes, photo) in targets {
             guard !state.withLock({ $0.isStopped }) else { break }
-            guard let location = try userStore.location(of: id), let photo = resolver.url(of: location),
-                FileManager.default.fileExists(atPath: photo.path)
-            else { continue }
+            defer { advance() }
+            // The volume may be unmounted while the other sidecars are written.
+            guard FileManager.default.fileExists(atPath: photo.path) else { continue }
             let url = Sidecar.url(for: photo)
             do {
                 let data = try Sidecar.write(writes.map(\.edit), to: url)

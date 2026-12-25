@@ -31,6 +31,7 @@ swift_test(
     deps = [
         ":library",
         "//swift/sift/image",
+        "//swift/sift/image/imagetest",
         "//swift/sift/library/librarytest",
         "//swift/sift/xmp",
     ],
