@@ -63,7 +63,8 @@ final class PhotoCell: NSView {
     private let imageLayer = CALayer()
     private let labelLayer = CALayer()
     private let nameField = NSTextField(labelWithString: "")
-    private let detailField = NSTextField(labelWithString: "")
+    private let valueField = NSTextField(labelWithString: "")
+    private let ratingField = NSTextField(labelWithString: "")
 
     var isSelected = false {
         didSet { needsDisplay = true }
@@ -79,12 +80,13 @@ final class PhotoCell: NSView {
         labelLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull()]
         layer?.addSublayer(imageLayer)
         layer?.addSublayer(labelLayer)
-        for field in [nameField, detailField] {
+        for field in [nameField, valueField, ratingField] {
             field.font = .systemFont(ofSize: 11)
             field.lineBreakMode = .byTruncatingMiddle
             addSubview(field)
         }
-        detailField.textColor = .secondaryLabelColor
+        valueField.lineBreakMode = .byTruncatingTail
+        ratingField.lineBreakMode = .byClipping
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
     }
@@ -99,7 +101,9 @@ final class PhotoCell: NSView {
         layer?.backgroundColor = isSelected ? NSColor.selectedContentBackgroundColor.cgColor : nil
         imageLayer.backgroundColor = imageLayer.contents == nil ? NSColor.quaternarySystemFill.cgColor : nil
         nameField.textColor = isSelected ? .alternateSelectedControlTextColor : .labelColor
-        detailField.textColor = isSelected ? .alternateSelectedControlTextColor : .secondaryLabelColor
+        for field in [valueField, ratingField] {
+            field.textColor = isSelected ? .alternateSelectedControlTextColor : .secondaryLabelColor
+        }
     }
 
     override func layout() {
@@ -107,7 +111,10 @@ final class PhotoCell: NSView {
         let caption = Self.captionHeight
         imageLayer.frame = NSRect(x: 4, y: caption, width: bounds.width - 8, height: bounds.height - caption - 4)
         nameField.frame = NSRect(x: 4, y: 17, width: bounds.width - 20, height: 15)
-        detailField.frame = NSRect(x: 4, y: 2, width: bounds.width - 8, height: 15)
+        ratingField.sizeToFit()
+        let ratingWidth = ratingField.stringValue.isEmpty ? 0 : ratingField.frame.width
+        ratingField.frame = NSRect(x: bounds.width - 4 - ratingWidth, y: 2, width: ratingWidth, height: 15)
+        valueField.frame = NSRect(x: 4, y: 2, width: ratingField.frame.minX - 4, height: 15)
         labelLayer.frame = NSRect(x: bounds.width - 14, y: 20, width: 8, height: 8)
         imageLayer.contentsScale = window?.backingScaleFactor ?? 2
     }
@@ -116,20 +123,38 @@ final class PhotoCell: NSView {
         imageLayer.contents = nil
         labelLayer.isHidden = true
         nameField.stringValue = ""
-        detailField.stringValue = ""
+        valueField.stringValue = ""
+        ratingField.stringValue = ""
         setAccessibilityIdentifier(nil)
     }
 
-    func show(_ photo: Photo, _ image: CGImage?) {
+    /// Shows the value by which the photos are sorted because there is no room for the other metadata.
+    func show(_ photo: Photo, _ image: CGImage?, key: PhotoOrder.Key) {
+        let metadata = photo.metadata
+        let value: String? =
+            switch key {
+            case .capturedAt: metadata.capturedAt.map(Format.dateTime)
+            case .focalLength: metadata.focalLength.map { "\(Format.number($0)) mm" }
+            case .aperture: metadata.aperture.map { "f/\(Format.number($0))" }
+            case .shutterSpeed: metadata.shutterSpeed.map(Format.shutterSpeed)
+            case .iso: metadata.iso.map { "ISO \($0)" }
+            case .body: metadata.model
+            case .lens: photo.lens
+            case .sunAltitude: photo.sunAltitude.map { String(format: "%.1f°", $0) }
+            // They are always shown.
+            case .fileName, .rating: nil
+            }
         imageLayer.contents = image
         nameField.stringValue = photo.companions.isEmpty ? photo.name : "\(photo.name) + \(photo.companions.count)"
-        detailField.stringValue = Format.stars(photo.values.rating)
+        valueField.stringValue = value ?? ""
+        ratingField.stringValue = Format.stars(photo.values.rating)
         labelLayer.isHidden = photo.values.label == nil
         labelLayer.backgroundColor = photo.values.label.map { Format.color(ofLabel: $0).cgColor }
         setAccessibilityIdentifier("photo-\(photo.name)")
-        setAccessibilityLabel("\(photo.name) \(Format.stars(photo.values.rating))")
+        setAccessibilityLabel([photo.name, valueField.stringValue, ratingField.stringValue].filter { !$0.isEmpty }.joined(separator: " "))
         setAccessibilityValue(image == nil ? "loading" : "loaded")
         needsDisplay = true
+        needsLayout = true
     }
 }
 
@@ -156,10 +181,10 @@ final class PhotoItem: NSCollectionViewItem {
     }
 
     /// The current image is kept until the new image is loaded.
-    func load(_ id: Int64, size: ThumbnailStore.Size, loader: ImageLoader) {
+    func load(_ id: Int64, size: ThumbnailStore.Size, key: PhotoOrder.Key, loader: ImageLoader) {
         operation?.cancel()
         operation = loader.loadThumbnail(of: id, size: size) { [weak self] photo, image in
-            self?.cell.show(photo, image)
+            self?.cell.show(photo, image, key: key)
         }
     }
 }
@@ -273,7 +298,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         loader.invalidateThumbnails()
         if newIDs == ids {
             for indexPath in collectionView.indexPathsForVisibleItems() {
-                (collectionView.item(at: indexPath) as? PhotoItem)?.load(ids[indexPath.item], size: thumbnailSize, loader: loader)
+                (collectionView.item(at: indexPath) as? PhotoItem)?.load(ids[indexPath.item], size: thumbnailSize, key: model.order.key, loader: loader)
             }
             return
         }
@@ -377,7 +402,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
 
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let item = collectionView.makeItem(withIdentifier: PhotoItem.identifier, for: indexPath) as! PhotoItem
-        item.load(ids[indexPath.item], size: thumbnailSize, loader: loader)
+        item.load(ids[indexPath.item], size: thumbnailSize, key: model.order.key, loader: loader)
         return item
     }
 

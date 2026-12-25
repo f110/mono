@@ -59,6 +59,37 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(try driver.find("count").value, "4枚")
     }
 
+    func testValueOfOrderIsShown() throws {
+        try launch()
+        func label(of name: String) -> String? {
+            try? driver.grid.visibleItems().first { $0.view.accessibilityIdentifier() == "photo-\(name)" }?.view.accessibilityLabel()
+        }
+        func wait(for text: String) throws {
+            try driver.wait("\(text) is not shown") { label(of: "wide.NEF") == text }
+        }
+        try wait(for: "wide.NEF 2026/01/01 06:30:00")
+        try select("wide.NEF")
+        try driver.press("rating-5")
+        try wait(for: "wide.NEF 2026/01/01 06:30:00 ★★★★★")
+        driver.pump(0.3)
+        driver.attachScreenshot("order-capturedAt")
+        driver.model.thumbnailWidth = 100
+        driver.pump(0.5)
+        driver.attachScreenshot("order-narrow")
+        for (key, value) in [
+            ("焦点距離", "24 mm "), ("絞り", "f/2.8 "), ("シャッター速度", "1/250 "), ("ISO", "ISO 400 "), ("ボディ", "NIKON Z 9 "),
+            ("レンズ", "Nikkor Z 24-70mm f/2.8 S "), ("ファイル名", ""), ("レーティング", ""),
+        ] {
+            try driver.choose(key, from: "order")
+            try wait(for: "wide.NEF \(value)★★★★★")
+        }
+        // The lens is not recorded in the photo.
+        try driver.choose("レンズ", from: "order")
+        try driver.wait("the value of the other photo is shown") { label(of: "old.JPG") == "old.JPG" }
+        try driver.choose("太陽の高度", from: "order")
+        try driver.wait("the altitude is not shown") { label(of: "wide.NEF")?.wholeMatch(of: /wide\.NEF -?\d+\.\d° ★★★★★/) != nil }
+    }
+
     /// Launches the application with 60 photos whose names are the positions in the grid. ISO of the photos in the set is 6400.
     private func launchManyPhotos(highISO: Set<Int> = []) throws {
         driver = try Driver { fixture in
