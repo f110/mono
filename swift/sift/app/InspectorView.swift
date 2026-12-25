@@ -181,7 +181,9 @@ struct InspectorView: View {
             row("ボディ", metadata.model, filter: metadata.model.map { .facet(.body, $0) })
             row("レンズ", photo.lens, filter: photo.lens.map { .facet(.lens, $0) })
             row("レンズID", photo.lensID)
-            row("焦点距離", metadata.focalLength.map { "\(Format.number($0)) mm" }, filter: metadata.focalLength.map { equal(.focalLength, $0) })
+            row(
+                "焦点距離", Format.focalLength(metadata), filter: metadata.focalLength.map { equal(.focalLength, $0) },
+                condition: metadata.focalLength.map { "\(Format.number($0)) mm" })
             row("絞り", metadata.aperture.map { "f/\(Format.number($0))" }, filter: metadata.aperture.map { equal(.aperture, $0) })
             row("シャッター", metadata.shutterSpeed.map(Format.shutterSpeed), filter: metadata.shutterSpeed.map { equal(.shutterSpeed, $0) })
             row("ISO", metadata.iso.map(String.init), filter: metadata.iso.map { equal(.iso, Double($0)) }, condition: metadata.iso.map { "ISO \($0)" })

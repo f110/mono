@@ -1,4 +1,5 @@
 import AppKit
+import SiftImage
 import SiftLibrary
 
 /// Conversion between the values of the metadata and the text which is shown.
@@ -81,6 +82,15 @@ enum Format {
             return "\(number(seconds))\""
         }
         return "1/\(number((1 / seconds).rounded()))"
+    }
+
+    /// Adds the 35mm equivalent when the image doesn't cover the full frame. The size of the sensor isn't recorded in EXIF and the
+    /// equivalent is an integer, so that the difference of less than 1 mm is the rounding.
+    static func focalLength(_ metadata: BasicMetadata) -> String? {
+        guard let focalLength = metadata.focalLength else { return nil }
+        let text = "\(number(focalLength)) mm"
+        guard let equivalent = metadata.focalLength35mm, abs(equivalent - focalLength) >= 1 else { return text }
+        return "\(text) (35mm換算: \(number(equivalent)) mm)"
     }
 
     static func number(_ value: Double) -> String {

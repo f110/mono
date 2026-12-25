@@ -134,7 +134,7 @@ final class PhotoViewController: NSViewController {
                 metadata.shutterSpeed.map { "\(Format.shutterSpeed($0).replacingOccurrences(of: "\"", with: "")) 秒" },
                 metadata.aperture.map { "f/\(Format.number($0))" }, metadata.iso.map { "ISO \($0)" },
             ].compactMap { $0 }
-            let lens = [metadata.focalLength.map { "\(Format.number($0)) mm" }, photo.lens.map { "(\($0))" }].compactMap { $0 }
+            let lens = [Format.focalLength(metadata), photo.lens.map { "(\($0))" }].compactMap { $0 }
             details = [exposure.joined(separator: "、"), lens.joined(separator: " ")]
         }
 

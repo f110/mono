@@ -1,3 +1,4 @@
+import SiftImage
 import SiftLibrary
 import XCTest
 
@@ -19,6 +20,18 @@ final class FormatTest: XCTestCase {
         XCTAssertEqual(Format.number(12800), "12800")
         XCTAssertEqual(Format.parseNumber(" 5.6 "), 5.6)
         XCTAssertNil(Format.parseNumber("f"))
+    }
+
+    func testFocalLength() {
+        for (focalLength, equivalent, text) in [
+            (26, 40, "26 mm (35mm換算: 40 mm)"), (600, 900, "600 mm (35mm換算: 900 mm)"), (50, 50, "50 mm"), (50, nil, "50 mm"),
+            // The equivalent is recorded in the integer.
+            (27.5, 27, "27.5 mm"), (27.5, 28, "27.5 mm"), (nil, 40, nil),
+        ] as [(Double?, Double?, String?)] {
+            var metadata = BasicMetadata()
+            (metadata.focalLength, metadata.focalLength35mm) = (focalLength, equivalent)
+            XCTAssertEqual(Format.focalLength(metadata), text)
+        }
     }
 
     func testDate() throws {

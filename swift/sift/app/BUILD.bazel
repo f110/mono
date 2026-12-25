@@ -54,6 +54,7 @@ swift_test(
     srcs = ["FormatTest.swift"],
     deps = [
         ":app",
+        "//swift/sift/image",
         "//swift/sift/library",
     ],
 )

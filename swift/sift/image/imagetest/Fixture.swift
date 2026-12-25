@@ -17,6 +17,7 @@ public struct PhotoFixture: Sendable {
     public var model = "NIKON Z 9"
     public var lensModel: String?
     public var focalLength = 50.0
+    public var focalLength35mm: Int?
     public var aperture = 2.8
     public var shutterSpeed = 1.0 / 250
     /// The sensitivity which doesn't fit in 16 bits is recorded in another tag like the cameras.
@@ -77,6 +78,7 @@ public struct PhotoFixture: Sendable {
         exif[kCGImagePropertyExifOffsetTimeOriginal] = offset
         exif[kCGImagePropertyExifSubsecTimeOriginal] = fraction
         exif[kCGImagePropertyExifLensModel] = lensModel
+        exif[kCGImagePropertyExifFocalLenIn35mmFilm] = focalLength35mm
         var gps: [CFString: Any] = [:]
         if let coordinate {
             gps[kCGImagePropertyGPSLatitude] = abs(coordinate.latitude)
@@ -121,6 +123,7 @@ public struct PhotoFixture: Sendable {
         if let dateTime { exif.append(.init(0x9003, ascii: dateTime)) }
         if let offset { exif.append(.init(0x9011, ascii: offset)) }
         if let fraction { exif.append(.init(0x9291, ascii: fraction)) }
+        if let focalLength35mm { exif.append(.init(0xa405, short: [focalLength35mm])) }
         if let lensModel { exif.append(.init(0xa434, ascii: lensModel)) }
         let exifIFD = tiff.directory(exif)
 

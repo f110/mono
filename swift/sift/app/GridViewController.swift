@@ -134,7 +134,7 @@ final class PhotoCell: NSView {
         let value: String? =
             switch key {
             case .capturedAt: metadata.capturedAt.map(Format.dateTime)
-            case .focalLength: metadata.focalLength.map { "\(Format.number($0)) mm" }
+            case .focalLength: Format.focalLength(metadata)
             case .aperture: metadata.aperture.map { "f/\(Format.number($0))" }
             case .shutterSpeed: metadata.shutterSpeed.map(Format.shutterSpeed)
             case .iso: metadata.iso.map { "ISO \($0)" }

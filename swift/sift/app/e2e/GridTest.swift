@@ -61,9 +61,6 @@ final class GridTest: ScenarioTestCase {
 
     func testValueOfOrderIsShown() throws {
         try launch()
-        func label(of name: String) -> String? {
-            try? driver.grid.visibleItems().first { $0.view.accessibilityIdentifier() == "photo-\(name)" }?.view.accessibilityLabel()
-        }
         func wait(for text: String) throws {
             try driver.wait("\(text) is not shown") { label(of: "wide.NEF") == text }
         }
@@ -103,6 +100,10 @@ final class GridTest: ScenarioTestCase {
             try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
         }
         try driver.wait("the photos are not imported") { driver.model.progress == .idle && driver.model.ids.count == 60 && !driver.visibleNames.isEmpty }
+    }
+
+    private func label(of name: String) -> String? {
+        try? driver.grid.visibleItems().first { $0.view.accessibilityIdentifier() == "photo-\(name)" }?.view.accessibilityLabel()
     }
 
     private var selectedNames: [String] {
@@ -354,6 +355,30 @@ final class GridTest: ScenarioTestCase {
         let overlay = try driver.find("info-overlay").frame
         driver.click(driver.window.convertPoint(fromScreen: NSPoint(x: overlay.midX, y: overlay.midY)), count: 2)
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+    }
+
+    func testFocalLengthIn35mm() throws {
+        driver = try Driver { fixture in
+            try fixture.write("compact.JPG") { ($0.model, $0.focalLength, $0.focalLength35mm) = ("RICOH GR IIIx", 26, 40) }
+            try fixture.write("full.NEF") { ($0.focalLength, $0.focalLength35mm, $0.dateTime) = (50, 50, "2026:03:04 05:00:00") }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["compact.JPG", "full.NEF"])
+        try select("full.NEF")
+        try driver.wait("the focal length isn't shown") { driver.element("detail-焦点距離")?.value == "50 mm" }
+        try select("compact.JPG")
+        try driver.wait("the equivalent isn't shown") { driver.element("detail-焦点距離")?.value == "26 mm (35mm換算: 40 mm)" }
+        try driver.choose("焦点距離", from: "order")
+        try driver.wait("the equivalent isn't shown in the grid") { label(of: "compact.JPG") == "compact.JPG 26 mm (35mm換算: 40 mm)" }
+        XCTAssertEqual(label(of: "full.NEF"), "full.NEF 50 mm")
+        driver.attachScreenshot("focal-length-details")
+
+        driver.click(try driver.position(of: "compact.JPG"), count: 2)
+        driver.key("i", code: 34)
+        driver.key("i", code: 34)
+        XCTAssertEqual(try driver.find("info-overlay").value, "compact.JPG\n1/250 秒、f/2.8、ISO 400\n26 mm (35mm換算: 40 mm)")
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "600x400" }
+        driver.attachScreenshot("focal-length-overlay")
     }
 
     func testInfoOverlayIsRestored() throws {
