@@ -4,11 +4,19 @@ import SiftSQLite
 import SiftXMP
 
 public struct Photo: Identifiable, Equatable, Sendable {
+    public struct Companion: Equatable, Sendable {
+        public let name: String
+        public let width: Int
+        public let height: Int
+        /// It is nil until the hash is calculated.
+        public let contentHash: Data?
+    }
+
     public let id: Int64
     public var location: FileLocation
     public var kind: ImageKind
-    /// Names of the other files which are handled as this photo, e.g. JPEG which is recorded with RAW.
-    public var companions: [String] = []
+    /// The other files which are handled as this photo, e.g. JPEG which is recorded with RAW or developed from it.
+    public var companions: [Companion] = []
     /// It is nil until the hash is calculated.
     public var contentHash: Data?
     public var metadata: BasicMetadata
@@ -283,7 +291,9 @@ public final class Catalog: @unchecked Sendable {
         try read { reader in
             try ids.compactMap { id in
                 guard var photo = try reader.queryOne("SELECT \(Self.columns) FROM photos WHERE id = ?", [id], Self.photo) else { return nil }
-                photo.companions = try reader.query("SELECT name FROM photos WHERE primary_id = ? ORDER BY name", [id]) { $0.string(0) }
+                photo.companions = try reader.query("SELECT name, width, height, content_hash FROM photos WHERE primary_id = ? ORDER BY name", [id]) {
+                    Photo.Companion(name: $0.string(0), width: $0.int(1), height: $0.int(2), contentHash: $0.isNull(3) ? nil : $0.data(3))
+                }
                 return photo
             }
         }

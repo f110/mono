@@ -88,7 +88,7 @@ final class PhotoViewController: NSViewController {
         }
         if !isLoaded {
             // The thumbnail is shown until the preview is decoded.
-            imageLayer.contents = photo.contentHash.flatMap { model.library.thumbnails.image(for: $0, size: .large) }
+            imageLayer.contents = ImageLoader.storedPreview(of: photo, maxPixelSize: maxPixelSize, library: model.library)
             view.setAccessibilityValue(imageLayer.contents == nil ? "loading" : "thumbnail")
         }
         loader.prefetchPreviews(of: Array(photos.dropFirst()), maxPixelSize: maxPixelSize)

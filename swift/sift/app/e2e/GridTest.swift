@@ -153,6 +153,26 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(driver.model.selectedPhotos.map(\.name), ["tele.NEF"])
     }
 
+    func testOpenPhotoWithDevelopedImage() throws {
+        driver = try Driver {
+            try $0.write("a.NEF")
+            try $0.write("a.JPG") { ($0.width, $0.height) = (900, 600) }
+            try $0.write("b.NEF") { ($0.seed, $0.dateTime) = (2, "2025:01:01 00:00:00") }
+            try $0.write("b.JPG") { ($0.width, $0.height) = (300, 200) }
+            try $0.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["a.NEF", "b.NEF"])
+        try driver.wait("the photos are not indexed") {
+            (try? driver.grid.visibleItems().allSatisfy { $0.view.accessibilityValue() as? String == "loaded" }) == true
+        }
+        driver.click(try driver.position(of: "a.NEF"), count: 2)
+        try driver.wait("the developed image is not shown") { driver.element("viewer")?.value == "900x600" }
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the small developed image is used") {
+            driver.element("viewer")?.label == "b.NEF" && driver.element("viewer")?.value == "600x400"
+        }
+    }
+
     func testOpenInOtherApplications() throws {
         try launch()
         try select("wide.NEF")

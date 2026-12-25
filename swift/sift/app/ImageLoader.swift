@@ -68,9 +68,11 @@ final class ImageLoader {
         return operation
     }
 
-    /// Passes the image which fits in the size to the handler. The stored thumbnail is used when the volume is offline.
+    /// Passes the image which fits in the size to the handler. The JPEG next to the RAW file is preferred because it is much smaller to download
+    /// when the files are on the cloud storage. The stored thumbnail is used when the volume is offline.
     func loadPreview(of photo: Photo, maxPixelSize: Int, handler: @escaping (CGImage) -> Void) {
-        let key = "\(photo.id)-\(maxPixelSize)-\(photo.contentHash?.hashValue ?? 0)"
+        let companion = photo.companion(for: maxPixelSize)
+        let key = "\(photo.id)-\(maxPixelSize)-\((companion?.contentHash ?? photo.contentHash)?.hashValue ?? 0)"
         if let image = previews.object(forKey: key as NSString) {
             handler(image)
             return
@@ -90,11 +92,20 @@ final class ImageLoader {
             }
         }
         let operation = BlockOperation {
-            let image = url.flatMap { ImageFile(url: $0) }.flatMap { try? $0.preview(maxPixelSize: maxPixelSize) }
-            completion(image ?? photo.contentHash.flatMap { library.thumbnails.image(for: $0, size: .large) })
+            let urls = [companion.flatMap { url?.deletingLastPathComponent().appendingPathComponent($0.name) }, url].compactMap { $0 }
+            let image = urls.lazy.compactMap { try? ImageFile(url: $0)?.preview(maxPixelSize: maxPixelSize) }.first
+            completion(image ?? Self.storedPreview(of: photo, maxPixelSize: maxPixelSize, library: library))
         }
         requests[key] = Request(operation: operation, handlers: [handler])
         previewQueue.addOperation(operation)
+    }
+
+    /// Returns the largest thumbnail of the file which is used by `loadPreview`.
+    nonisolated static func storedPreview(of photo: Photo, maxPixelSize: Int, library: Library) -> CGImage? {
+        [photo.companion(for: maxPixelSize)?.contentHash, photo.contentHash].lazy
+            .compactMap { $0 }
+            .compactMap { library.thumbnails.image(for: $0, size: .large) }
+            .first
     }
 
     /// Drops the loads which haven't started because the other photo was opened.
@@ -108,6 +119,16 @@ final class ImageLoader {
     func prefetchPreviews(of photos: [Photo], maxPixelSize: Int) {
         for photo in photos {
             loadPreview(of: photo, maxPixelSize: maxPixelSize) { _ in }
+        }
+    }
+}
+
+extension Photo {
+    /// Returns the JPEG which isn't inferior to the photo in the size.
+    fileprivate func companion(for maxPixelSize: Int) -> Companion? {
+        let required = min(maxPixelSize, max(metadata.width, metadata.height))
+        return companions.first {
+            ImageKind(pathExtension: ($0.name as NSString).pathExtension) == .jpeg && $0.width > 0 && max($0.width, $0.height) >= required
         }
     }
 }

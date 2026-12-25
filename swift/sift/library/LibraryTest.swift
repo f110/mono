@@ -56,7 +56,7 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(photos.map(\.name), ["DSC_0001.NEF", "DSC_0002.HIF"])
         let raw = photos[0]
         XCTAssertEqual(raw.location, FileLocation(volume: "disk", path: "2026/DSC_0001.NEF"))
-        XCTAssertEqual(raw.companions, ["DSC_0001.JPG"])
+        XCTAssertEqual(raw.companions.map(\.name), ["DSC_0001.JPG"])
         XCTAssertEqual(raw.lensID, "Z:9")
         XCTAssertEqual(raw.lens, "Nikkor Z 50mm f/1.8 S")
         XCTAssertEqual(raw.place, "日本 東京都 千代田区 丸の内一丁目")

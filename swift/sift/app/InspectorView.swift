@@ -145,7 +145,7 @@ struct InspectorView: View {
         let metadata = photo.metadata
         Section("ファイル") {
             row("名前", photo.name)
-            row("同時記録", photo.companions.isEmpty ? nil : photo.companions.joined(separator: ", "))
+            row("同時記録", photo.companions.isEmpty ? nil : photo.companions.map(\.name).joined(separator: ", "))
             row("場所", photo.location.path)
             row("サイズ", metadata.width > 0 ? "\(metadata.width) × \(metadata.height)" : nil)
         }
