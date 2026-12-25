@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <clipPath id="sieve"><circle cx="512" cy="512" r="282"/></clipPath>
+  <g clip-path="url(#sieve)" fill="#ffffff" fill-opacity="0.34">
+    <rect x="216" y="216" width="184" height="184" rx="22"/>
+    <rect x="420" y="216" width="184" height="184" rx="22"/>
+    <rect x="624" y="216" width="184" height="184" rx="22"/>
+    <rect x="216" y="420" width="184" height="184" rx="22"/>
+    <rect x="624" y="420" width="184" height="184" rx="22"/>
+    <rect x="216" y="624" width="184" height="184" rx="22"/>
+    <rect x="420" y="624" width="184" height="184" rx="22"/>
+    <rect x="624" y="624" width="184" height="184" rx="22"/>
+  </g>
+</svg>

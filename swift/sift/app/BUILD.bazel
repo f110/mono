@@ -39,6 +39,7 @@ swift_library(
 
 macos_application(
     name = "Sift",
+    app_icons = glob(["AppIcon.icon/**"]),
     bundle_id = "dev.f110.sift",
     infoplists = ["Info.plist"],
     minimum_os_version = MINIMUM_OS_VERSION,
