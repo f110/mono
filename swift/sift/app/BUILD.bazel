@@ -52,5 +52,8 @@ swift_test(
     name = "format_test",
     size = "small",
     srcs = ["FormatTest.swift"],
-    deps = [":app"],
+    deps = [
+        ":app",
+        "//swift/sift/library",
+    ],
 )

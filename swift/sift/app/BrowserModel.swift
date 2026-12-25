@@ -53,6 +53,8 @@ public final class BrowserModel {
     public var query = SearchQuery() {
         didSet { if query != oldValue { search() } }
     }
+    /// The number of times when the whole query was replaced. The input which isn't applied yet is discarded then.
+    public private(set) var replacementCount = 0
     public var order = PhotoOrder() {
         didSet { if order != oldValue { search() } }
     }
@@ -178,6 +180,18 @@ public final class BrowserModel {
 
     public func setRange(_ bounds: Bounds, of field: SearchQuery.Field) {
         query.ranges[field] = bounds.isEmpty ? nil : bounds
+    }
+
+    public func replaceQuery(_ newQuery: SearchQuery) {
+        query = newQuery
+        replacementCount += 1
+    }
+
+    /// The folder is kept because it is the source of the photos.
+    public func clearConditions() {
+        var empty = SearchQuery()
+        empty.folder = query.folder
+        replaceQuery(empty)
     }
 
     private func handle(_ event: Library.Event) {
@@ -318,7 +332,7 @@ public final class BrowserModel {
     }
 
     public func open(_ album: SmartAlbum) {
-        query = album.query
+        replaceQuery(album.query)
         order = album.order
     }
 

@@ -14,13 +14,14 @@ struct SidebarView: View {
             ranges
             location
             sun
-            ForEach([Facet.rating, .label, .body, .lens, .keyword, .tag], id: \.self) { facet in
+            ForEach(Facet.sidebarOrder, id: \.self) { facet in
                 FacetSection(model: model, facet: facet)
             }
             TagConditionSection(model: model)
         }
         .formStyle(.grouped)
         .controlSize(.small)
+        .environment(model)
         .alert("スマートアルバムの名前を変更", isPresented: Binding(get: { renamedAlbum != nil }, set: { if !$0 { renamedAlbum = nil } })) {
             TextField("名前", text: $newName)
             Button("変更") {
@@ -35,7 +36,7 @@ struct SidebarView: View {
     @ViewBuilder private var sources: some View {
         Section("ライブラリ") {
             source("すべての写真", "photo.on.rectangle", isSelected: model.query.isEmpty, identifier: "source-all") {
-                model.query = SearchQuery()
+                model.replaceQuery(SearchQuery())
             }
             ForEach(model.folders) { folder in
                 let name = model.name(of: folder)
@@ -104,14 +105,14 @@ struct SidebarView: View {
         Section("場所") {
             let isInRegion = model.query.region != nil
             Picker("位置情報", selection: $model.query.location) {
-                Text(isInRegion ? "地図の範囲内" : "すべて").tag(SearchQuery.LocationFilter.any)
+                Text(Format.title(of: .any, isInRegion: isInRegion)).tag(SearchQuery.LocationFilter.any)
                 if !isInRegion || model.query.location == .located {
-                    Text("位置あり").tag(SearchQuery.LocationFilter.located)
+                    Text(Format.title(of: .located, isInRegion: isInRegion)).tag(SearchQuery.LocationFilter.located)
                 }
-                Text(isInRegion ? "範囲内の精度高" : "精度高").tag(SearchQuery.LocationFilter.accurate)
-                Text(isInRegion ? "範囲内の精度低" : "精度低").tag(SearchQuery.LocationFilter.inaccurate)
+                Text(Format.title(of: .accurate, isInRegion: isInRegion)).tag(SearchQuery.LocationFilter.accurate)
+                Text(Format.title(of: .inaccurate, isInRegion: isInRegion)).tag(SearchQuery.LocationFilter.inaccurate)
                 if !isInRegion || model.query.location == .missing {
-                    Text("位置なし").tag(SearchQuery.LocationFilter.missing)
+                    Text(Format.title(of: .missing, isInRegion: isInRegion)).tag(SearchQuery.LocationFilter.missing)
                 }
             }
             .accessibilityIdentifier("location")
@@ -150,6 +151,7 @@ struct RangeField: View {
     let format: (Double) -> String
     let parse: (_ text: String, _ isMaximum: Bool) -> Double?
 
+    @Environment(BrowserModel.self) private var model
     @State private var minText = ""
     @State private var maxText = ""
     @State private var showsCalendar = false
@@ -179,6 +181,7 @@ struct RangeField: View {
         }
         .onAppear(perform: load)
         .onChange(of: bounds) { load() }
+        .onChange(of: model.replacementCount) { load() }
         .onChange(of: focus) { commit() }
     }
 
@@ -228,21 +231,21 @@ private struct FacetSection: View {
     var body: some View {
         let values = values
         if !values.isEmpty {
-            Section(title) {
+            Section(Format.title(of: facet)) {
                 ForEach(showsAll ? values[...] : values.prefix(Self.limit), id: \.value) { value in
                     Toggle(isOn: Binding(get: { isSelected(value) }, set: { _ in model.toggle(value.value, of: facet) })) {
                         HStack {
                             if facet == .label {
                                 Circle().fill(Color(nsColor: Format.color(ofLabel: value.value))).frame(width: 8, height: 8)
                             }
-                            Text(name(value.value)).lineLimit(1).truncationMode(.middle)
+                            Text(Format.title(of: value.value, in: facet)).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text("\(value.count)").foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("facet-\(facet.rawValue)-\(value.value)")
-                    .accessibilityLabel("\(name(value.value)) \(value.count)")
+                    .accessibilityLabel("\(Format.title(of: value.value, in: facet)) \(value.count)")
                 }
                 if values.count > Self.limit {
                     Button(showsAll ? "一部を表示" : "すべて表示 (\(values.count))") { showsAll.toggle() }
@@ -261,25 +264,6 @@ private struct FacetSection: View {
 
     private func isSelected(_ value: FacetValue) -> Bool {
         model.query.facets[facet]?.contains(value.value) == true
-    }
-
-    private var title: String {
-        switch facet {
-        case .body: "ボディ"
-        case .lens: "レンズ"
-        case .rating: "レーティング"
-        case .label: "ラベル"
-        case .keyword: "キーワード"
-        case .tag: "タグ"
-        }
-    }
-
-    private func name(_ value: String) -> String {
-        switch facet {
-        case .rating: Format.title(ofRating: Int(value) ?? 0)
-        case .label: Format.title(ofLabel: value)
-        default: value
-        }
     }
 }
 
@@ -309,6 +293,16 @@ private struct TagConditionSection: View {
         }
     }
 
+    /// The field may be updated once more after the condition was removed.
+    private func bounds(_ index: Int, _ tag: SearchQuery.TagCondition) -> Binding<Bounds> {
+        Binding(
+            get: { tag.bounds },
+            set: { bounds in
+                guard model.query.tags.indices.contains(index), model.query.tags[index] == tag else { return }
+                model.query.tags[index].bounds = bounds
+            })
+    }
+
     @ViewBuilder private func condition(_ index: Int, _ tag: SearchQuery.TagCondition) -> some View {
         switch tag.kind {
         case .text:
@@ -323,12 +317,12 @@ private struct TagConditionSection: View {
             )
             .accessibilityIdentifier("tag-\(tag.name)")
         case .number:
-            RangeField(title: tag.name, prompt: "", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, format: Format.number) {
+            RangeField(title: tag.name, prompt: "", identifier: "tag-\(tag.name)", bounds: bounds(index, tag), format: Format.number) {
                 text, _ in Format.parseNumber(text)
             }
         case .date:
             RangeField(
-                title: tag.name, prompt: "年/月/日", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, hasCalendar: true,
+                title: tag.name, prompt: "年/月/日", identifier: "tag-\(tag.name)", bounds: bounds(index, tag), hasCalendar: true,
                 format: Format.date, parse: Format.parseDate)
         }
     }

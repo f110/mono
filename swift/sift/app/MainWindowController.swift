@@ -38,6 +38,15 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         inspector.maximumThickness = 400
         let center = NSSplitViewItem(viewController: content)
         center.minimumThickness = 400
+        let conditionBar = NSSplitViewItemAccessoryViewController()
+        conditionBar.view = NSHostingView(rootView: ConditionBar(model: model))
+        center.addTopAlignedAccessoryViewController(conditionBar)
+        trackChanges {
+            let isHidden = model.mode != .grid || model.openedID != nil || Format.conditions(of: model.query).isEmpty
+            conditionBar.isHidden = isHidden
+            // The collapsed view would remain in the elements of the accessibility.
+            conditionBar.view.isHidden = isHidden
+        }
         split.splitViewItems = [sidebar, center, inspector]
         window.contentViewController = split
         window.initialFirstResponder = content.grid.collectionView
@@ -385,6 +394,31 @@ final class ContentViewController: NSViewController {
         controller.view.autoresizingMask = [.width, .height]
         container.addSubview(controller.view)
         view.window?.makeFirstResponder(controller === grid ? grid.collectionView : controller.view)
+    }
+}
+
+/// Shows the conditions of the search above the grid.
+private struct ConditionBar: View {
+    let model: BrowserModel
+
+    var body: some View {
+        let text = Format.conditions(of: model.query).joined(separator: "  ·  ")
+        HStack(spacing: 8) {
+            Text(text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(text)
+                .accessibilityIdentifier("conditions")
+            Spacer(minLength: 0)
+            Button("検索条件を削除", systemImage: "xmark.circle.fill") { model.clearConditions() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("検索条件を削除")
+                .accessibilityIdentifier("clear-conditions")
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 24)
     }
 }
 

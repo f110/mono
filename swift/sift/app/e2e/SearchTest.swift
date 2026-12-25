@@ -54,6 +54,70 @@ final class SearchTest: ScenarioTestCase {
         XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/06/01")
     }
 
+    /// The conditions are shown above the photos. The folder isn't one of them because it is the source of the photos.
+    func testConditionBar() throws {
+        try launch()
+        XCTAssertNil(driver.element("conditions"))
+        try driver.press("folder-trip")
+        try driver.waitForNames(["tele.NEF", "wide.NEF"])
+        XCTAssertNil(driver.element("conditions"))
+
+        try driver.input("400", to: "focalLength-min")
+        try driver.input("tele", to: "search")
+        try driver.waitForNames(["tele.NEF"])
+        XCTAssertEqual(try driver.find("conditions").value, "「tele」  ·  焦点距離: 400 mm–")
+        driver.pump(0.3)
+        driver.attachScreenshot("conditions")
+        let bar = driver.window.convertFromScreen(try driver.find("conditions").frame)
+        let photo = try XCTUnwrap(driver.grid.visibleItems().first?.view)
+        XCTAssertGreaterThanOrEqual(bar.minY, photo.convert(photo.bounds, to: nil).maxY, "the photo is under the bar")
+        let scrollView = try XCTUnwrap(driver.grid.enclosingScrollView)
+        let button = driver.window.convertFromScreen(try driver.find("clear-conditions").frame)
+        XCTAssertEqual(button.maxX, scrollView.convert(scrollView.bounds, to: nil).maxX, accuracy: 20, "the button is not at the right end")
+
+        try driver.menu("表示", "地図")
+        try driver.wait("the bar is shown over the map") { driver.element("conditions") == nil }
+        try driver.menu("表示", "一覧")
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try driver.wait("the bar is shown over the photo") { driver.element("viewer") != nil && driver.element("conditions") == nil }
+        driver.key("\u{1b}", code: 53)
+
+        try driver.press("clear-conditions")
+        try driver.waitForNames(["tele.NEF", "wide.NEF"])
+        try driver.wait("the bar remains") { driver.element("conditions") == nil }
+        XCTAssertEqual(try driver.find("focalLength-min").value, "")
+        XCTAssertEqual(try driver.find("search").value ?? "", "")
+        let first = try XCTUnwrap(driver.grid.visibleItems().first?.view)
+        XCTAssertLessThanOrEqual(first.convert(first.bounds, to: nil).maxY, driver.window.contentLayoutRect.maxY, "the photo is under the toolbar")
+    }
+
+    /// The text which isn't applied yet would become the condition when the field loses the focus.
+    func testUnfinishedInputIsDiscardedWithConditions() throws {
+        try launch()
+        driver.model.saveAlbum(name: "all")
+        for button in ["clear-conditions", "source-all", "album-all"] {
+            try driver.input("tele", to: "search")
+            try driver.waitForNames(["tele.NEF"])
+            try driver.input("300", to: "focalLength-min", submits: false)
+            XCTAssertTrue(driver.model.query.ranges.isEmpty)
+            try driver.press(button)
+            try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+            XCTAssertEqual(try driver.find("focalLength-min").value ?? "", "", button)
+            driver.click(try driver.position(of: "wide.NEF"))
+            driver.pump(0.3)
+            XCTAssertTrue(driver.model.query.isEmpty, button)
+        }
+
+        driver.model.query.tags = [.init(name: "点数", kind: .number), .init(name: "作品", kind: .number, bounds: Bounds(min: 1))]
+        try driver.waitForNames([])
+        try driver.input("300", to: "tag-点数-min", submits: false)
+        try driver.press("clear-conditions")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        driver.click(try driver.position(of: "wide.NEF"))
+        driver.pump(0.3)
+        XCTAssertTrue(driver.model.query.isEmpty)
+    }
+
     func testFacetSearch() throws {
         try launch()
         try driver.press("facet-body-NIKON Z 8")

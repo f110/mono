@@ -33,6 +33,49 @@ enum Format {
         }
     }
 
+    static func title(of field: SearchQuery.Field) -> String {
+        switch field {
+        case .focalLength: "焦点距離"
+        case .aperture: "絞り"
+        case .shutterSpeed: "シャッター"
+        case .iso: "ISO"
+        case .capturedAt: "日付"
+        case .timeOfDay: "時刻"
+        case .rating: "レーティング"
+        case .sunAzimuth: "太陽の方位"
+        case .sunAltitude: "太陽の高度"
+        }
+    }
+
+    static func title(of facet: Facet) -> String {
+        switch facet {
+        case .body: "ボディ"
+        case .lens: "レンズ"
+        case .rating: "レーティング"
+        case .label: "ラベル"
+        case .keyword: "キーワード"
+        case .tag: "タグ"
+        }
+    }
+
+    static func title(of value: String, in facet: Facet) -> String {
+        switch facet {
+        case .rating: title(ofRating: Int(value) ?? 0)
+        case .label: title(ofLabel: value)
+        default: value
+        }
+    }
+
+    static func title(of location: SearchQuery.LocationFilter, isInRegion: Bool) -> String {
+        switch location {
+        case .any: isInRegion ? "地図の範囲内" : "すべて"
+        case .located: "位置あり"
+        case .accurate: isInRegion ? "範囲内の精度高" : "精度高"
+        case .inaccurate: isInRegion ? "範囲内の精度低" : "精度低"
+        case .missing: "位置なし"
+        }
+    }
+
     static func shutterSpeed(_ seconds: Double) -> String {
         if seconds >= 0.3 {
             return "\(number(seconds))\""
@@ -65,6 +108,54 @@ enum Format {
     static func timeOfDay(_ minutes: Double) -> String {
         let minutes = Int(minutes)
         return String(format: "%02d:%02d", minutes / 60, minutes % 60)
+    }
+
+    // MARK: Conditions
+
+    /// Describes each condition in the order of the sidebar. The folder isn't included because it is the source of the photos.
+    static func conditions(of query: SearchQuery) -> [String] {
+        var result: [String] = []
+        let words = query.text.split(whereSeparator: \.isWhitespace)
+        if !words.isEmpty {
+            result.append("「\(words.joined(separator: " "))」")
+        }
+        for field in SearchQuery.Field.allCases {
+            guard let bounds = query.ranges[field] else { continue }
+            let text = range(bounds) { value in
+                switch field {
+                case .focalLength: "\(number(value)) mm"
+                case .aperture: "f/\(number(value))"
+                case .shutterSpeed: shutterSpeed(value)
+                case .iso, .rating: number(value)
+                case .capturedAt: date(value)
+                case .timeOfDay: timeOfDay(value)
+                case .sunAzimuth, .sunAltitude: "\(number(value))°"
+                }
+            }
+            result.append("\(title(of: field)): \(text)")
+        }
+        if query.region != nil || query.location != .any {
+            result.append("位置情報: \(title(of: query.location, isInRegion: query.region != nil))")
+        }
+        for facet in Facet.sidebarOrder {
+            guard let values = query.facets[facet], !values.isEmpty else { continue }
+            result.append("\(title(of: facet)): \(values.sorted().map { title(of: $0, in: facet) }.joined(separator: "、"))")
+        }
+        for tag in query.tags {
+            if let text = tag.text, !text.isEmpty {
+                result.append("\(tag.name)\(tag.isExact ? " (完全一致)" : ""): \(text)")
+            } else if !tag.bounds.isEmpty {
+                result.append("\(tag.name): \(range(tag.bounds, format: tag.kind == .date ? date : number))")
+            } else {
+                result.append("タグ: \(tag.name)")
+            }
+        }
+        return result
+    }
+
+    private static func range(_ bounds: Bounds, format: (Double) -> String) -> String {
+        let (min, max) = (bounds.min.map(format), bounds.max.map(format))
+        return min == max ? min ?? "" : "\(min ?? "")–\(max ?? "")"
     }
 
     // MARK: Parse
@@ -104,4 +195,8 @@ enum Format {
         guard (0..<60).contains(minutes) else { return nil }
         return Double(parts[0] * 60 + minutes)
     }
+}
+
+extension Facet {
+    static let sidebarOrder: [Facet] = [.rating, .label, .body, .lens, .keyword, .tag]
 }

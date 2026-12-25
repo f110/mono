@@ -1,3 +1,4 @@
+import SiftLibrary
 import XCTest
 
 @testable import SiftApp
@@ -45,5 +46,51 @@ final class FormatTest: XCTestCase {
     func testRatingAndLabel() {
         XCTAssertEqual([-1, 0, 3].map(Format.title(ofRating:)), ["除外", "レーティングなし", "★★★"])
         XCTAssertEqual(["Red", "Custom"].map(Format.title(ofLabel:)), ["レッド", "Custom"])
+    }
+
+    func testConditions() throws {
+        let day = Format.day(of: try XCTUnwrap(Format.parseDate("2026/03/04", end: false)))
+        let cases: [(expected: [String], change: (inout SearchQuery) -> Void)] = [
+            ([], { _ in }),
+            ([], { $0.folder = FileLocation(volume: "disk", path: "trip") }),
+            ([], { $0.text = " " }),
+            (["「京都 夕日」"], { $0.text = " 京都  夕日 " }),
+            (["焦点距離: 24 mm–70 mm"], { $0.ranges[.focalLength] = Bounds(min: 24, max: 70) }),
+            (["焦点距離: 400 mm–"], { $0.ranges[.focalLength] = Bounds(min: 400) }),
+            (["絞り: –f/2.8"], { $0.ranges[.aperture] = Bounds(max: 2.8) }),
+            (["シャッター: 1/250"], { $0.ranges[.shutterSpeed] = Bounds(min: 1.0 / 250, max: 1.0 / 250) }),
+            (["日付: 2026/03/04"], { $0.ranges[.capturedAt] = day }),
+            (["時刻: 22:00–07:00"], { $0.ranges[.timeOfDay] = Bounds(min: 1320, max: 420) }),
+            (["太陽の方位: 350°–10°"], { $0.ranges[.sunAzimuth] = Bounds(min: 350, max: 10) }),
+            (["位置情報: 地図の範囲内"], { $0.region = Region(south: 30, north: 40, west: 130, east: 140) }),
+            (
+                ["位置情報: 範囲内の精度高"],
+                {
+                    $0.region = Region(south: 30, north: 40, west: 130, east: 140)
+                    $0.location = .accurate
+                }
+            ),
+            (["位置情報: 位置なし"], { $0.location = .missing }),
+            (["レーティング: レーティングなし、★★★"], { $0.facets[.rating] = ["3", "0"] }),
+            (["ラベル: レッド"], { $0.facets[.label] = ["Red"] }),
+            (["季節 (完全一致): 夏"], { $0.tags = [.init(name: "季節", kind: .text, text: "夏", isExact: true)] }),
+            (["季節: 夏"], { $0.tags = [.init(name: "季節", kind: .text, text: "夏")] }),
+            (["点数: 60–"], { $0.tags = [.init(name: "点数", kind: .number, bounds: Bounds(min: 60))] }),
+            (["展示日: 2026/03/04"], { $0.tags = [.init(name: "展示日", kind: .date, bounds: day)] }),
+            (["タグ: 点数"], { $0.tags = [.init(name: "点数", kind: .number)] }),
+            (
+                ["「wide」", "ISO: 6400–", "ボディ: NIKON Z 8、NIKON Z 9"],
+                {
+                    $0.facets[.body] = ["NIKON Z 9", "NIKON Z 8"]
+                    $0.ranges[.iso] = Bounds(min: 6400)
+                    $0.text = "wide"
+                }
+            ),
+        ]
+        for (expected, change) in cases {
+            var query = SearchQuery()
+            change(&query)
+            XCTAssertEqual(Format.conditions(of: query), expected)
+        }
     }
 }
