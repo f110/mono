@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 @MainActor
 public struct AppConfiguration {
     static let editorKey = "externalEditor"
+    static let infoOverlayKey = "infoOverlay"
 
     public var libraryDirectory = URL.applicationSupportDirectory.appendingPathComponent("Sift")
     public var placesPath = Bundle.main.path(forResource: "places", ofType: "sqlite")

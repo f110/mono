@@ -15,6 +15,7 @@ import XCTest
 final class Driver {
     let fixture: LibraryFixture
     let delegate: AppDelegate
+    let defaults: UserDefaults
 
     var openedFiles: [(urls: [URL], application: URL?)] { recorder.openedFiles }
     var revealedFiles: [URL] { recorder.revealedFiles }
@@ -47,7 +48,11 @@ final class Driver {
     }
 
     /// The photos have to be written before the launch or in the directory of the fixture.
-    init(prepare: (LibraryFixture) throws -> Void) throws {
+    init(defaults values: [String: Any] = [:], prepare: (LibraryFixture) throws -> Void) throws {
+        defaults = UserDefaults(suiteName: defaultsName)!
+        for (key, value) in values {
+            defaults.set(value, forKey: key)
+        }
         let fixture = try LibraryFixture()
         self.fixture = fixture
         try prepare(fixture)
@@ -59,7 +64,7 @@ final class Driver {
         configuration.libraryDirectory = fixture.libraryDirectory
         configuration.placesPath = Bundle(for: Driver.self).path(forResource: "places", ofType: "sqlite")
         configuration.resolver = fixture.volumes
-        configuration.defaults = UserDefaults(suiteName: defaultsName)!
+        configuration.defaults = defaults
         configuration.savesWindowFrame = false
         configuration.chooseFolders = { [fixture.disk] }
         configuration.chooseApplication = { URL(fileURLWithPath: "/Applications/Editor.app") }

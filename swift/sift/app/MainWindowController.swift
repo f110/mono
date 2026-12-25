@@ -54,6 +54,10 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         window.toolbar = toolbar
         window.toolbarStyle = .unified
 
+        model.infoOverlay = BrowserModel.InfoOverlay(rawValue: configuration.defaults.integer(forKey: AppConfiguration.infoOverlayKey)) ?? .none
+        trackChanges {
+            configuration.defaults.set(model.infoOverlay.rawValue, forKey: AppConfiguration.infoOverlayKey)
+        }
         trackChanges { [weak self] in
             guard let self else { return }
             // The text isn't replaced while the user is typing.
@@ -103,6 +107,15 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         model.mode = mode
     }
 
+    public func setInfoOverlay(_ sender: NSMenuItem) {
+        guard let overlay = BrowserModel.InfoOverlay(rawValue: sender.tag) else { return }
+        model.infoOverlay = overlay
+    }
+
+    public func showNextInfoOverlay(_ sender: Any?) {
+        model.infoOverlay = model.infoOverlay.next
+    }
+
     public func saveSmartAlbum(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "現在の条件をスマートアルバムとして保存"
@@ -132,6 +145,11 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         case #selector(showMode(_:)):
             menuItem.state = menuItem.tag == model.mode.rawValue ? .on : .off
             return true
+        case #selector(setInfoOverlay(_:)):
+            menuItem.state = menuItem.tag == model.infoOverlay.rawValue ? .on : .off
+            return model.openedID != nil
+        case #selector(showNextInfoOverlay(_:)):
+            return model.openedID != nil
         default:
             return true
         }

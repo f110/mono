@@ -29,6 +29,25 @@ public final class BrowserModel {
         }
     }
 
+    /// The metadata which is shown over the opened photo. The contents are the same as the default of Lightroom Classic.
+    public enum InfoOverlay: Int, CaseIterable {
+        case none
+        case file
+        case exposure
+
+        var title: String {
+            switch self {
+            case .none: "表示しない"
+            case .file: "情報1 (撮影日時、サイズ)"
+            case .exposure: "情報2 (露出、レンズ)"
+            }
+        }
+
+        var next: InfoOverlay {
+            InfoOverlay(rawValue: rawValue + 1) ?? .none
+        }
+    }
+
     public let library: Library
 
     public var query = SearchQuery() {
@@ -70,6 +89,7 @@ public final class BrowserModel {
             }
         }
     }
+    public var infoOverlay = InfoOverlay.none
 
     private nonisolated static let maximumDetails = 200
 

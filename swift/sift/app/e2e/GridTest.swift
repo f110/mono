@@ -192,6 +192,42 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    func testInfoOverlay() throws {
+        try launch()
+        driver.click(try driver.position(of: "wide.NEF"), count: 2)
+        _ = try driver.find("viewer")
+        XCTAssertNil(driver.element("info-overlay"))
+        driver.key("i", code: 34)
+        XCTAssertEqual(try driver.find("info-overlay").value, "wide.NEF\n2026-01-01 06:30:00\n600 × 400")
+        driver.key("i", code: 34)
+        XCTAssertEqual(try driver.find("info-overlay").value, "wide.NEF\n1/250 秒、f/2.8、ISO 400\n24 mm (Nikkor Z 24-70mm f/2.8 S)")
+        XCTAssertEqual(driver.defaults.integer(forKey: "infoOverlay"), 2)
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "600x400" }
+        driver.attachScreenshot("info-overlay")
+        // The lens isn't recorded in the photo.
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the overlay isn't updated") { driver.element("info-overlay")?.value == "night.JPG\n1/250 秒、f/2.8、ISO 12800\n50 mm" }
+        driver.key("i", code: 34)
+        XCTAssertNil(driver.element("info-overlay"))
+
+        try driver.menu("表示", "情報オーバーレイ", "情報1 (撮影日時、サイズ)")
+        let overlay = try driver.find("info-overlay").frame
+        driver.click(driver.window.convertPoint(fromScreen: NSPoint(x: overlay.midX, y: overlay.midY)), count: 2)
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+    }
+
+    func testInfoOverlayIsRestored() throws {
+        driver = try Driver(defaults: ["infoOverlay": 1]) { fixture in
+            try fixture.write("a.NEF") { ($0.width, $0.height, $0.color) = (600, 560, [1, 1, 1]) }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["a.NEF"])
+        driver.click(try driver.position(of: "a.NEF"), count: 2)
+        XCTAssertTrue(try driver.find("info-overlay").value?.hasPrefix("a.NEF\n") == true)
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "600x560" }
+        driver.attachScreenshot("info-overlay-bright")
+    }
+
     func testOpenInOtherApplications() throws {
         try launch()
         try select("wide.NEF")

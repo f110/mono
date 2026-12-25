@@ -9,6 +9,8 @@ import AppKit
     func setRating(_ sender: NSMenuItem)
     func setLabel(_ sender: NSMenuItem)
     func showMode(_ sender: NSMenuItem)
+    func setInfoOverlay(_ sender: NSMenuItem)
+    func showNextInfoOverlay(_ sender: Any?)
     func saveSmartAlbum(_ sender: Any?)
     func focusSearch(_ sender: Any?)
 }
@@ -65,6 +67,15 @@ enum MainMenu {
                 NSMenuItem(title: "サイドバーを表示/隠す", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: ""),
                 NSMenuItem(title: "インスペクタを表示/隠す", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i"),
             ])
+        let next = NSMenuItem(title: "切り替える", action: #selector(PhotoActions.showNextInfoOverlay(_:)), keyEquivalent: "i")
+        next.keyEquivalentModifierMask = []
+        add(
+            to: menu.items.last!.submenu!, title: "情報オーバーレイ",
+            BrowserModel.InfoOverlay.allCases.map { overlay in
+                let item = NSMenuItem(title: overlay.title, action: #selector(PhotoActions.setInfoOverlay(_:)), keyEquivalent: "")
+                item.tag = overlay.rawValue
+                return item
+            } + [.separator(), next])
         return menu
     }
 
