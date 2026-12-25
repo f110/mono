@@ -71,6 +71,8 @@ public final class BrowserModel {
     public private(set) var albums: [SmartAlbum] = []
     /// The conditions without the value for all tags.
     public private(set) var tagConditions: [SearchQuery.TagCondition] = []
+    /// All keywords in the library regardless of the query.
+    public private(set) var keywords: [String] = []
     public private(set) var progress = Library.Progress.idle
     public private(set) var pendingWriteCount = 0
     public var errorMessage: String?
@@ -215,17 +217,19 @@ public final class BrowserModel {
 
     private func reloadSources() {
         sourcesTask?.cancel()
-        let userStore = library.userStore
+        let (catalog, userStore) = (library.catalog, library.userStore)
         sourcesTask = Task {
             do {
                 let result = try await Self.background {
                     (
                         try userStore.folders(), try userStore.smartAlbums(),
-                        try userStore.tagNames().map { SearchQuery.TagCondition(name: $0.name, kind: $0.kind) }, try userStore.pendingWriteCount()
+                        try userStore.tagNames().map { SearchQuery.TagCondition(name: $0.name, kind: $0.kind) },
+                        try catalog.keywords().sorted { $0.localizedStandardCompare($1) == .orderedAscending },
+                        try userStore.pendingWriteCount()
                     )
                 }
                 guard !Task.isCancelled else { return }
-                (folders, albums, tagConditions, pendingWriteCount) = result
+                (folders, albums, tagConditions, keywords, pendingWriteCount) = result
             } catch {
                 guard !Task.isCancelled else { return }
                 errorMessage = "\(error)"

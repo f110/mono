@@ -224,6 +224,10 @@ public final class Catalog: @unchecked Sendable {
         return try read { try $0.query(sql, parameters) { FacetValue(value: $0.string(0), count: $0.int(1)) } }
     }
 
+    public func keywords() throws -> [String] {
+        try read { try $0.query("SELECT DISTINCT keyword FROM keywords") { $0.string(0) } }
+    }
+
     /// Counts the photos by the value of the field.
     public func histogram(of field: SearchQuery.Field, in query: SearchQuery) throws -> [HistogramBin] {
         let (condition, parameters) = query.condition()

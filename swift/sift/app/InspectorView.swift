@@ -64,7 +64,7 @@ struct InspectorView: View {
         Section("キーワード") {
             ForEach(model.commonValues.keywords, id: \.self) { keyword in
                 HStack {
-                    let title = keyword.replacingOccurrences(of: "|", with: " › ")
+                    let title = title(ofKeyword: keyword)
                     Text(title)
                     Spacer()
                     FilterButton(model: model, filter: .facet(.keyword, keyword), condition: title, identifier: "keyword-\(keyword)")
@@ -74,7 +74,18 @@ struct InspectorView: View {
                         .accessibilityIdentifier("remove-keyword-\(keyword)")
                 }
             }
-            TextField("追加", text: $keyword, prompt: Text("階層は | で区切る"))
+            LabeledContent("追加") {
+                let choices = model.keywords.filter { !model.commonValues.keywords.contains($0) }
+                Menu("選択") {
+                    ForEach(choices, id: \.self) { keyword in
+                        Button(title(ofKeyword: keyword)) { model.edit(SidecarEdit(addedKeywords: [keyword])) }
+                    }
+                }
+                .fixedSize()
+                .disabled(choices.isEmpty)
+                .accessibilityIdentifier("choose-keyword")
+            }
+            TextField("新規", text: $keyword, prompt: Text("階層は | で区切る"))
                 .onSubmit {
                     let text = keyword.trimmingCharacters(in: .whitespaces)
                     guard !text.isEmpty else { return }
@@ -83,6 +94,10 @@ struct InspectorView: View {
                 }
                 .accessibilityIdentifier("add-keyword")
         }
+    }
+
+    private func title(ofKeyword keyword: String) -> String {
+        keyword.replacingOccurrences(of: "|", with: " › ")
     }
 
     private var label: Binding<String> {

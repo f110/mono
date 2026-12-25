@@ -197,6 +197,31 @@ final class Driver {
         pump(0.1)
     }
 
+    /// Opens the menu of the button and closes it without choosing the item.
+    func menuTitles(of identifier: String, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
+        let element = try find(identifier, file: file, line: line)
+        var titles: [String] = []
+        // The menu blocks the thread until it is closed.
+        let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard titles.isEmpty else { return }
+                _ = element.first { item in
+                    if item.role == "AXMenuItem", let title = item.title { titles.append(title) }
+                    return false
+                }
+                if !titles.isEmpty { _ = element.first { $0.role == "AXMenu" }?.cancel() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        try wait("the menu of \(identifier) is not opened", timeout: 5, file: file, line: line) {
+            _ = !titles.isEmpty || element.press()
+            return !titles.isEmpty
+        }
+        timer.invalidate()
+        pump(0.1)
+        return titles
+    }
+
     // MARK: Events
 
     func key(_ characters: String, code: UInt16 = 0, modifiers: NSEvent.ModifierFlags = [], window: NSWindow? = nil, wait: TimeInterval = 0.05) {
@@ -426,6 +451,10 @@ struct Element {
 
     func press() -> Bool {
         AXUIElementPerformAction(reference, kAXPressAction as CFString) == .success
+    }
+
+    func cancel() -> Bool {
+        AXUIElementPerformAction(reference, kAXCancelAction as CFString) == .success
     }
 
     func isIn(_ window: NSWindow) -> Bool {

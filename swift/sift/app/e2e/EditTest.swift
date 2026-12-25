@@ -36,6 +36,39 @@ final class EditTest: ScenarioTestCase {
         try driver.wait("the keyword is not removed") { (try? sidecar("home/old.JPG").keywords) == [] }
     }
 
+    func testKeywordIsChosenFromLibrary() throws {
+        try launch()
+        try select("wide.NEF")
+        try driver.input("旅行|京都", to: "add-keyword")
+        try driver.wait("the keyword is not written") { (try? sidecar("trip/wide.NEF").hierarchicalKeywords) == ["旅行|京都"] }
+        try driver.input("夜景", to: "add-keyword")
+        try driver.wait("the keyword is not added") { driver.model.commonValues.keywords == ["旅行|京都", "夜景"] }
+        // The keywords of the photos which don't match the query can be chosen too.
+        try driver.input("old", to: "search")
+        try driver.waitForNames(["old.JPG"])
+        try select("old.JPG")
+        XCTAssertEqual(try driver.menuTitles(of: "choose-keyword"), ["旅行 › 京都", "夜景"].sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        driver.attachScreenshot("keyword")
+        try driver.choose("旅行 › 京都", from: "choose-keyword")
+        try driver.wait("the chosen keyword is not written") { (try? sidecar("home/old.JPG").hierarchicalKeywords) == ["旅行|京都"] }
+        try driver.wait("the keyword is not shown") { driver.element("remove-keyword-旅行|京都") != nil }
+        XCTAssertEqual(try driver.menuTitles(of: "choose-keyword"), ["夜景"])
+    }
+
+    /// The number of the keywords in the sidebar is limited, but the rare keywords have to be able to be chosen.
+    func testAllKeywordsCanBeChosen() throws {
+        driver = try Driver { fixture in
+            try LargeLibrary.fill(fixture.library.catalog, fixture.library.userStore, count: 2)
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+            // The photos are kept because the volume is offline.
+            fixture.volumes.unmount("disk")
+            try fixture.library.edit([1, 2], SidecarEdit(addedKeywords: (0..<500).map { "common \($0)" }))
+            try fixture.library.edit([1], SidecarEdit(addedKeywords: ["rare"]))
+        }
+        try driver.wait("the keywords are not loaded") { !driver.model.keywords.isEmpty }
+        XCTAssertEqual(Set((0..<500).map { "common \($0)" } + ["rare"]).subtracting(driver.model.keywords), [])
+    }
+
     /// The inspector only has the details of some of the photos.
     func testBatchEditOfManyPhotos() throws {
         driver = try Driver { fixture in
