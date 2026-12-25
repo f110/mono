@@ -11,20 +11,29 @@ final class MapTest: ScenarioTestCase {
 
     func testMap() throws {
         try launch()
+        try driver.choose("位置あり", from: "location")
         try driver.menu("表示", "地図")
         _ = try driver.find("draw-region")
         driver.pump(1)
         driver.attachScreenshot("map")
-        try driver.press("draw-region")
         let map = try driver.find("map").frame
         let frame = driver.window.convertFromScreen(map)
+        let center = NSPoint(x: frame.midX, y: frame.midY)
+        try driver.press("draw-region")
         // The photo in Hokkaido is in the upper right of the map which contains both of the photos.
-        driver.drag(from: NSPoint(x: frame.midX, y: frame.midY), to: NSPoint(x: frame.maxX - 10, y: frame.maxY - 80))
-        try driver.wait("the region is not selected") { driver.model.query.region != nil && driver.model.ids.count == 1 }
-        try driver.menu("表示", "一覧")
+        driver.drag(from: center, to: NSPoint(x: frame.maxX - 10, y: frame.maxY - 80))
         try driver.waitForNames(["tele.NEF"])
+        try driver.wait("the region isn't shown in the sidebar") { driver.element("location")?.value == "地図の範囲内" }
+        driver.attachScreenshot("region")
+
+        try driver.menu("表示", "地図")
+        try driver.press("draw-region")
+        try driver.wait("the previous region is not cleared") { driver.model.query.region == nil && driver.model.ids.count == 4 }
+        driver.drag(from: center, to: NSPoint(x: frame.minX + 10, y: frame.minY + 10))
+        try driver.waitForNames(["wide.NEF"])
         try driver.press("clear-region")
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        XCTAssertEqual(driver.element("location")?.value, "すべて")
     }
 
     /// Launches the application and shows the map of the small photos which were taken in each position.

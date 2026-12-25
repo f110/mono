@@ -158,6 +158,9 @@ final class MapViewController: NSViewController, MKMapViewDelegate {
     // MARK: Region
 
     @objc private func toggleDrawing() {
+        if regionButton.state == .on {
+            model.query.region = nil
+        }
         drawingView.isHidden = regionButton.state == .off
     }
 
@@ -168,9 +171,16 @@ final class MapViewController: NSViewController, MKMapViewDelegate {
         let corners = [NSPoint(x: rect.minX, y: rect.minY), NSPoint(x: rect.maxX, y: rect.maxY)].map {
             mapView.convert(drawingView.convert($0, to: mapView), toCoordinateFrom: mapView)
         }
-        model.query.region = Region(
+        var query = model.query
+        query.region = Region(
             south: min(corners[0].latitude, corners[1].latitude), north: max(corners[0].latitude, corners[1].latitude), west: corners[0].longitude,
             east: corners[1].longitude)
+        // All photos in the region have the position.
+        if query.location != .accurate, query.location != .inaccurate {
+            query.location = .any
+        }
+        model.query = query
+        model.mode = .grid
     }
 
     private func showRegion(_ region: Region?) {

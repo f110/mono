@@ -102,15 +102,20 @@ struct SidebarView: View {
 
     private var location: some View {
         Section("場所") {
+            let isInRegion = model.query.region != nil
             Picker("位置情報", selection: $model.query.location) {
-                Text("すべて").tag(SearchQuery.LocationFilter.any)
-                Text("位置あり").tag(SearchQuery.LocationFilter.located)
-                Text("精度高").tag(SearchQuery.LocationFilter.accurate)
-                Text("精度低").tag(SearchQuery.LocationFilter.inaccurate)
-                Text("位置なし").tag(SearchQuery.LocationFilter.missing)
+                Text(isInRegion ? "地図の範囲内" : "すべて").tag(SearchQuery.LocationFilter.any)
+                if !isInRegion || model.query.location == .located {
+                    Text("位置あり").tag(SearchQuery.LocationFilter.located)
+                }
+                Text(isInRegion ? "範囲内の精度高" : "精度高").tag(SearchQuery.LocationFilter.accurate)
+                Text(isInRegion ? "範囲内の精度低" : "精度低").tag(SearchQuery.LocationFilter.inaccurate)
+                if !isInRegion || model.query.location == .missing {
+                    Text("位置なし").tag(SearchQuery.LocationFilter.missing)
+                }
             }
             .accessibilityIdentifier("location")
-            if model.query.region != nil {
+            if isInRegion {
                 Button("地図の範囲を解除") { model.query.region = nil }
                     .accessibilityIdentifier("clear-region")
             }
