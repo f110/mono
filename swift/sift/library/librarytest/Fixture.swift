@@ -6,6 +6,9 @@ import os
 /// Handles the directories as the volumes which can be unmounted.
 public final class FakeVolumes: VolumeResolver {
     private let mounted = OSAllocatedUnfairLock<[String: URL]>(initialState: [:])
+    private let condition = NSCondition()
+    private nonisolated(unsafe) var isSuspended = false
+    private nonisolated(unsafe) var waitingCount = 0
 
     public init() {}
 
@@ -15,6 +18,22 @@ public final class FakeVolumes: VolumeResolver {
 
     public func unmount(_ volume: String) {
         mounted.withLock { $0[volume] = nil }
+    }
+
+    /// Makes the accesses from the background threads wait like the disk which doesn't respond.
+    public func suspend() {
+        condition.withLock { isSuspended = true }
+    }
+
+    public func resume() {
+        condition.withLock {
+            isSuspended = false
+            condition.broadcast()
+        }
+    }
+
+    public var isAccessWaiting: Bool {
+        condition.withLock { waitingCount > 0 }
     }
 
     public func location(of url: URL) -> FileLocation? {
@@ -33,7 +52,16 @@ public final class FakeVolumes: VolumeResolver {
     }
 
     public func mountPoint(of volume: String) -> URL? {
-        mounted.withLock { $0[volume] }
+        if !Thread.isMainThread {
+            condition.withLock {
+                waitingCount += 1
+                while isSuspended {
+                    condition.wait()
+                }
+                waitingCount -= 1
+            }
+        }
+        return mounted.withLock { $0[volume] }
     }
 
     private static func realPath(_ url: URL) -> URL {

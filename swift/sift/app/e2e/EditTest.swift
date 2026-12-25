@@ -117,6 +117,24 @@ final class EditTest: ScenarioTestCase {
         }
     }
 
+    func testQuitWhileDiskDoesNotRespond() throws {
+        try launch()
+        try select("wide.NEF")
+        let volumes = driver.fixture.volumes
+        volumes.suspend()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { volumes.resume() }
+        try driver.press("rating-4")
+        try driver.wait("the background work doesn't access the disk") { volumes.isAccessWaiting }
+
+        let time = ContinuousClock().measure {
+            driver.delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        }
+        XCTAssertLessThan(time, .seconds(1))
+        // The change is written by the next launch.
+        XCTAssertEqual(try driver.model.library.userStore.pendingWriteCount(), 1)
+        volumes.resume()
+    }
+
     func testTag() throws {
         try launch()
         try select("wide.NEF")

@@ -201,11 +201,14 @@ public final class Sidecar {
         }
     }
 
-    /// Reads the sidecar, applies the change and replaces the file atomically. The file is not touched when nothing changes.
-    /// It throws an error without touching the file when the content which is read from the result is not the expected one.
-    /// Returns the content which is written.
+    /// Applies the change to the file. Returns the content which is written.
     @discardableResult
     public static func write(_ edits: [SidecarEdit], to url: URL) throws -> Data {
+        try read(url, applying: edits).save(to: url)
+    }
+
+    /// Reads the sidecar and applies the change. The sidecar is new when the file doesn't exist.
+    public static func read(_ url: URL, applying edits: [SidecarEdit]) throws -> Sidecar {
         let sidecar: Sidecar
         do {
             sidecar = try Sidecar(data: try Data(contentsOf: url))
@@ -215,10 +218,18 @@ public final class Sidecar {
         for edit in edits {
             sidecar.apply(edit)
         }
-        guard sidecar.isModified else { return sidecar.original }
-        let data = sidecar.data
+        return sidecar
+    }
+
+    /// Replaces the file atomically. The file is not touched when nothing changes.
+    /// It throws an error without touching the file when the content which is read from the result is not the expected one.
+    /// Returns the content which is written.
+    @discardableResult
+    public func save(to url: URL) throws -> Data {
+        guard isModified else { return original }
+        let data = data
         let written = try Sidecar(data: data)
-        guard written.values == sidecar.values, written.unknownContent == sidecar.unknownContent else {
+        guard written.values == values, written.unknownContent == unknownContent else {
             throw SidecarError(description: "the sidecar can't be written without changing other values")
         }
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")

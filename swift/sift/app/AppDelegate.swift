@@ -99,7 +99,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         windowController?.model.close()
-        library?.stop()
+        // The batch may wait for the download of the photos for minutes.
+        library?.stop(waitsForBatch: false)
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -82,6 +82,8 @@ final class Driver {
             window.orderOut(nil)
         }
         delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        // The process doesn't exit, so that the work has to finish before the files are removed.
+        model.library.stop()
         UserDefaults.standard.removePersistentDomain(forName: defaultsName)
         fixture.close()
     }

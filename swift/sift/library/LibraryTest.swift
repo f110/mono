@@ -510,6 +510,32 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try fixture.names { $0.facets[.keyword] = ["旅行|京都"] }, ["a.NEF", "b.JPG"])
     }
 
+    func testStopWhileWritingSidecars() async throws {
+        for index in 0..<100 {
+            try fixture.write("\(index).NEF") { $0.iso = 100 + index }
+        }
+        try await addDisk()
+        try library.edit(try fixture.photos().map(\.id), SidecarEdit(rating: 3))
+        let sidecars = { [disk = fixture.disk] in
+            try FileManager.default.contentsOfDirectory(atPath: disk.path).filter { !$0.hasSuffix(".NEF") }.sorted()
+        }
+        while try sidecars().isEmpty {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        library.stop(waitsForBatch: false)
+        let written = try sidecars()
+        XCTAssertLessThan(written.count, 100)
+        XCTAssertEqual(written.filter { !$0.hasSuffix(".xmp") }, [])
+
+        try fixture.reopen()
+        XCTAssertEqual(try sidecars(), written)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 100 - written.count)
+        try library.start()
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecars().count, 100)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 0)
+    }
+
     func testExternalChangeOfSidecarWins() async throws {
         try fixture.write("a.NEF")
         try await addDisk()

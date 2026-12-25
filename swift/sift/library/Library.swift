@@ -53,6 +53,8 @@ public final class Library: Sendable {
     private let geocoder: ReverseGeocoder?
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let queue = DispatchQueue(label: "dev.f110.sift.library", qos: .utility)
+    /// It is held while a sidecar is replaced.
+    private let sidecarLock = NSLock()
     private let watcher = OSAllocatedUnfairLock<Watcher?>(uncheckedState: nil)
     private let logger = Logger(subsystem: "dev.f110.sift", category: "library")
 
@@ -85,9 +87,14 @@ public final class Library: Sendable {
         try volumesDidChange()
     }
 
-    /// Stops the background work after the current batch. The rest is resumed by the next launch.
-    public func stop() {
+    /// Stops the background work after the current batch. The rest is resumed by the next start.
+    /// Without waiting for the batch, the process can exit at any time after this returns: no sidecar is written anymore.
+    public func stop(waitsForBatch: Bool = true) {
         state.withLock { $0.isStopped = true }
+        guard waitsForBatch else {
+            sidecarLock.withLock {}
+            return
+        }
         watcher.withLock { $0 }?.watch([])
         queue.sync {}
     }
@@ -663,7 +670,12 @@ public final class Library: Sendable {
             guard FileManager.default.fileExists(atPath: photo.path) else { continue }
             let url = Sidecar.url(for: photo)
             do {
-                let data = try Sidecar.write(writes.map(\.edit), to: url)
+                let sidecar = try Sidecar.read(url, applying: writes.map(\.edit))
+                let written = try sidecarLock.withLock {
+                    // The temporary file would be left in the folder of the photo if the process exited here.
+                    state.withLock({ $0.isStopped }) ? nil : try sidecar.save(to: url)
+                }
+                guard let data = written else { break }
                 let attributes = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
                 var values = try Sidecar(data: data).values
                 try userStore.removePendingWrites(writes)
