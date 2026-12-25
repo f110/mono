@@ -258,7 +258,7 @@ final class GridTest: ScenarioTestCase {
         _ = try driver.find("viewer")
         XCTAssertNil(driver.element("info-overlay"))
         driver.key("i", code: 34)
-        XCTAssertEqual(try driver.find("info-overlay").value, "wide.NEF\n2026-01-01 06:30:00\n600 × 400")
+        XCTAssertEqual(try driver.find("info-overlay").value, "wide.NEF\n2026/01/01 06:30:00\n600 × 400")
         driver.key("i", code: 34)
         XCTAssertEqual(try driver.find("info-overlay").value, "wide.NEF\n1/250 秒、f/2.8、ISO 400\n24 mm (Nikkor Z 24-70mm f/2.8 S)")
         XCTAssertEqual(driver.defaults.integer(forKey: "infoOverlay"), 2)

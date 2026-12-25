@@ -110,7 +110,7 @@ struct InspectorView: View {
                 ForEach(TagValue.Kind.allCases, id: \.self) { Text(Format.title(of: $0)).tag($0) }
             }
             .accessibilityIdentifier("tag-kind")
-            TextField("値", text: $tagText, prompt: Text(tagKind == .date ? "年-月-日" : ""))
+            TextField("値", text: $tagText, prompt: Text(tagKind == .date ? "年/月/日" : ""))
                 .onSubmit(addTag)
                 .accessibilityIdentifier("tag-value")
             Button("タグを設定", action: addTag)

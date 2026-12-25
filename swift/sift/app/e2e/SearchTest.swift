@@ -35,23 +35,23 @@ final class SearchTest: ScenarioTestCase {
 
     func testCalendar() throws {
         try launch()
-        try driver.input("2025-06-15", to: "capturedAt-min")
+        try driver.input("2025/06/15", to: "capturedAt-min")
         try driver.waitForNames(["tele.NEF", "wide.NEF"])
         try driver.press("capturedAt-calendar")
         // The calendar shows the month of the text.
         try driver.clickCalendar(day: 1) { driver.model.query.ranges[.capturedAt]?.max != nil }
         try driver.waitForNames(["night.JPG"])
-        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025-06-01")
-        XCTAssertEqual(try driver.find("capturedAt-max").value, "2025-06-01")
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/06/01")
+        XCTAssertEqual(try driver.find("capturedAt-max").value, "2025/06/01")
         XCTAssertEqual(
             try driver.find("capturedAt-min").frame.midY, try driver.find("capturedAt-calendar").frame.midY, accuracy: 4, "the row is wrapped")
         driver.attachScreenshot("calendar")
-        try driver.clickCalendar(day: 20, modifiers: .shift) { driver.element("capturedAt-max")?.value == "2025-06-20" }
-        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025-06-01")
+        try driver.clickCalendar(day: 20, modifiers: .shift) { driver.element("capturedAt-max")?.value == "2025/06/20" }
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/06/01")
 
         try driver.input("2026", to: "capturedAt-max")
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG"])
-        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025-06-01")
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/06/01")
     }
 
     func testFacetSearch() throws {
@@ -71,8 +71,8 @@ final class SearchTest: ScenarioTestCase {
         try select("wide.NEF")
         try driver.press("filter-日時")
         try driver.waitForNames(["wide.NEF"])
-        XCTAssertEqual(try driver.find("capturedAt-min").value, "2026-01-01")
-        XCTAssertEqual(try driver.find("capturedAt-max").value, "2026-01-01")
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2026/01/01")
+        XCTAssertEqual(try driver.find("capturedAt-max").value, "2026/01/01")
         driver.attachScreenshot("filter")
         try driver.press("filter-ボディ")
         try driver.press("filter-日時")

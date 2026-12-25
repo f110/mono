@@ -22,8 +22,8 @@ final class FormatTest: XCTestCase {
 
     func testDate() throws {
         for (text, first, last) in [
-            ("2026-03-04", "2026-03-04 00:00:00", "2026-03-04 23:59:59"), ("2026/2", "2026-02-01 00:00:00", "2026-02-28 23:59:59"),
-            ("2026", "2026-01-01 00:00:00", "2026-12-31 23:59:59"),
+            ("2026-03-04", "2026/03/04 00:00:00", "2026/03/04 23:59:59"), ("2026/2", "2026/02/01 00:00:00", "2026/02/28 23:59:59"),
+            ("2026", "2026/01/01 00:00:00", "2026/12/31 23:59:59"),
         ] {
             XCTAssertEqual(Format.dateTime(try XCTUnwrap(Format.parseDate(text, end: false))), first)
             XCTAssertEqual(Format.dateTime(try XCTUnwrap(Format.parseDate(text, end: true))), last)

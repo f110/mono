@@ -48,7 +48,7 @@ enum Format {
     static func dateTime(_ time: Double) -> String {
         Date(timeIntervalSince1970: time).formatted(
             Date.VerbatimFormatStyle(
-                format: "\(year: .padded(4))-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+                format: "\(year: .padded(4))/\(month: .twoDigits)/\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
                 timeZone: .gmt, calendar: Calendar(identifier: .gregorian)))
     }
 
@@ -84,7 +84,7 @@ enum Format {
         Double(text.trimmingCharacters(in: .whitespaces))
     }
 
-    /// Parses "2026-03-04", "2026-03" and "2026" as the beginning of the period or the end of the period.
+    /// Parses "2026/03/04", "2026/03" and "2026" as the beginning of the period or the end of the period.
     static func parseDate(_ text: String, end: Bool) -> Double? {
         let parts = text.split(whereSeparator: { "-/.".contains($0) }).compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
         guard (1...3).contains(parts.count), parts[0] >= 1000 else { return nil }

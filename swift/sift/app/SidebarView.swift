@@ -92,7 +92,7 @@ struct SidebarView: View {
             }
             range("ISO", .iso, "")
             RangeField(
-                title: "日付", prompt: "年-月-日", identifier: "capturedAt", bounds: bounds(.capturedAt), hasCalendar: true, format: Format.date,
+                title: "日付", prompt: "年/月/日", identifier: "capturedAt", bounds: bounds(.capturedAt), hasCalendar: true, format: Format.date,
                 parse: Format.parseDate)
             RangeField(title: "時刻", prompt: "時:分", identifier: "timeOfDay", bounds: bounds(.timeOfDay), format: Format.timeOfDay) { text, _ in
                 Format.parseTimeOfDay(text)
@@ -328,7 +328,7 @@ private struct TagConditionSection: View {
             }
         case .date:
             RangeField(
-                title: tag.name, prompt: "年-月-日", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, hasCalendar: true,
+                title: tag.name, prompt: "年/月/日", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, hasCalendar: true,
                 format: Format.date, parse: Format.parseDate)
         }
     }
