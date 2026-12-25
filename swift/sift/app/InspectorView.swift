@@ -1,3 +1,4 @@
+import MapKit
 import SiftImage
 import SiftLibrary
 import SiftXMP
@@ -154,6 +155,19 @@ struct InspectorView: View {
 
     @ViewBuilder private func details(_ photo: Photo) -> some View {
         let metadata = photo.metadata
+        if let coordinate = metadata.coordinate {
+            Section("地図") {
+                let center = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                Map(position: .constant(.region(MKCoordinateRegion(center: center, latitudinalMeters: 3000, longitudinalMeters: 3000)))) {
+                    Marker(photo.name, systemImage: "camera", coordinate: center).tint(Color.accentColor).annotationTitles(.hidden)
+                }
+                .frame(height: 160)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                // The map would take the scroll of the inspector.
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("detail-map")
+            }
+        }
         Section("ファイル") {
             row("名前", photo.name)
             row("同時記録", photo.companions.isEmpty ? nil : photo.companions.map(\.name).joined(separator: ", "))

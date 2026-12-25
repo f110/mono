@@ -36,6 +36,31 @@ final class MapTest: ScenarioTestCase {
         XCTAssertEqual(driver.element("location")?.value, "すべて")
     }
 
+    func testPositionOfSelectedPhoto() throws {
+        try launch()
+        for name in ["wide.NEF", "tele.NEF"] {
+            try select(name)
+            try driver.wait("the position of \(name) is not shown") { driver.element("detail-map")?.first { $0.label == name } != nil }
+            driver.pump(1)
+            driver.attachScreenshot("position-\(name)")
+            XCTAssertTrue(driver.window.frame.contains(try driver.find("detail-map").frame))
+        }
+        try select("night.JPG")
+        XCTAssertNil(driver.element("detail-map"))
+    }
+
+    func testInspectorScrollsOverMap() throws {
+        try launch()
+        try select("wide.NEF")
+        let position = try driver.find("detail-map").frame
+        let frame = driver.window.convertFromScreen(position)
+        let root = try XCTUnwrap(driver.window.contentView?.superview)
+        let view = try XCTUnwrap(root.hitTest(NSPoint(x: frame.midX, y: frame.midY)))
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -30, wheel2: 0, wheel3: 0))
+        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+        try driver.wait("the inspector doesn't scroll") { driver.element("detail-map").map { $0.frame.minY > position.minY } == true }
+    }
+
     /// Launches the application and shows the map of the small photos which were taken in each position.
     private func launchMap(_ positions: [(coordinate: Coordinate, count: Int)]) throws {
         driver = try Driver { fixture in
