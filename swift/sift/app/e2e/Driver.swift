@@ -226,6 +226,25 @@ final class Driver {
         pump(0.05)
     }
 
+    /// Clicks the day of the month which is shown by the calendar until the condition is satisfied. The days are not the elements of the accessibility.
+    func clickCalendar(
+        day: Int, modifiers: NSEvent.ModifierFlags = [], file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool
+    ) throws {
+        try wait("the day \(day) isn't selected", timeout: 8, file: file, line: line) {
+            let pickers: [NSDatePicker] = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap { Self.subviews(of: $0) }
+            guard let picker = pickers.first, let window = picker.window, let calendar = picker.calendar else { return false }
+            let first = calendar.date(from: calendar.dateComponents([.year, .month], from: picker.dateValue))!
+            let cell = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7 + day - 1
+            let column = (picker.bounds.width - 6) / 7
+            let point = NSPoint(x: 2 + (CGFloat(cell % 7) + 0.5) * column, y: 38 + (CGFloat(cell / 7) + 0.5) * 18)
+            click(picker.convert(picker.isFlipped ? point : NSPoint(x: point.x, y: picker.bounds.height - point.y), to: nil), modifiers: modifiers, window: window)
+            pump(0.2)
+            guard condition() else { return false }
+            attachScreenshot("calendar-\(day)", window: window)
+            return true
+        }
+    }
+
     func drag(from start: NSPoint, to end: NSPoint) {
         window.sendEvent(mouse(.leftMouseDown, start, count: 1))
         for step in 1...5 {
@@ -309,8 +328,8 @@ final class Driver {
     // MARK: Screenshot
 
     /// Saves the image of the window in the directory of the outputs of Bazel.
-    func attachScreenshot(_ name: String) {
-        guard let directory = ProcessInfo.processInfo.environment["TEST_UNDECLARED_OUTPUTS_DIR"], let bitmap = capture(window) else { return }
+    func attachScreenshot(_ name: String, window: NSWindow? = nil) {
+        guard let directory = ProcessInfo.processInfo.environment["TEST_UNDECLARED_OUTPUTS_DIR"], let bitmap = capture(window ?? self.window) else { return }
         let fileName = name.replacingOccurrences(of: "/", with: "_").prefix(80) + ".png"
         try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent(String(fileName)))
     }

@@ -91,7 +91,9 @@ struct SidebarView: View {
                 Format.parseShutterSpeed(text)
             }
             range("ISO", .iso, "")
-            RangeField(title: "日付", prompt: "年-月-日", identifier: "capturedAt", bounds: bounds(.capturedAt), format: Format.date, parse: Format.parseDate)
+            RangeField(
+                title: "日付", prompt: "年-月-日", identifier: "capturedAt", bounds: bounds(.capturedAt), hasCalendar: true, format: Format.date,
+                parse: Format.parseDate)
             RangeField(title: "時刻", prompt: "時:分", identifier: "timeOfDay", bounds: bounds(.timeOfDay), format: Format.timeOfDay) { text, _ in
                 Format.parseTimeOfDay(text)
             }
@@ -139,16 +141,32 @@ struct RangeField: View {
     let prompt: String
     let identifier: String
     @Binding var bounds: Bounds
+    var hasCalendar = false
     let format: (Double) -> String
     let parse: (_ text: String, _ isMaximum: Bool) -> Double?
 
     @State private var minText = ""
     @State private var maxText = ""
+    @State private var showsCalendar = false
     @FocusState private var focus: Int?
 
     var body: some View {
         LabeledContent(title) {
-            HStack(spacing: 4) {
+            HStack(spacing: hasCalendar ? 3 : 4) {
+                if hasCalendar {
+                    Button("カレンダーで選択", systemImage: "calendar") { showsCalendar.toggle() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .help("カレンダーで選択")
+                        .accessibilityIdentifier("\(identifier)-calendar")
+                        .popover(isPresented: $showsCalendar, arrowEdge: .trailing) {
+                            VStack(spacing: 8) {
+                                CalendarView(bounds: $bounds).fixedSize()
+                                Text("ドラッグか⇧クリックで範囲を選択").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                        }
+                }
                 field($minText, index: 0, suffix: "min")
                 Text("–")
                 field($maxText, index: 1, suffix: "max")
@@ -164,6 +182,8 @@ struct RangeField: View {
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)
+            // The field would grow with the date and be wrapped under the title.
+            .frame(width: hasCalendar ? 72 : nil)
             .focused($focus, equals: index)
             .onSubmit(commit)
             .accessibilityIdentifier("\(identifier)-\(suffix)")
@@ -303,8 +323,8 @@ private struct TagConditionSection: View {
             }
         case .date:
             RangeField(
-                title: tag.name, prompt: "年-月-日", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, format: Format.date,
-                parse: Format.parseDate)
+                title: tag.name, prompt: "年-月-日", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, hasCalendar: true,
+                format: Format.date, parse: Format.parseDate)
         }
     }
 }
