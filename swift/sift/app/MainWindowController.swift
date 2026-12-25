@@ -58,6 +58,12 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         trackChanges {
             configuration.defaults.set(model.infoOverlay.rawValue, forKey: AppConfiguration.infoOverlayKey)
         }
+        if let data = configuration.defaults.data(forKey: AppConfiguration.orderKey), let order = try? JSONDecoder().decode(PhotoOrder.self, from: data) {
+            model.order = order
+        }
+        trackChanges {
+            configuration.defaults.set(try? JSONEncoder().encode(model.order), forKey: AppConfiguration.orderKey)
+        }
         trackChanges { [weak self] in
             guard let self else { return }
             // The text isn't replaced while the user is typing.

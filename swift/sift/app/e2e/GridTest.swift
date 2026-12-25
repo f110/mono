@@ -138,6 +138,21 @@ final class GridTest: ScenarioTestCase {
         try driver.wait("all photos are not selected") { driver.model.selection.count == 4 }
     }
 
+    func testOrderIsRestored() throws {
+        let order = PhotoOrder(key: .fileName, ascending: true)
+        driver = try Driver(defaults: ["order": try JSONEncoder().encode(order)]) { fixture in
+            try fixture.write("a.NEF") { $0.dateTime = "2026:01:01 00:00:00" }
+            try fixture.write("b.NEF") { ($0.dateTime, $0.color) = ("2026:01:02 00:00:00", [1, 0, 0]) }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["a.NEF", "b.NEF"])
+        try driver.choose("降順", from: "order")
+        try driver.waitForNames(["b.NEF", "a.NEF"])
+        try driver.wait("the order is not stored") {
+            driver.defaults.data(forKey: "order").flatMap { try? JSONDecoder().decode(PhotoOrder.self, from: $0) } == PhotoOrder(key: .fileName, ascending: false)
+        }
+    }
+
     func testOrder() throws {
         try launch()
         try driver.choose("ファイル名", from: "order")
