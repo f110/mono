@@ -83,6 +83,26 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         fatalError("init(coder:) is not supported")
     }
 
+    // MARK: Mouse
+
+    /// The events of the mouse reach here from any view of the window.
+    public override func otherMouseDown(with event: NSEvent) {
+        guard event.buttonNumber == 3, model.openedID != nil else {
+            super.otherMouseDown(with: event)
+            return
+        }
+        model.openedID = nil
+    }
+
+    /// Some drivers of the mouse send the gesture instead of the button.
+    public override func swipe(with event: NSEvent) {
+        guard event.deltaX > 0, model.openedID != nil else {
+            super.swipe(with: event)
+            return
+        }
+        model.openedID = nil
+    }
+
     // MARK: PhotoActions
 
     public func openPhoto(_ sender: Any?) {

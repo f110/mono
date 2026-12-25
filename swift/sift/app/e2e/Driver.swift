@@ -262,6 +262,18 @@ final class Driver {
         pump(0.05)
     }
 
+    /// Presses the button of the mouse other than the left one and the right one. The first of them is 2.
+    func pressMouseButton(_ number: Int64, at point: NSPoint) throws {
+        // The position of the event without the window is the one on the screen whose origin is the upper left.
+        let position = CGPoint(x: point.x, y: try XCTUnwrap(NSScreen.screens.first).frame.height - point.y)
+        for type in [CGEventType.otherMouseDown, .otherMouseUp] {
+            let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: position, mouseButton: .center))
+            event.setIntegerValueField(.mouseEventButtonNumber, value: number)
+            window.sendEvent(try XCTUnwrap(NSEvent(cgEvent: event)))
+        }
+        pump(0.05)
+    }
+
     private func mouse(_ type: NSEvent.EventType, _ point: NSPoint, count: Int, modifiers: NSEvent.ModifierFlags = [], window: NSWindow? = nil) -> NSEvent {
         NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: (window ?? self.window).windowNumber,

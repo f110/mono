@@ -283,6 +283,55 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    /// The event of the gesture can't be created by the public API.
+    private final class SwipeEvent: NSEvent {
+        private var delta = 0.0
+
+        convenience init(delta: Double) {
+            self.init()
+            self.delta = delta
+        }
+
+        override var type: NSEvent.EventType { .swipe }
+        override var deltaX: CGFloat { delta }
+    }
+
+    func testGoBackByMouse() throws {
+        try launch()
+        func open() throws -> NSPoint {
+            driver.click(try driver.position(of: "wide.NEF"), count: 2)
+            let frame = driver.window.convertFromScreen(try driver.find("viewer").frame)
+            return NSPoint(x: frame.midX, y: frame.midY)
+        }
+        func waitForGrid() throws {
+            try driver.wait("the grid is not shown") { driver.model.openedID == nil && driver.visibleNames.count == 4 }
+            XCTAssertEqual(selectedNames, ["wide.NEF"])
+        }
+
+        let center = try open()
+        try driver.pressMouseButton(2, at: center)
+        try driver.pressMouseButton(4, at: center)
+        XCTAssertNotNil(driver.model.openedID)
+        try driver.pressMouseButton(3, at: center)
+        try waitForGrid()
+
+        _ = try open()
+        let inspector = driver.window.convertFromScreen(try driver.find("rating-1").frame)
+        try driver.pressMouseButton(3, at: NSPoint(x: inspector.midX, y: inspector.midY))
+        try waitForGrid()
+
+        _ = try open()
+        driver.window.firstResponder?.swipe(with: SwipeEvent(delta: -1))
+        XCTAssertNotNil(driver.model.openedID)
+        driver.window.firstResponder?.swipe(with: SwipeEvent(delta: 1))
+        driver.pump(0.05)
+        try waitForGrid()
+
+        _ = try open()
+        driver.key("[", code: 33, modifiers: .command)
+        try waitForGrid()
+    }
+
     func testInfoOverlay() throws {
         try launch()
         driver.click(try driver.position(of: "wide.NEF"), count: 2)

@@ -175,7 +175,9 @@ final class PhotoViewController: NSViewController {
                 model.infoOverlay = model.infoOverlay.next
                 return true
             }
-            guard event.charactersIgnoringModifiers == " " || event.keyCode == 53 else { return false }
+            // The drivers of the mouse may send Command-[ to go back.
+            let isBack = event.charactersIgnoringModifiers == "[" && event.modifierFlags.contains(.command)
+            guard isBack || event.charactersIgnoringModifiers == " " || event.keyCode == 53 else { return false }
             model.openedID = nil
         }
         return true
