@@ -18,12 +18,15 @@
 bazel build --compilation_mode=opt //swift/sift/app:Sift
 ```
 
-`bazel-bin/swift/sift/app/Sift.zip` に `Sift.app` が入っている。展開して起動する。`unzip` の `-o` は既存のファイルの上書き、`-d` は展開先の指定（どちらも長い形式のオプションはない）。
+`bazel-bin/swift/sift/app/Sift.zip` に `Sift.app` が入っている。展開し、更新日時を今にしてから起動する。`unzip` の `-o` は既存のファイルの上書き、`-d` は展開先の指定（どちらも長い形式のオプションはない）。
 
 ```sh
 unzip -o bazel-bin/swift/sift/app/Sift.zip -d ~/Applications
+touch ~/Applications/Sift.app
 open ~/Applications/Sift.app
 ```
+
+ビルドした `Sift.app` の更新日時は常に1980年になる。macOSは更新日時が変わらないとアイコンのキャッシュを更新しないため、`touch` を省くと古いアイコンが表示され続けることがある。
 
 署名はad-hocなので、ビルドしたマシン以外での実行は想定していない。
 
