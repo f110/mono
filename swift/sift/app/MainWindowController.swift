@@ -10,6 +10,8 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
     private let configuration: AppConfiguration
     private let content: ContentViewController
     private let searchItem = NSSearchToolbarItem(itemIdentifier: .search)
+    /// The text which was input to the search field.
+    private var typedText = ""
 
     init(model: BrowserModel, configuration: AppConfiguration) {
         self.model = model
@@ -54,8 +56,10 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
 
         trackChanges { [weak self] in
             guard let self else { return }
-            if searchItem.searchField.stringValue != model.query.text, searchItem.searchField.currentEditor() == nil {
+            // The text isn't replaced while the user is typing.
+            if searchItem.searchField.stringValue != model.query.text, model.query.text != typedText || searchItem.searchField.currentEditor() == nil {
                 searchItem.searchField.stringValue = model.query.text
+                typedText = model.query.text
             }
         }
         trackChanges { [weak self] in
@@ -182,6 +186,7 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
     }
 
     @objc private func searchTextDidChange(_ sender: NSSearchField) {
+        typedText = sender.stringValue
         model.query.text = sender.stringValue
     }
 

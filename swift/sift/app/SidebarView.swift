@@ -287,8 +287,16 @@ private struct TagConditionSection: View {
     @ViewBuilder private func condition(_ index: Int, _ tag: SearchQuery.TagCondition) -> some View {
         switch tag.kind {
         case .text:
-            TextField(tag.name, text: Binding(get: { tag.text ?? "" }, set: { model.query.tags[index].text = $0 }))
-                .accessibilityIdentifier("tag-\(tag.name)")
+            TextField(
+                tag.isExact ? "\(tag.name) (完全一致)" : tag.name,
+                text: Binding(
+                    get: { tag.text ?? "" },
+                    set: { text in
+                        guard text != tag.text ?? "" else { return }
+                        (model.query.tags[index].text, model.query.tags[index].isExact) = (text, false)
+                    })
+            )
+            .accessibilityIdentifier("tag-\(tag.name)")
         case .number:
             RangeField(title: tag.name, prompt: "", identifier: "tag-\(tag.name)", bounds: $model.query.tags[index].bounds, format: Format.number) {
                 text, _ in Format.parseNumber(text)

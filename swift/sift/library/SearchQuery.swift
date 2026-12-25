@@ -99,13 +99,26 @@ public struct SearchQuery: Hashable, Codable, Sendable {
         public var kind: TagValue.Kind
         /// The text which is contained in the value of the tag.
         public var text: String?
+        /// Whether the text has to be the same as the value of the tag.
+        public var isExact: Bool
         public var bounds: Bounds
 
-        public init(name: String, kind: TagValue.Kind, text: String? = nil, bounds: Bounds = Bounds()) {
+        public init(name: String, kind: TagValue.Kind, text: String? = nil, isExact: Bool = false, bounds: Bounds = Bounds()) {
             self.name = name
             self.kind = kind
             self.text = text
+            self.isExact = isExact
             self.bounds = bounds
+        }
+
+        /// The key may be missing for the same reason as the query.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decode(String.self, forKey: .name)
+            kind = try container.decode(TagValue.Kind.self, forKey: .kind)
+            text = try container.decodeIfPresent(String.self, forKey: .text)
+            isExact = try container.decodeIfPresent(Bool.self, forKey: .isExact) ?? false
+            bounds = try container.decode(Bounds.self, forKey: .bounds)
         }
     }
 
@@ -188,7 +201,7 @@ public struct SearchQuery: Hashable, Codable, Sendable {
             var tagTerms = ["name = ?", "kind = ?"]
             parameters += [tag.name.precomposedStringWithCanonicalMapping, tag.kind.rawValue]
             if let text = tag.text, !text.isEmpty {
-                tagTerms.append("instr(lower(value), lower(?)) > 0")
+                tagTerms.append(tag.isExact ? "value = ?" : "instr(lower(value), lower(?)) > 0")
                 parameters.append(text)
             }
             if let min = tag.bounds.min {
@@ -235,6 +248,46 @@ public struct SearchQuery: Hashable, Codable, Sendable {
             }
         }
         return (terms.joined(separator: " AND "), parameters)
+    }
+}
+
+/// The condition which is made from a value of the photo to find the photos of the same value.
+public enum ValueFilter: Hashable, Sendable {
+    case range(SearchQuery.Field, Bounds)
+    case facet(Facet, String)
+    /// All of the words have to match.
+    case text(String)
+    case tag(SearchQuery.TagCondition)
+}
+
+extension SearchQuery {
+    public func contains(_ filter: ValueFilter) -> Bool {
+        switch filter {
+        case .range(let field, let bounds): ranges[field] == bounds
+        case .facet(let facet, let value): facets[facet] == [value]
+        case .text(let text): Set(text.split(whereSeparator: \.isWhitespace)).isSubset(of: self.text.split(whereSeparator: \.isWhitespace))
+        case .tag(let condition): tags.contains(condition)
+        }
+    }
+
+    /// Removes the condition if the query has it. Otherwise it replaces the condition of the same item.
+    public mutating func toggle(_ filter: ValueFilter) {
+        let isOn = !contains(filter)
+        switch filter {
+        case .range(let field, let bounds):
+            ranges[field] = isOn ? bounds : nil
+        case .facet(let facet, let value):
+            facets[facet] = isOn ? [value] : nil
+        case .text(let text):
+            let words = text.split(whereSeparator: \.isWhitespace)
+            let others = self.text.split(whereSeparator: \.isWhitespace).filter { !words.contains($0) }
+            self.text = (isOn ? others + words : others).joined(separator: " ")
+        case .tag(let condition):
+            tags.removeAll { $0.name == condition.name }
+            if isOn {
+                tags.append(condition)
+            }
+        }
     }
 }
 

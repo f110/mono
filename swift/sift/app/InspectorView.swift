@@ -63,8 +63,10 @@ struct InspectorView: View {
         Section("キーワード") {
             ForEach(model.commonValues.keywords, id: \.self) { keyword in
                 HStack {
-                    Text(keyword.replacingOccurrences(of: "|", with: " › "))
+                    let title = keyword.replacingOccurrences(of: "|", with: " › ")
+                    Text(title)
                     Spacer()
+                    FilterButton(model: model, filter: .facet(.keyword, keyword), condition: title, identifier: "keyword-\(keyword)")
                     Button("\(keyword)を削除", systemImage: "minus.circle") { model.edit(SidecarEdit(removedKeywords: [keyword])) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
@@ -95,6 +97,7 @@ struct InspectorView: View {
             ForEach(model.selectedTags.sorted { $0.key < $1.key }, id: \.key) { name, value in
                 LabeledContent(name) {
                     Text(text(of: value))
+                    FilterButton(model: model, filter: filter(name, value), condition: "\(name) \(text(of: value))", identifier: "tag-\(name)")
                     Button("\(name)を削除", systemImage: "minus.circle") { model.setTag(name: name, value: nil) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
@@ -139,6 +142,14 @@ struct InspectorView: View {
         }
     }
 
+    private func filter(_ name: String, _ value: TagValue) -> ValueFilter {
+        switch value {
+        case .text(let text): .tag(.init(name: name, kind: .text, text: text, isExact: true))
+        case .number(let number): .tag(.init(name: name, kind: .number, bounds: Bounds(min: number, max: number)))
+        case .date(let date): .tag(.init(name: name, kind: .date, bounds: Format.day(of: date)))
+        }
+    }
+
     // MARK: Details
 
     @ViewBuilder private func details(_ photo: Photo) -> some View {
@@ -150,38 +161,86 @@ struct InspectorView: View {
             row("サイズ", metadata.width > 0 ? "\(metadata.width) × \(metadata.height)" : nil)
         }
         Section("撮影情報") {
-            row("日時", metadata.capturedAt.map(Format.dateTime))
-            row("ボディ", metadata.model)
-            row("レンズ", photo.lens)
+            row(
+                "日時", metadata.capturedAt.map(Format.dateTime), filter: metadata.capturedAt.map { .range(.capturedAt, Format.day(of: $0)) },
+                condition: metadata.capturedAt.map(Format.date))
+            row("ボディ", metadata.model, filter: metadata.model.map { .facet(.body, $0) })
+            row("レンズ", photo.lens, filter: photo.lens.map { .facet(.lens, $0) })
             row("レンズID", photo.lensID)
-            row("焦点距離", metadata.focalLength.map { "\(Format.number($0)) mm" })
-            row("絞り", metadata.aperture.map { "f/\(Format.number($0))" })
-            row("シャッター", metadata.shutterSpeed.map(Format.shutterSpeed))
-            row("ISO", metadata.iso.map(String.init))
+            row("焦点距離", metadata.focalLength.map { "\(Format.number($0)) mm" }, filter: metadata.focalLength.map { equal(.focalLength, $0) })
+            row("絞り", metadata.aperture.map { "f/\(Format.number($0))" }, filter: metadata.aperture.map { equal(.aperture, $0) })
+            row("シャッター", metadata.shutterSpeed.map(Format.shutterSpeed), filter: metadata.shutterSpeed.map { equal(.shutterSpeed, $0) })
+            row("ISO", metadata.iso.map(String.init), filter: metadata.iso.map { equal(.iso, Double($0)) }, condition: metadata.iso.map { "ISO \($0)" })
         }
         if let coordinate = metadata.coordinate {
             Section("位置") {
-                row("地名", photo.place)
+                row("地名", photo.place, filter: photo.place.map { .text($0) })
                 row("座標", String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude))
                 row("精度", photo.isPositionInaccurate ? "低 (測位と撮影の時刻が異なる)" : nil)
                 row("標高", metadata.altitude.map { "\(Format.number($0.rounded())) m" })
                 row("撮影方向", metadata.direction.map { "\(Format.number($0.rounded()))°" })
-                row("太陽の高度", photo.sunAltitude.map { String(format: "%.1f°", $0) })
-                row("太陽の方位", photo.sunAzimuth.map { String(format: "%.1f°", $0) })
+                sunRow("太陽の高度", photo.sunAltitude, .sunAltitude)
+                sunRow("太陽の方位", photo.sunAzimuth, .sunAzimuth)
             }
         }
     }
 
-    @ViewBuilder private func row(_ title: String, _ value: String?) -> some View {
-        if let value {
-            LabeledContent(title) {
-                Text(value).textSelection(.enabled).multilineTextAlignment(.trailing)
+    private func equal(_ field: SearchQuery.Field, _ value: Double) -> ValueFilter {
+        .range(field, Bounds(min: value, max: value))
+    }
+
+    /// The position of the sun is never the same, so that the photos of the near position are searched.
+    private func sunRow(_ title: String, _ degrees: Double?, _ field: SearchQuery.Field) -> some View {
+        let filter = degrees.map { degrees -> ValueFilter in
+            let center = (degrees * 10).rounded() / 10
+            var bounds = (min: center - 5, max: center + 5)
+            if field == .sunAzimuth {
+                bounds.min += bounds.min < 0 ? 360 : 0
+                bounds.max -= bounds.max >= 360 ? 360 : 0
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityLabel(title)
-            .accessibilityValue(value)
-            .accessibilityIdentifier("detail-\(title)")
+            return .range(field, Bounds(min: bounds.min, max: bounds.max))
         }
+        let text = degrees.map { String(format: "%.1f°", $0) }
+        return row(title, text, filter: filter, condition: text.map { "\(title) \($0) ± 5°" })
+    }
+
+    /// The value can be used to narrow the photos when it has the filter. The condition describes it when it differs from the value.
+    @ViewBuilder private func row(_ title: String, _ value: String?, filter: ValueFilter? = nil, condition: String? = nil) -> some View {
+        if let value {
+            HStack {
+                LabeledContent(title) {
+                    Text(value).textSelection(.enabled).multilineTextAlignment(.trailing)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isStaticText)
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                .accessibilityIdentifier("detail-\(title)")
+                if let filter {
+                    FilterButton(model: model, filter: filter, condition: condition ?? value, identifier: title)
+                }
+            }
+        }
+    }
+}
+
+/// Narrows the photos by the value which is shown next to the button.
+private struct FilterButton: View {
+    let model: BrowserModel
+    let filter: ValueFilter
+    let condition: String
+    let identifier: String
+
+    var body: some View {
+        let isOn = model.query.contains(filter)
+        let title = isOn ? "「\(condition)」の絞り込みを解除" : "「\(condition)」で絞り込む"
+        Button(title, systemImage: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") {
+            model.query.toggle(filter)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.plain)
+        .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        .help(title)
+        .accessibilityIdentifier("filter-\(identifier)")
     }
 }

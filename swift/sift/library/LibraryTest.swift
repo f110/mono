@@ -647,6 +647,33 @@ final class LibraryTest: XCTestCase {
             }, ["tele.NEF"])
     }
 
+    func testValueFilter() {
+        let filters: [(filter: ValueFilter, other: ValueFilter)] = [
+            (.range(.iso, Bounds(min: 400, max: 400)), .range(.iso, Bounds(min: 800))),
+            (.facet(.body, "NIKON Z 9"), .facet(.body, "NIKON Z 8")),
+            (.tag(.init(name: "a", kind: .number, bounds: Bounds(min: 1))), .tag(.init(name: "a", kind: .number, bounds: Bounds(min: 2)))),
+        ]
+        for (filter, other) in filters {
+            var query = SearchQuery()
+            query.text = "sea"
+            let original = query
+            query.toggle(other)
+            query.toggle(filter)
+            XCTAssertTrue(query.contains(filter), "\(filter)")
+            XCTAssertFalse(query.contains(other), "\(filter) is added to the condition of the same item")
+            query.toggle(filter)
+            XCTAssertEqual(query, original, "\(filter)")
+        }
+
+        var query = SearchQuery()
+        query.text = "sea"
+        query.toggle(.text("日本 京都府"))
+        XCTAssertEqual(query.text, "sea 日本 京都府")
+        XCTAssertTrue(query.contains(.text("日本 京都府")))
+        query.toggle(.text("日本 京都府"))
+        XCTAssertEqual(query.text, "sea")
+    }
+
     func testTextSearch() async throws {
         try await indexForSearch()
         let id = try photo("wide.NEF").id
@@ -755,6 +782,8 @@ final class LibraryTest: XCTestCase {
         try library.setTag([photos["night.JPG"]!], name: "展示日", value: .date(1_767_225_600))
         XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "点数", kind: .number, bounds: Bounds(min: 10))] }, ["wide.NEF"])
         XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "展示", kind: .text, text: "tokyo")] }, ["tele.NEF"])
+        XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "展示", kind: .text, text: "Tokyo", isExact: true)] }, [])
+        XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "展示", kind: .text, text: "Tokyo 2026", isExact: true)] }, ["tele.NEF"])
         XCTAssertEqual(try fixture.names { $0.tags = [.init(name: "展示日", kind: .date, bounds: Bounds(max: 1_767_225_600))] }, ["night.JPG"])
         XCTAssertEqual(try fixture.names { $0.facets[.tag] = ["点数"] }, ["tele.NEF", "wide.NEF"])
         try library.setTag([photos["wide.NEF"]!], name: "点数", value: nil)
@@ -832,5 +861,8 @@ final class LibraryTest: XCTestCase {
         query.text = "wide"
         query.ranges = [.iso: Bounds(min: 100)]
         XCTAssertEqual(try decode(#"{"text": "wide", "ranges": {"iso": {"min": 100}}}"#), query)
+        query = SearchQuery()
+        query.tags = [.init(name: "展示", kind: .text, text: "tokyo")]
+        XCTAssertEqual(try decode(#"{"tags": [{"name": "展示", "kind": "text", "text": "tokyo", "bounds": {}}]}"#), query)
     }
 }

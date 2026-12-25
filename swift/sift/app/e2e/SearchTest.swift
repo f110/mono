@@ -1,5 +1,6 @@
 import AppKit
 import SiftLibrary
+import SiftXMP
 import XCTest
 
 /// Narrows the photos by the conditions.
@@ -42,6 +43,70 @@ final class SearchTest: ScenarioTestCase {
         try driver.press("facet-body-NIKON Z 8")
         try driver.press("facet-lens-Nikkor Z 600mm f/4 TC VR S")
         try driver.waitForNames(["tele.NEF"])
+    }
+
+    func testFilterByValueOfPhoto() throws {
+        try launch()
+        try select("wide.NEF")
+        try driver.press("filter-日時")
+        try driver.waitForNames(["wide.NEF"])
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2026-01-01")
+        XCTAssertEqual(try driver.find("capturedAt-max").value, "2026-01-01")
+        driver.attachScreenshot("filter")
+        try driver.press("filter-ボディ")
+        try driver.press("filter-日時")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "old.JPG"])
+        XCTAssertEqual(driver.model.selectedPhotos.map(\.name), ["wide.NEF"])
+        try driver.press("filter-ボディ")
+
+        driver.model.edit(SidecarEdit(addedKeywords: ["旅行"]))
+        driver.model.setTag(name: "点数", value: .number(80))
+        driver.model.setTag(name: "現像日", value: .date(1_767_225_600))
+        for name in ["日時", "ボディ", "レンズ", "焦点距離", "絞り", "シャッター", "ISO", "地名", "太陽の高度", "太陽の方位", "keyword-旅行", "tag-点数", "tag-現像日"] {
+            try driver.press("filter-\(name)")
+            try driver.wait("\(name) doesn't change the condition") { !driver.model.query.isEmpty }
+            try driver.wait("\(name) excludes the photo itself") { driver.visibleNames.contains("wide.NEF") }
+            if ["レンズ", "焦点距離", "地名", "太陽の方位", "keyword-旅行", "tag-点数", "tag-現像日"].contains(name) {
+                try driver.waitForNames(["wide.NEF"])
+            }
+            try driver.press("filter-\(name)")
+            XCTAssertTrue(driver.model.query.isEmpty, name)
+            try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        }
+        XCTAssertNil(driver.element("filter-名前"))
+    }
+
+    func testFilterByPlaceWhileSearching() throws {
+        try launch()
+        try driver.input("wide", to: "search")
+        try driver.waitForNames(["wide.NEF"])
+        try select("wide.NEF")
+        try driver.menu("編集", "検索")
+        try driver.press("filter-地名")
+        try driver.wait("the place isn't shown in the search field") { driver.element("search")?.value?.contains("京都") == true }
+        try driver.press("filter-地名")
+        try driver.wait("the place remains in the search field") { driver.element("search")?.value == "wide" }
+    }
+
+    /// The text which is input matches a part of the value unlike the value of the photo.
+    func testFilterByTextTag() throws {
+        try launch()
+        for (name, value) in [("tele.NEF", "初夏"), ("wide.NEF", "夏")] {
+            try select(name)
+            driver.model.setTag(name: "季節", value: .text(value))
+        }
+        try driver.press("filter-tag-季節")
+        try driver.waitForNames(["wide.NEF"])
+        XCTAssertEqual(try driver.find("tag-季節").value, "夏")
+        try driver.input("初", to: "tag-季節")
+        try driver.waitForNames(["tele.NEF"])
+        try driver.input("夏", to: "tag-季節")
+        try driver.waitForNames(["tele.NEF", "wide.NEF"])
+        try select("wide.NEF")
+        try driver.press("filter-tag-季節")
+        try driver.waitForNames(["wide.NEF"])
+        try driver.press("filter-tag-季節")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
     }
 
     func testFolderAndLocation() throws {

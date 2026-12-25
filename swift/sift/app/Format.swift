@@ -56,6 +56,12 @@ enum Format {
         String(dateTime(time).prefix(10))
     }
 
+    /// Returns the same range as the one when the date is input.
+    static func day(of time: Double) -> Bounds {
+        let text = date(time)
+        return Bounds(min: parseDate(text, end: false), max: parseDate(text, end: true))
+    }
+
     static func timeOfDay(_ minutes: Double) -> String {
         let minutes = Int(minutes)
         return String(format: "%02d:%02d", minutes / 60, minutes % 60)
