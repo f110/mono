@@ -245,14 +245,19 @@ private struct FacetSection: View {
         if !roots.isEmpty {
             Section(Format.title(of: facet)) {
                 ForEach(rows(of: showsAll ? roots[...] : roots.prefix(Self.limit), depth: 0, in: children), id: \.value.value) { row in
-                    HStack(spacing: 4) {
-                        // The check boxes of the same level are aligned when some of them have the children.
-                        if children.count > 1 {
-                            expander(of: row)
+                    let keyword = row.value.value
+                    // The check boxes of the same level are aligned when some of them have the children.
+                    if children.count > 1 {
+                        TreeRow(
+                            depth: row.depth, hasChildren: row.hasChildren, identifier: "keyword-\(keyword)", isExpanded: expandedKeywords.contains(keyword)
+                        ) {
+                            expandedKeywords.formSymmetricDifference([keyword])
+                        } content: {
+                            toggle(row.value)
                         }
+                    } else {
                         toggle(row.value)
                     }
-                    .padding(.leading, CGFloat(row.depth) * 16)
                 }
                 if roots.count > Self.limit {
                     Button(showsAll ? "一部を表示" : "すべて表示 (\(roots.count))") { showsAll.toggle() }
@@ -262,36 +267,13 @@ private struct FacetSection: View {
         }
     }
 
-    @ViewBuilder private func expander(of row: Row) -> some View {
-        let keyword = row.value.value
-        let isExpanded = expandedKeywords.contains(keyword)
-        Button(isExpanded ? "折りたたむ" : "展開", systemImage: "chevron.right") { expandedKeywords.formSymmetricDifference([keyword]) }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-            .frame(width: 12)
-            .opacity(row.hasChildren ? 1 : 0)
-            .disabled(!row.hasChildren)
-            .accessibilityHidden(!row.hasChildren)
-            .accessibilityIdentifier("expand-keyword-\(keyword)")
-    }
-
     private func toggle(_ value: FacetValue) -> some View {
         let title = facet == .keyword ? KeywordPath.name(of: value.value) : Format.title(of: value.value, in: facet)
-        return Toggle(isOn: Binding(get: { isSelected(value) }, set: { _ in model.toggle(value.value, of: facet) })) {
-            HStack {
-                if facet == .label {
-                    Circle().fill(Color(nsColor: Format.color(ofLabel: value.value))).frame(width: 8, height: 8)
-                }
-                Text(title).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Text("\(value.count)").foregroundStyle(.secondary).monospacedDigit()
-            }
-        }
-        .toggleStyle(.checkbox)
+        return CountToggle(
+            title: title, count: value.count, color: facet == .label ? Format.color(ofLabel: value.value) : nil,
+            isOn: Binding(get: { isSelected(value) }, set: { _ in model.toggle(value.value, of: facet) })
+        )
         .accessibilityIdentifier("facet-\(facet.rawValue)-\(value.value)")
-        .accessibilityLabel("\(title) \(value.count)")
     }
 
     /// The children follow the parent while it is expanded.
@@ -315,6 +297,56 @@ private struct FacetSection: View {
 
     private func isSelected(_ value: FacetValue) -> Bool {
         model.query.facets[facet]?.contains(value.value) == true
+    }
+}
+
+/// The row of the tree with the button to show the children.
+private struct TreeRow<Content: View>: View {
+    let depth: Int
+    let hasChildren: Bool
+    let identifier: String
+    let isExpanded: Bool
+    let toggleExpansion: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(isExpanded ? "折りたたむ" : "展開", systemImage: "chevron.right", action: toggleExpansion)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: 12)
+                .opacity(hasChildren ? 1 : 0)
+                .disabled(!hasChildren)
+                .accessibilityHidden(!hasChildren)
+                .accessibilityIdentifier("expand-\(identifier)")
+            content
+        }
+        .padding(.leading, CGFloat(depth) * 16)
+    }
+}
+
+/// The check box with the number of the photos.
+private struct CountToggle: View {
+    let title: String
+    let count: Int
+    var color: NSColor?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack {
+                if let color {
+                    Circle().fill(Color(nsColor: color)).frame(width: 8, height: 8)
+                }
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .toggleStyle(.checkbox)
+        .accessibilityLabel("\(title) \(count)")
     }
 }
 
