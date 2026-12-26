@@ -2,6 +2,7 @@ import AppKit
 import Quartz
 import SiftLibrary
 import SiftXMP
+import SwiftUI
 
 /// The layout of the cells with the same size. The position is calculated from the index, so that it doesn't depend on the number of the photos.
 final class GridLayout: NSCollectionViewLayout {
@@ -267,6 +268,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
 
     private let model: BrowserModel
     private let loader: ImageLoader
+    private let configuration: AppConfiguration
     private let layout = GridLayout()
     private var ids: [Int64] = []
     private var query = SearchQuery()
@@ -278,9 +280,10 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     private var scrollAnchor: GridLayout.Anchor?
     private var previewURLs: [URL] = []
 
-    init(model: BrowserModel, loader: ImageLoader) {
+    init(model: BrowserModel, loader: ImageLoader, configuration: AppConfiguration) {
         self.model = model
         self.loader = loader
+        self.configuration = configuration
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -307,7 +310,18 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         let scrollView = NSScrollView()
         scrollView.documentView = collectionView
         scrollView.hasVerticalScroller = true
-        view = scrollView
+        let emptyView = NSHostingView(rootView: EmptyGridView(model: model, configuration: configuration))
+        emptyView.sizingOptions = []
+        view = NSView()
+        for subview in [scrollView, emptyView] {
+            subview.frame = view.bounds
+            subview.autoresizingMask = [.width, .height]
+            view.addSubview(subview)
+        }
+        trackChanges { [model] in
+            // The view would receive the events of the mouse instead of the grid.
+            emptyView.isHidden = model.emptyReason == nil
+        }
     }
 
     override func viewDidLoad() {
@@ -533,5 +547,33 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         guard event.type == .keyDown else { return false }
         collectionView.keyDown(with: event)
         return true
+    }
+}
+
+/// Shows why the grid has no photo and what to do next.
+private struct EmptyGridView: View {
+    let model: BrowserModel
+    let configuration: AppConfiguration
+
+    var body: some View {
+        switch model.emptyReason {
+        case .noFolder:
+            ContentUnavailableView {
+                Label("フォルダが登録されていません", systemImage: "folder").accessibilityIdentifier("empty-title")
+            } description: {
+                Text("写真が入っているフォルダを追加してください。")
+            } actions: {
+                Button("フォルダを追加…") { model.addFolders(configuration.chooseFolders()) }
+                    .accessibilityIdentifier("empty-add-folder")
+            }
+        case .noMatch:
+            ContentUnavailableView {
+                Label("検索条件に合う写真がありません", systemImage: "magnifyingglass").accessibilityIdentifier("empty-title")
+            } description: {
+                Text("検索条件を変更するか、削除してください。")
+            }
+        case nil:
+            EmptyView()
+        }
     }
 }

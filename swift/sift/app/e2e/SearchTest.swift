@@ -14,6 +14,19 @@ final class SearchTest: ScenarioTestCase {
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
     }
 
+    func testNoPhotoMatches() throws {
+        try launch()
+        XCTAssertNil(driver.element("empty-title"))
+        try driver.input("存在しない", to: "search")
+        try driver.wait("the reason is not shown") { driver.element("empty-title")?.value == "検索条件に合う写真がありません" }
+        XCTAssertNil(driver.element("empty-add-folder"))
+        driver.pump(0.3)
+        driver.attachScreenshot("no-match")
+        try driver.press("clear-conditions")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        try driver.wait("the reason remains") { driver.element("empty-title") == nil }
+    }
+
     func testRangeSearch() throws {
         try launch()
         try driver.input("400", to: "focalLength-min")

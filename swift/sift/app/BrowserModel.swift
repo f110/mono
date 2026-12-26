@@ -49,6 +49,12 @@ public final class BrowserModel {
         }
     }
 
+    /// Why the grid has no photo.
+    public enum EmptyReason {
+        case noFolder
+        case noMatch
+    }
+
     public let library: Library
 
     public var query = SearchQuery() {
@@ -75,6 +81,14 @@ public final class BrowserModel {
     /// The numbers of the photos by the month from the latest. The months which can't be the range of the date are not included.
     public private(set) var months: [FacetValue] = []
     public private(set) var folders: [Folder] = []
+    /// The folders are empty until they are loaded even if some of them are registered.
+    private var hasLoadedFolders = false
+    /// It is nil when the grid has the photos or the reason isn't known.
+    public var emptyReason: EmptyReason? {
+        guard ids.isEmpty, hasLoadedFolders else { return nil }
+        if folders.isEmpty { return .noFolder }
+        return Format.conditions(of: searchedQuery).isEmpty ? nil : .noMatch
+    }
     public private(set) var albums: [SmartAlbum] = []
     /// The conditions without the value for all tags.
     public private(set) var tagConditions: [SearchQuery.TagCondition] = []
@@ -244,6 +258,7 @@ public final class BrowserModel {
                 }
                 guard !Task.isCancelled else { return }
                 (folders, albums, tagConditions, keywords, pendingWriteCount) = result
+                hasLoadedFolders = true
             } catch {
                 guard !Task.isCancelled else { return }
                 errorMessage = "\(error)"

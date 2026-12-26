@@ -32,6 +32,32 @@ final class GridTest: ScenarioTestCase {
         XCTAssertNil(driver.element("remove-folder-disk"))
     }
 
+    func testAddFolderFromEmptyGrid() throws {
+        driver = try Driver { try $0.write("a.NEF") }
+        try driver.wait("the reason is not shown") { driver.element("empty-title")?.value == "フォルダが登録されていません" }
+        driver.pump(0.3)
+        driver.attachScreenshot("no-folder")
+        let button = driver.window.convertFromScreen(try driver.find("empty-add-folder").frame)
+        driver.click(NSPoint(x: button.midX, y: button.midY))
+        try driver.waitForNames(["a.NEF"])
+        try driver.wait("the reason remains") { driver.element("empty-title") == nil && driver.element("empty-add-folder") == nil }
+        try select("a.NEF")
+
+        driver.model.removeFolder(try XCTUnwrap(driver.model.folders.first))
+        try driver.wait("the reason is not shown again") { driver.element("empty-title")?.value == "フォルダが登録されていません" }
+    }
+
+    /// The registered folders are loaded after the window is shown.
+    func testFolderIsNotMissingBeforeLoaded() throws {
+        driver = try Driver { fixture in
+            try fixture.write("a.NEF")
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        XCTAssertTrue(driver.model.folders.isEmpty)
+        XCTAssertNil(driver.model.emptyReason)
+        try driver.waitForNames(["a.NEF"])
+    }
+
     func testNewPhotoAppears() throws {
         try launch()
         try driver.fixture.write("home/new.JPG") { $0.dateTime = "2026:12:01 00:00:00" }

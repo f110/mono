@@ -19,7 +19,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         self.model = model
         self.configuration = configuration
         uploads = UploadModel(model: model, configuration: configuration)
-        content = ContentViewController(model: model, uploads: uploads)
+        content = ContentViewController(model: model, uploads: uploads, configuration: configuration)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -387,11 +387,11 @@ final class ContentViewController: NSViewController {
     private let container = NSView()
     private var current: NSViewController?
 
-    init(model: BrowserModel, uploads: UploadModel) {
+    init(model: BrowserModel, uploads: UploadModel, configuration: AppConfiguration) {
         self.model = model
         self.uploads = uploads
         let loader = ImageLoader(library: model.library)
-        grid = GridViewController(model: model, loader: loader)
+        grid = GridViewController(model: model, loader: loader, configuration: configuration)
         viewer = PhotoViewController(model: model, loader: loader)
         super.init(nibName: nil, bundle: nil)
     }
