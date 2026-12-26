@@ -204,7 +204,7 @@ final class Driver {
 
     /// Selects the item of the pop up button.
     func choose(_ title: String, from identifier: String, file: StaticString = #filePath, line: UInt = #line) throws {
-        let element = try find(identifier, file: file, line: line)
+        var element = try find(identifier, file: file, line: line)
         // The menu blocks the thread until it is closed.
         var isChosen = false
         let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
@@ -215,8 +215,11 @@ final class Driver {
         }
         RunLoop.main.add(timer, forMode: .common)
         try wait("\(title) of \(identifier) is not chosen", timeout: 5, file: file, line: line) {
-            // The menu may be closed by the other application before the item is pressed.
-            _ = isChosen || element.press()
+            // The element may be replaced by the update of the view, and the menu may be closed by the other application before the item is pressed.
+            if !isChosen, let current = self.element(identifier) {
+                element = current
+                _ = element.press()
+            }
             return isChosen
         }
         timer.invalidate()
@@ -225,7 +228,7 @@ final class Driver {
 
     /// Opens the menu of the button and closes it without choosing the item.
     func menuTitles(of identifier: String, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
-        let element = try find(identifier, file: file, line: line)
+        var element = try find(identifier, file: file, line: line)
         var titles: [String] = []
         // The menu blocks the thread until it is closed.
         let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
@@ -240,7 +243,10 @@ final class Driver {
         }
         RunLoop.main.add(timer, forMode: .common)
         try wait("the menu of \(identifier) is not opened", timeout: 5, file: file, line: line) {
-            _ = !titles.isEmpty || element.press()
+            if titles.isEmpty, let current = self.element(identifier) {
+                element = current
+                _ = element.press()
+            }
             return !titles.isEmpty
         }
         timer.invalidate()
