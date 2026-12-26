@@ -1,7 +1,9 @@
 import Foundation
 
-public struct ImageFormatError: Error, CustomStringConvertible {
+public struct ImageFormatError: Error, CustomStringConvertible, LocalizedError {
     public let description: String
+
+    public var errorDescription: String? { description }
 
     init(_ description: String) {
         self.description = description

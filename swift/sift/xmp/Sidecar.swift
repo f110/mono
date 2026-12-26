@@ -118,8 +118,10 @@ public struct SidecarEdit: Codable, Hashable, Sendable {
     }
 }
 
-public struct SidecarError: Error, CustomStringConvertible {
+public struct SidecarError: Error, CustomStringConvertible, LocalizedError {
     public let description: String
+
+    public var errorDescription: String? { description }
 }
 
 /// The document of XMP. The properties which are not known are kept as they are.

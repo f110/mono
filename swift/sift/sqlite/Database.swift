@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-public struct SQLiteError: Error, CustomStringConvertible {
+public struct SQLiteError: Error, CustomStringConvertible, LocalizedError {
     public let code: Int32
     public let message: String
     public let sql: String?
@@ -10,6 +10,9 @@ public struct SQLiteError: Error, CustomStringConvertible {
         guard let sql else { return "sqlite: \(message) (\(code))" }
         return "sqlite: \(message) (\(code)): \(sql)"
     }
+
+    /// The statement isn't included because this is shown to the user.
+    public var errorDescription: String? { "sqlite: \(message) (\(code))" }
 }
 
 /// A value which can be bound to a parameter or read from a column.
