@@ -70,6 +70,7 @@ final class BenchmarkTest: XCTestCase {
         for facet in Facet.allCases {
             try measureMedian("facet \(facet.rawValue)") { try catalog.values(of: facet, in: SearchQuery()).count }
         }
+        try measureMedian("months") { try catalog.months(in: SearchQuery()).count }
     }
 
     func testPhotos() throws {

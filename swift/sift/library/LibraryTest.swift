@@ -926,6 +926,27 @@ final class LibraryTest: XCTestCase {
         }
     }
 
+    func testMonths() async throws {
+        try await indexForSearch()
+        try fixture.write("undated.JPG") {
+            $0.color = [0, 1, 1]
+            $0.dateTime = nil
+        }
+        try fixture.write("month-end.JPG") {
+            $0.color = [0, 0, 1]
+            $0.dateTime = "2026:01:31 23:59:59"
+        }
+        try await fixture.index()
+        var query = SearchQuery()
+        let all = [("2026/06", 1), ("2026/01", 2), ("2025/06", 1), ("2024/06", 1)].map { FacetValue(value: $0.0, count: $0.1) }
+        XCTAssertEqual(try library.catalog.months(in: query), all)
+        // The other months are still counted.
+        query.ranges[.capturedAt] = Bounds(min: 1_767_225_600)
+        XCTAssertEqual(try library.catalog.months(in: query), all)
+        query.ranges[.focalLength] = Bounds(min: 400)
+        XCTAssertEqual(try library.catalog.months(in: query), [FacetValue(value: "2026/06", count: 1)])
+    }
+
     func testSmartAlbum() async throws {
         try await indexForSearch()
         var query = SearchQuery()

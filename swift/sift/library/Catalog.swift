@@ -247,6 +247,18 @@ public final class Catalog: @unchecked Sendable {
         return try read { try $0.query(sql, parameters) { FacetValue(value: $0.string(0), count: $0.int(1)) } }
     }
 
+    /// Counts the photos by the month such as "2026/03" from the latest. The range of the date is ignored to show the other choices.
+    public func months(in query: SearchQuery) throws -> [FacetValue] {
+        var query = query
+        query.ranges[.capturedAt] = nil
+        let (condition, parameters) = query.condition()
+        let sql = """
+            SELECT strftime('%Y/%m', photos.captured_at, 'unixepoch'), count(*) FROM photos WHERE \(condition) AND photos.captured_at IS NOT NULL
+            GROUP BY 1 ORDER BY 1 DESC
+            """
+        return try read { try $0.query(sql, parameters) { FacetValue(value: $0.string(0), count: $0.int(1)) } }
+    }
+
     public func keywords() throws -> [String] {
         try read { try $0.query("SELECT DISTINCT keyword FROM keywords") { $0.string(0) } }
     }
