@@ -136,7 +136,7 @@ final class SearchTest: ScenarioTestCase {
             try select(name)
             driver.model.edit(SidecarEdit(addedKeywords: keywords))
         }
-        XCTAssertEqual(try driver.find("facet-keyword-旅行").label, "旅行 2")
+        try driver.wait("the photos of the parent are not counted") { driver.element("facet-keyword-旅行")?.label == "旅行 2" }
         _ = try driver.find("facet-keyword-夜景")
         XCTAssertNil(driver.element("facet-keyword-旅行|京都"), "the children are shown before the parent is expanded")
         XCTAssertNil(driver.element("expand-keyword-夜景"))
