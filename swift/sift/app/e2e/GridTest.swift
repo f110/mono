@@ -20,7 +20,16 @@ final class GridTest: ScenarioTestCase {
         XCTAssertNotNil(try driver.find("folder-disk"))
 
         try driver.press("remove-folder-disk")
+        let text = try driver.answerAlert("キャンセル")
+        XCTAssertTrue(text.contains("「disk」"), text)
+        XCTAssertTrue(text.contains("元のファイルは削除されません"), text)
+        XCTAssertNotNil(driver.element("remove-folder-disk"))
+        XCTAssertEqual(driver.visibleNames, ["a.NEF"])
+
+        try driver.press("remove-folder-disk")
+        _ = try driver.answerAlert("削除")
         try driver.waitForNames([])
+        XCTAssertNil(driver.element("remove-folder-disk"))
     }
 
     func testNewPhotoAppears() throws {

@@ -8,6 +8,7 @@ struct SettingsView: View {
 
     @AppStorage private var editor: String
     @AppStorage private var googleClientID: String
+    @State private var removedFolder: Folder?
 
     init(model: BrowserModel, configuration: AppConfiguration) {
         self.model = model
@@ -23,7 +24,7 @@ struct SettingsView: View {
                     let name = model.name(of: folder)
                     LabeledContent(name) {
                         Text(folder.location.path).lineLimit(1).truncationMode(.head)
-                        Button("\(name)を削除", systemImage: "minus.circle") { model.removeFolder(folder) }
+                        Button("\(name)を削除", systemImage: "minus.circle") { removedFolder = folder }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("remove-folder-\(name)")
@@ -53,5 +54,11 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 520)
         .frame(minHeight: 440)
+        .alert("フォルダ「\(removedFolder.map(model.name) ?? "")」を削除しますか？", item: $removedFolder) { folder in
+            Button("削除", role: .destructive) { model.removeFolder(folder) }
+            Button("キャンセル", role: .cancel) {}
+        } message: { _ in
+            Text("フォルダの写真がライブラリから消えます。ライブラリに戻すには、フォルダを追加して取り込み直す必要があります。元のファイルは削除されません。")
+        }
     }
 }

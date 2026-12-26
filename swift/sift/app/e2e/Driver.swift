@@ -226,6 +226,20 @@ final class Driver {
         pump(0.1)
     }
 
+    /// Presses the button of the alert and waits until it is closed. Returns the texts of the alert.
+    func answerAlert(_ button: String, file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        var texts: [String] = []
+        try wait("the alert is not closed by \(button)", timeout: 8, file: file, line: line) {
+            guard let sheet = Element.application.first(where: { $0.role == "AXSheet" }) else { return !texts.isEmpty }
+            guard let element = sheet.first(where: { $0.role == "AXButton" && $0.label == button }) else { return false }
+            texts = sheet.children.filter { $0.role == "AXStaticText" }.compactMap(\.value)
+            // The result isn't reliable because the element disappears with the alert.
+            _ = element.press()
+            return false
+        }
+        return texts.joined(separator: "\n")
+    }
+
     /// Opens the menu of the button and closes it without choosing the item.
     func menuTitles(of identifier: String, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
         var element = try find(identifier, file: file, line: line)
