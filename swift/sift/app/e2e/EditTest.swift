@@ -1,6 +1,8 @@
 import AppKit
+import SiftApp
 import SiftLibrary
 import SiftLibraryTest
+import SiftSQLite
 import SiftXMP
 import XCTest
 
@@ -250,6 +252,75 @@ final class EditTest: ScenarioTestCase {
         _ = try driver.find("facet-rating-3")
         try driver.press("facet-rating-3")
         try driver.waitForNames(["tele.NEF"])
+    }
+
+    // MARK: Errors
+
+    func testFailureOfAddingFolder() throws {
+        try launch()
+        driver.fixture.volumes.unmount("disk")
+        try driver.menu("ファイル", "フォルダを追加…")
+        try driver.wait("the error is not shown") { !driver.errors.isEmpty }
+        XCTAssertEqual(
+            driver.errors, [BrowserModel.ErrorMessage(title: "フォルダを追加できません", details: "ボリュームを識別できません: \(driver.fixture.disk.path)")])
+    }
+
+    func testFailureOfWritingSidecar() throws {
+        try launch()
+        try select("wide.NEF")
+        let folder = driver.fixture.disk.appendingPathComponent("trip").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        try driver.press("rating-4")
+        try driver.wait("the error is not shown") { !driver.errors.isEmpty }
+        let message = try XCTUnwrap(driver.errors.first)
+        XCTAssertEqual(message.title, "サイドカーを書き込めません")
+        XCTAssertTrue(message.details.hasPrefix("wide.NEF.xmp: "), message.details)
+        XCTAssertFalse(message.details.contains("Error Domain"), message.details)
+    }
+
+    func testFailureOfDatabase() throws {
+        try launch()
+        try select("wide.NEF")
+        let model = driver.model
+        model.saveAlbum(name: "旅行")
+        _ = try driver.find("album-旅行")
+        let album = try XCTUnwrap(model.albums.first)
+        let folder = try XCTUnwrap(model.folders.first)
+        let directory = driver.fixture.libraryDirectory
+        let users = try Database(path: directory.appendingPathComponent("user.sqlite").path)
+        for table in ["smart_albums", "tags", "pending_writes", "folders"] {
+            try users.execute("ALTER TABLE \(table) RENAME TO broken_\(table)")
+        }
+        try Database(path: directory.appendingPathComponent("catalog.sqlite").path).execute("ALTER TABLE photos RENAME TO broken_photos")
+
+        let operations: [(String, () throws -> Void)] = [
+            ("写真を検索できません", { model.search() }),
+            ("選択した写真の情報を読み込めません", { model.selection = Set(model.ids) }),
+            ("レーティングを変更できません", { model.edit(SidecarEdit(rating: 1)) }),
+            ("タグを変更できません", { model.setTag(name: "n", value: .number(1)) }),
+            ("サイドバーの項目を読み込めません", { model.addFolders([]) }),
+            ("フォルダを削除できません", { model.removeFolder(folder) }),
+            ("スマートアルバムを保存できません", { model.saveAlbum(name: "新規") }),
+            ("スマートアルバムの名前を変更できません", { model.renameAlbum(album, name: "新名") }),
+            ("スマートアルバムを削除できません", { model.removeAlbum(album) }),
+            ("選択した写真のファイルを取得できません", { self.driver.delegate.windowController?.revealInFinder(nil) }),
+        ]
+        for (title, operation) in operations {
+            try operation()
+            try driver.wait("\(title) is not shown") { driver.errors.contains { $0.title == title && $0.details.contains("no such table") } }
+        }
+    }
+
+    func testAlertOfError() throws {
+        try launch()
+        AppConfiguration().showError(BrowserModel.ErrorMessage(title: "写真を検索できません", details: "disk I/O error"), driver.window)
+        let sheet = try XCTUnwrap(driver.window.attachedSheet)
+        driver.pump(0.5)
+        for text in ["写真を検索できません", "disk I/O error"] {
+            XCTAssertNotNil(Element.application.first { $0.value == text && $0.isIn(sheet) }, text)
+        }
+        driver.window.endSheet(sheet)
     }
 
     // MARK: Offline

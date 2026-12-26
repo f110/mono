@@ -66,11 +66,11 @@ public final class UploadModel {
                 let failures = try await uploader.upload(plan, rule: rule) { await self.advance() }
                 if !failures.isEmpty {
                     let details = failures.prefix(3).map { "\($0.name): \($0.message)" }.joined(separator: ", ")
-                    model.errorMessage = "\(failures.count)枚の写真をアップロードできません: \(details)"
+                    model.errorMessage = BrowserModel.ErrorMessage(title: "\(failures.count)枚の写真をアップロードできません", details: details)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                model.errorMessage = "Google Photosへのアップロードを中断しました: \(error)"
+                model.errorMessage = BrowserModel.ErrorMessage(title: "Google Photosへのアップロードを中断しました", details: error.localizedDescription)
             }
         }
     }

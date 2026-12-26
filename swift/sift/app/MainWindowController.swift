@@ -240,7 +240,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         do {
             return try model.library.urls(of: Array(model.selection))
         } catch {
-            model.errorMessage = "\(error)"
+            model.errorMessage = BrowserModel.ErrorMessage(title: "選択した写真のファイルを取得できません", details: error.localizedDescription)
             return []
         }
     }

@@ -26,7 +26,7 @@ public final class Library: Sendable {
         /// The result of the search may be changed.
         case changed
         case progress(Progress)
-        case failed(String)
+        case failed(title: String, details: String)
     }
 
     public enum Progress: Sendable, Equatable {
@@ -337,7 +337,13 @@ public final class Library: Sendable {
                         state.needsStages = false
                     }
                 }
-                notify(.failed("\(error)"))
+                let title =
+                    switch work {
+                    case .scan: "フォルダを確認できません"
+                    case .write: "サイドカーを書き込めません"
+                    case .stages, nil: "写真を取り込めません"
+                    }
+                notify(.failed(title: title, details: error.localizedDescription))
             }
         }
     }
@@ -735,11 +741,11 @@ public final class Library: Sendable {
                 isWritten = true
             } catch {
                 logger.error("The sidecar can't be written: \(url.path, privacy: .private): \(error, privacy: .public)")
-                failures.append("\(url.lastPathComponent): \(error)")
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
         if !failures.isEmpty {
-            notify(.failed("サイドカーを書き込めません: \(failures.prefix(3).joined(separator: ", "))"))
+            notify(.failed(title: "サイドカーを書き込めません", details: failures.prefix(3).joined(separator: ", ")))
         }
         return isWritten
     }

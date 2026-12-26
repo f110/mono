@@ -1,4 +1,5 @@
 import AppKit
+import SiftApp
 import XCTest
 
 /// Uploads the photos to the fake server of Google Photos.
@@ -73,7 +74,9 @@ final class UploadTest: ScenarioTestCase {
         driver.googlePhotos.rejectedNames = ["night.JPG"]
         try openDialog()
         try driver.press("upload-start")
-        try driver.wait("the error is not shown") { driver.errors == ["1枚の写真をアップロードできません: night.JPG: rejected"] }
+        try driver.wait("the error is not shown") {
+            driver.errors == [BrowserModel.ErrorMessage(title: "1枚の写真をアップロードできません", details: "night.JPG: rejected")]
+        }
         XCTAssertEqual(driver.googlePhotos.names(in: "202406"), ["old.JPG"])
     }
 

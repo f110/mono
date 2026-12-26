@@ -17,6 +17,7 @@ load("//build/rules/swift:def.bzl", "swift_test")
             "//swift/sift/image/imagetest",
             "//swift/sift/library",
             "//swift/sift/library/librarytest",
+            "//swift/sift/sqlite",
             "//swift/sift/xmp",
         ],
     )

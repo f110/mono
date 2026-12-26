@@ -60,10 +60,11 @@ public struct AppConfiguration {
         try await WebAuthentication().start($0, callbackScheme: $1)
     }
 
-    public var showError: @MainActor (_ message: String, _ window: NSWindow?) -> Void = { message, window in
+    public var showError: @MainActor (_ message: BrowserModel.ErrorMessage, _ window: NSWindow?) -> Void = { message, window in
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = message
+        alert.messageText = message.title
+        alert.informativeText = message.details
         guard let window else { return }
         alert.beginSheetModal(for: window)
     }
@@ -100,8 +101,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.showWindow(nil)
             try library.start()
         } catch {
-            let alert = NSAlert(error: error)
-            alert.messageText = "ライブラリを開けません: \(error)"
+            let alert = NSAlert()
+            alert.messageText = "ライブラリを開けません"
+            alert.informativeText = error.localizedDescription
             alert.runModal()
             NSApp.terminate(nil)
             return

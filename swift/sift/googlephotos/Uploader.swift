@@ -128,7 +128,7 @@ public struct Uploader: Sendable {
         for (file, result) in zip(files, results) {
             switch result {
             case .success(let uploaded): uploads.append((file.url.lastPathComponent, uploaded))
-            case .failure(let error): failures.append(Failure(name: file.url.lastPathComponent, message: "\(error)"))
+            case .failure(let error): failures.append(Failure(name: file.url.lastPathComponent, message: error.localizedDescription))
             }
         }
         guard !uploads.isEmpty else { return failures }
@@ -136,7 +136,7 @@ public struct Uploader: Sendable {
         for (upload, item) in zip(uploads, items) {
             switch item {
             case .success(let id): try library.recordUpload(imageHash: upload.uploaded.imageHash, mediaItemID: id)
-            case .failure(let error): failures.append(Failure(name: upload.name, message: "\(error)"))
+            case .failure(let error): failures.append(Failure(name: upload.name, message: error.localizedDescription))
             }
         }
         return failures

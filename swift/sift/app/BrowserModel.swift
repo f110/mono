@@ -55,6 +55,18 @@ public final class BrowserModel {
         case noMatch
     }
 
+    /// The content of the alert.
+    public struct ErrorMessage: Equatable, Sendable {
+        /// What failed.
+        public let title: String
+        public let details: String
+
+        public init(title: String, details: String) {
+            self.title = title
+            self.details = details
+        }
+    }
+
     public let library: Library
 
     public var query = SearchQuery() {
@@ -96,7 +108,7 @@ public final class BrowserModel {
     public private(set) var keywords: [String] = []
     public private(set) var progress = Library.Progress.idle
     public private(set) var pendingWriteCount = 0
-    public var errorMessage: String?
+    public var errorMessage: ErrorMessage?
 
     public var selection: Set<Int64> = [] {
         didSet { if selection != oldValue { loadSelection() } }
@@ -180,7 +192,7 @@ public final class BrowserModel {
                 (self.facets, self.months) = (facets, newMonths)
             } catch {
                 guard !Task.isCancelled else { return }
-                errorMessage = "\(error)"
+                errorMessage = ErrorMessage(title: "写真を検索できません", details: error.localizedDescription)
             }
         }
     }
@@ -238,8 +250,8 @@ public final class BrowserModel {
             }
         case .progress(let progress):
             self.progress = progress
-        case .failed(let message):
-            errorMessage = message
+        case .failed(let title, let details):
+            errorMessage = ErrorMessage(title: title, details: details)
         }
     }
 
@@ -261,7 +273,7 @@ public final class BrowserModel {
                 hasLoadedFolders = true
             } catch {
                 guard !Task.isCancelled else { return }
-                errorMessage = "\(error)"
+                errorMessage = ErrorMessage(title: "サイドバーの項目を読み込めません", details: error.localizedDescription)
             }
         }
     }
@@ -284,7 +296,7 @@ public final class BrowserModel {
                 (selectedPhotos, commonValues, selectedTags) = result
             } catch {
                 guard !Task.isCancelled else { return }
-                errorMessage = "\(error)"
+                errorMessage = ErrorMessage(title: "選択した写真の情報を読み込めません", details: error.localizedDescription)
             }
         }
     }
@@ -330,7 +342,7 @@ public final class BrowserModel {
             do {
                 record.change = try change().map(library.apply)
             } catch {
-                Task { @MainActor in self?.errorMessage = "\(error)" }
+                Task { @MainActor in self?.errorMessage = ErrorMessage(title: "\(name)を変更できません", details: error.localizedDescription) }
             }
             if record.change?.isEmpty != false {
                 Task { @MainActor in self?.undoManager.removeAllActions(withTarget: record) }
@@ -341,7 +353,7 @@ public final class BrowserModel {
     // MARK: Sources
 
     public func addFolders(_ urls: [URL]) {
-        perform {
+        perform("フォルダを追加できません") {
             for url in urls {
                 try library.addFolder(url)
             }
@@ -356,7 +368,7 @@ public final class BrowserModel {
     }
 
     public func removeFolder(_ folder: Folder) {
-        perform { try library.removeFolder(folder) }
+        perform("フォルダを削除できません") { try library.removeFolder(folder) }
         if query.folder == folder.location {
             query.folder = nil
         }
@@ -364,17 +376,17 @@ public final class BrowserModel {
     }
 
     public func saveAlbum(name: String) {
-        perform { try library.userStore.addSmartAlbum(name: name, query: query, order: order) }
+        perform("スマートアルバムを保存できません") { try library.userStore.addSmartAlbum(name: name, query: query, order: order) }
         reloadSources()
     }
 
     public func renameAlbum(_ album: SmartAlbum, name: String) {
-        perform { try library.userStore.renameSmartAlbum(id: album.id, name: name) }
+        perform("スマートアルバムの名前を変更できません") { try library.userStore.renameSmartAlbum(id: album.id, name: name) }
         reloadSources()
     }
 
     public func removeAlbum(_ album: SmartAlbum) {
-        perform { try library.userStore.removeSmartAlbum(id: album.id) }
+        perform("スマートアルバムを削除できません") { try library.userStore.removeSmartAlbum(id: album.id) }
         reloadSources()
     }
 
@@ -383,11 +395,11 @@ public final class BrowserModel {
         order = album.order
     }
 
-    private func perform(_ body: () throws -> Void) {
+    private func perform(_ title: String, _ body: () throws -> Void) {
         do {
             try body()
         } catch {
-            errorMessage = "\(error)"
+            errorMessage = ErrorMessage(title: title, details: error.localizedDescription)
         }
     }
 

@@ -22,12 +22,12 @@ final class Driver {
 
     var openedFiles: [(urls: [URL], application: URL?)] { recorder.openedFiles }
     var revealedFiles: [URL] { recorder.revealedFiles }
-    var errors: [String] { recorder.errors }
+    var errors: [BrowserModel.ErrorMessage] { recorder.errors }
 
     private final class Recorder {
         var openedFiles: [(urls: [URL], application: URL?)] = []
         var revealedFiles: [URL] = []
-        var errors: [String] = []
+        var errors: [BrowserModel.ErrorMessage] = []
     }
 
     private struct Timeout: Error {}
