@@ -226,6 +226,32 @@ final class Driver {
         pump(0.1)
     }
 
+    /// Opens the context menu of the element by the right click and selects the item.
+    func chooseFromContextMenu(_ title: String, of identifier: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        var titles: [String] = []
+        // The menu blocks the thread until it is closed, and it isn't the element of the accessibility.
+        let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { notification in
+            nonisolated(unsafe) let menu = notification.object as! NSMenu
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated {
+                    titles = menu.items.map(\.title)
+                    menu.cancelTrackingWithoutAnimation()
+                    if let index = titles.firstIndex(of: title) { menu.performActionForItem(at: index) }
+                }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        try wait("the context menu of \(identifier) is not opened", timeout: 5, file: file, line: line) {
+            guard titles.isEmpty, let element = element(identifier) else { return !titles.isEmpty }
+            scrollToVisible(element, in: window)
+            let frame = window.convertFromScreen(element.frame)
+            window.sendEvent(mouse(.rightMouseDown, NSPoint(x: frame.midX, y: frame.midY), count: 1))
+            pump(0.1)
+            return !titles.isEmpty
+        }
+        XCTAssertTrue(titles.contains(title), "\(title) is not in \(titles)", file: file, line: line)
+    }
+
     /// Presses the button of the alert and waits until it is closed. Returns the texts of the alert.
     func answerAlert(_ button: String, file: StaticString = #filePath, line: UInt = #line) throws -> String {
         var texts: [String] = []

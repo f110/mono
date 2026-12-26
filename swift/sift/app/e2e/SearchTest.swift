@@ -326,7 +326,14 @@ final class SearchTest: ScenarioTestCase {
         driver.model.renameAlbum(album, name: "新名")
         _ = try driver.find("album-新名")
         XCTAssertNil(driver.element("album-旧名"))
-        driver.model.removeAlbum(album)
+
+        try driver.chooseFromContextMenu("削除", of: "album-新名")
+        let text = try driver.answerAlert("キャンセル")
+        XCTAssertTrue(text.contains("「新名」"), text)
+        XCTAssertNotNil(driver.element("album-新名"))
+
+        try driver.chooseFromContextMenu("削除", of: "album-新名")
+        _ = try driver.answerAlert("削除")
         try driver.wait("the album isn't removed") { driver.element("album-新名") == nil }
     }
 

@@ -7,6 +7,7 @@ struct SidebarView: View {
 
     @State private var renamedAlbum: SmartAlbum?
     @State private var newName = ""
+    @State private var removedAlbum: SmartAlbum?
     @State private var expandedKeywords: Set<String> = []
     /// The years which were expanded or collapsed explicitly.
     @State private var expandedYears: [String: Bool] = [:]
@@ -44,6 +45,12 @@ struct SidebarView: View {
             }
             Button("キャンセル", role: .cancel) {}
         }
+        .alert("スマートアルバム「\(removedAlbum?.name ?? "")」を削除しますか？", item: $removedAlbum) { album in
+            Button("削除", role: .destructive) { model.removeAlbum(album) }
+            Button("キャンセル", role: .cancel) {}
+        } message: { _ in
+            Text("保存した検索条件が消えます。この操作は取り消せません。写真は削除されません。")
+        }
     }
 
     private var folders: some View {
@@ -79,7 +86,7 @@ struct SidebarView: View {
                             newName = album.name
                             renamedAlbum = album
                         }
-                        Button("削除") { model.removeAlbum(album) }
+                        Button("削除") { removedAlbum = album }
                     }
                 }
             }
