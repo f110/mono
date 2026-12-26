@@ -199,6 +199,12 @@ public final class Library: Sendable {
         notify(.changed)
     }
 
+    /// Records that the photos which have the image are in Google Photos.
+    public func recordUpload(imageHash: Data, mediaItemID: String) throws {
+        try userStore.addUpload(imageHash: imageHash, mediaItemID: mediaItemID)
+        notify(.changed)
+    }
+
     // MARK: Background work
 
     private func watch(_ folders: [Folder]) throws {

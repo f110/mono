@@ -38,7 +38,7 @@ open ~/Applications/Sift.app
 |---|---|
 | `catalog.sqlite` | 写真のメタデータのキャッシュ。削除しても次の起動で作り直す |
 | `thumbnails/` | サムネイル。削除する場合は `catalog.sqlite` も一緒に削除する |
-| `user.sqlite` | 登録したフォルダ、スマートアルバム、タグ、書き込み待ちの編集。削除すると復元できない |
+| `user.sqlite` | 登録したフォルダ、スマートアルバム、タグ、書き込み待ちの編集、Google Photosにアップロードした記録。削除すると復元できない |
 
 ## テスト
 

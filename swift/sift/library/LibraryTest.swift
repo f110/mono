@@ -564,6 +564,41 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try library.userStore.pendingWriteCount(), 1)
     }
 
+    // MARK: Uploads
+
+    private func recordUpload(_ path: String) throws {
+        let file = try XCTUnwrap(ImageFile(url: fixture.disk.appendingPathComponent(path)))
+        try library.recordUpload(imageHash: try file.hashes().image, mediaItemID: path)
+    }
+
+    func testUploadedPhotos() async throws {
+        try fixture.write("pair.NEF")
+        try fixture.write("pair.JPG") { ($0.dateTime, $0.color) = (nil, [1, 0, 0]) }
+        try fixture.write("single.JPG") { $0.dateTime = "2026:01:01 00:00:00" }
+        try fixture.write("raw.NEF") { $0.seed = 2 }
+        try fixture.write("phone.HEIC")
+        try await addDisk()
+        let ids = try fixture.photos().map(\.id)
+        let jpegs = try library.catalog.jpegs(of: ids)
+        XCTAssertEqual(jpegs.map(\.location.path), ["single.JPG", "pair.JPG"], "they are in the order of the time")
+        XCTAssertEqual(jpegs.map(\.photoID), [try photo("single.JPG").id, try photo("pair.NEF").id])
+        XCTAssertEqual(jpegs[1].capturedAt, try photo("pair.NEF").metadata.capturedAt, "the time of the RAW file is used")
+        XCTAssertEqual(try library.catalog.jpegs(of: [try photo("raw.NEF").id]), [])
+        XCTAssertEqual(try fixture.photos().filter(\.isUploaded), [])
+
+        try recordUpload("pair.JPG")
+        try recordUpload("single.JPG")
+        XCTAssertEqual(try fixture.photos().filter(\.isUploaded).map(\.name), ["pair.NEF", "single.JPG"])
+        XCTAssertEqual(try library.catalog.jpegs(of: ids).map(\.isUploaded), [true, true])
+
+        try move("single.JPG", "moved/single.JPG")
+        try fixture.write("pair.JPG") { $0.color = [0, 1, 0] }
+        try await fixture.index()
+        try fixture.reopen(deletingCatalog: true)
+        try await fixture.index()
+        XCTAssertEqual(try fixture.photos().filter(\.isUploaded).map(\.name), ["single.JPG"], "the photo which was developed again isn't uploaded")
+    }
+
     // MARK: Offline
 
     func testOfflineVolume() async throws {

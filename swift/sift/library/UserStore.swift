@@ -102,7 +102,13 @@ public final class UserStore: Sendable {
             query TEXT NOT NULL,
             sort_order TEXT NOT NULL
         );
+        """,
         """
+        CREATE TABLE uploads (
+            image_hash BLOB PRIMARY KEY,
+            media_item_id TEXT NOT NULL
+        ) STRICT, WITHOUT ROWID;
+        """,
     ]
 
     public init(path: String) throws {
@@ -273,6 +279,13 @@ public final class UserStore: Sendable {
                 try database.execute("DELETE FROM pending_writes WHERE sequence = ?", [write.sequence])
             }
         }
+    }
+
+    // MARK: Uploads
+
+    /// Records the photo in Google Photos by the hash of the image data, so that the file which is moved or copied is known to be uploaded.
+    func addUpload(imageHash: Data, mediaItemID: String) throws {
+        try database.execute("INSERT OR REPLACE INTO uploads (image_hash, media_item_id) VALUES (?, ?)", [imageHash, mediaItemID])
     }
 
     // MARK: Smart albums

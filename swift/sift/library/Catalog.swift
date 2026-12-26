@@ -27,10 +27,21 @@ public struct Photo: Identifiable, Equatable, Sendable {
     public var sunAzimuth: Double?
     public var sunAltitude: Double?
     public var place: String?
+    /// Whether the JPEG of the photo is in Google Photos.
+    public var isUploaded = false
 
     public var name: String {
         location.path.split(separator: "/").last.map(String.init) ?? ""
     }
+}
+
+/// The file of JPEG which is the photo itself or the companion of it.
+public struct JPEGFile: Equatable, Sendable {
+    public let photoID: Int64
+    public let location: FileLocation
+    /// The time of the photo is used when the file doesn't have it.
+    public let capturedAt: Double?
+    public let isUploaded: Bool
 }
 
 /// The values of the sidecar which are common to the photos.
@@ -147,6 +158,11 @@ public final class Catalog: @unchecked Sendable {
         id, volume, path, kind, content_hash, width, height, captured_at, utc_offset, make, body, lens, lens_id, focal_length,
         focal_length_35mm, aperture, shutter_speed, iso, latitude, longitude, altitude, direction, gps_time, is_position_inaccurate,
         rating, label, sidecar_values, sun_azimuth, sun_altitude, place
+        """
+
+    /// It is only available for the readers because the user store has to be attached.
+    private static let isUploaded = """
+        EXISTS (SELECT 1 FROM user.files JOIN user.uploads ON uploads.image_hash = files.image_hash WHERE files.id = photos.id)
         """
 
     /// The state of the file when it was read.
@@ -305,7 +321,31 @@ public final class Catalog: @unchecked Sendable {
                 photo.companions = try reader.query("SELECT name, width, height, content_hash FROM photos WHERE primary_id = ? ORDER BY name", [id]) {
                     Photo.Companion(name: $0.string(0), width: $0.int(1), height: $0.int(2), contentHash: $0.isNull(3) ? nil : $0.data(3))
                 }
+                photo.isUploaded = try reader.queryOne(
+                    "SELECT count(*) > 0 AND min(\(Self.isUploaded)) FROM photos WHERE kind = 'jpeg' AND (id = ? OR primary_id = ?)", [id, id]
+                ) { $0.bool(0) }!
                 return photo
+            }
+        }
+    }
+
+    /// Returns the files of JPEG of the photos in the order of the time when they were taken. The photos without JPEG are skipped.
+    public func jpegs(of ids: [Int64]) throws -> [JPEGFile] {
+        let ids = Self.jsonArray(ids)
+        return try read {
+            try $0.query(
+                """
+                SELECT coalesce(photos.primary_id, photos.id), photos.volume, photos.path, coalesce(photos.captured_at, r.captured_at) AS time,
+                    \(Self.isUploaded)
+                FROM photos LEFT JOIN photos AS r ON r.id = photos.primary_id
+                WHERE photos.kind = 'jpeg'
+                    AND (photos.id IN (SELECT value FROM json_each(?)) OR photos.primary_id IN (SELECT value FROM json_each(?)))
+                ORDER BY time IS NULL, time, photos.path
+                """, [ids, ids]
+            ) {
+                JPEGFile(
+                    photoID: $0.int64(0), location: FileLocation(volume: $0.string(1), path: $0.string(2)), capturedAt: $0.optionalDouble(3),
+                    isUploaded: $0.bool(4))
             }
         }
     }
