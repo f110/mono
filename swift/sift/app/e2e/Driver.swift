@@ -187,7 +187,7 @@ final class Driver {
         pump(0.05)
     }
 
-    private func scrollToVisible(_ element: Element, in window: NSWindow) {
+    func scrollToVisible(_ element: Element, in window: NSWindow) {
         let frame = window.convertFromScreen(element.frame)
         for scrollView: NSScrollView in Self.subviews(of: window.contentView!) {
             let visible = scrollView.convert(scrollView.bounds, to: nil)

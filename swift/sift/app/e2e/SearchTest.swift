@@ -130,6 +130,41 @@ final class SearchTest: ScenarioTestCase {
         try driver.waitForNames(["tele.NEF"])
     }
 
+    func testHierarchicalKeywords() throws {
+        try launch()
+        for (name, keywords) in [("wide.NEF", ["旅行|京都|東寺"]), ("tele.NEF", ["旅行|札幌"]), ("night.JPG", ["夜景"])] {
+            try select(name)
+            driver.model.edit(SidecarEdit(addedKeywords: keywords))
+        }
+        XCTAssertEqual(try driver.find("facet-keyword-旅行").label, "旅行 2")
+        _ = try driver.find("facet-keyword-夜景")
+        XCTAssertNil(driver.element("facet-keyword-旅行|京都"), "the children are shown before the parent is expanded")
+        XCTAssertNil(driver.element("expand-keyword-夜景"))
+
+        try driver.press("expand-keyword-旅行")
+        XCTAssertEqual(try driver.find("facet-keyword-旅行|京都").label, "京都 1")
+        XCTAssertNil(driver.element("facet-keyword-旅行|京都|東寺"))
+        try driver.press("expand-keyword-旅行|京都")
+        driver.scrollToVisible(try driver.find("facet-keyword-旅行|京都|東寺"), in: driver.window)
+        driver.pump(0.3)
+        driver.attachScreenshot("keywords")
+        try driver.press("facet-keyword-旅行")
+        try driver.waitForNames(["tele.NEF", "wide.NEF"])
+        XCTAssertEqual(try driver.find("conditions").value, "キーワード: 旅行")
+        try driver.press("facet-keyword-旅行")
+        try driver.press("facet-keyword-旅行|札幌")
+        try driver.waitForNames(["tele.NEF"])
+        XCTAssertEqual(try driver.find("conditions").value, "キーワード: 旅行 › 札幌")
+
+        try driver.press("expand-keyword-旅行")
+        try driver.wait("the parent isn't collapsed") { driver.element("facet-keyword-旅行|京都") == nil }
+        // The selected keyword is shown even if its parents were collapsed or no photo has it.
+        for keyword in ["旅行|京都|東寺", "旅行|奈良|東大寺"] {
+            driver.model.query.facets[.keyword] = [keyword]
+            try driver.wait("\(keyword) is not shown") { driver.element("facet-keyword-\(keyword)")?.isOn == true }
+        }
+    }
+
     func testFilterByValueOfPhoto() throws {
         try launch()
         try select("wide.NEF")

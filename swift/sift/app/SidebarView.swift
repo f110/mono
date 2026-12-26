@@ -7,6 +7,7 @@ struct SidebarView: View {
 
     @State private var renamedAlbum: SmartAlbum?
     @State private var newName = ""
+    @State private var expandedKeywords: Set<String> = []
 
     var body: some View {
         Form {
@@ -15,13 +16,16 @@ struct SidebarView: View {
             location
             sun
             ForEach(Facet.sidebarOrder, id: \.self) { facet in
-                FacetSection(model: model, facet: facet)
+                FacetSection(model: model, facet: facet, expandedKeywords: $expandedKeywords)
             }
             TagConditionSection(model: model)
         }
         .formStyle(.grouped)
         .controlSize(.small)
         .environment(model)
+        .onChange(of: model.query.facets[.keyword] ?? []) { old, new in
+            expandedKeywords.formUnion(new.subtracting(old).flatMap(KeywordPath.ancestors))
+        }
         .alert("スマートアルバムの名前を変更", isPresented: Binding(get: { renamedAlbum != nil }, set: { if !$0 { renamedAlbum = nil } })) {
             TextField("名前", text: $newName)
             Button("変更") {
@@ -223,47 +227,114 @@ struct RangeField: View {
 private struct FacetSection: View {
     let model: BrowserModel
     let facet: Facet
+    @Binding var expandedKeywords: Set<String>
 
     @State private var showsAll = false
 
     private static let limit = 8
 
+    private struct Row {
+        let value: FacetValue
+        let depth: Int
+        let hasChildren: Bool
+    }
+
     var body: some View {
-        let values = values
-        if !values.isEmpty {
+        let children = Dictionary(grouping: values) { facet == .keyword ? KeywordPath.parent(of: $0.value) : nil }
+        let roots = children[nil] ?? []
+        if !roots.isEmpty {
             Section(Format.title(of: facet)) {
-                ForEach(showsAll ? values[...] : values.prefix(Self.limit), id: \.value) { value in
-                    Toggle(isOn: Binding(get: { isSelected(value) }, set: { _ in model.toggle(value.value, of: facet) })) {
-                        HStack {
-                            if facet == .label {
-                                Circle().fill(Color(nsColor: Format.color(ofLabel: value.value))).frame(width: 8, height: 8)
-                            }
-                            Text(Format.title(of: value.value, in: facet)).lineLimit(1).truncationMode(.middle)
-                            Spacer()
-                            Text("\(value.count)").foregroundStyle(.secondary).monospacedDigit()
+                ForEach(rows(of: showsAll ? roots[...] : roots.prefix(Self.limit), depth: 0, in: children), id: \.value.value) { row in
+                    HStack(spacing: 4) {
+                        // The check boxes of the same level are aligned when some of them have the children.
+                        if children.count > 1 {
+                            expander(of: row)
                         }
+                        toggle(row.value)
                     }
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("facet-\(facet.rawValue)-\(value.value)")
-                    .accessibilityLabel("\(Format.title(of: value.value, in: facet)) \(value.count)")
+                    .padding(.leading, CGFloat(row.depth) * 16)
                 }
-                if values.count > Self.limit {
-                    Button(showsAll ? "一部を表示" : "すべて表示 (\(values.count))") { showsAll.toggle() }
+                if roots.count > Self.limit {
+                    Button(showsAll ? "一部を表示" : "すべて表示 (\(roots.count))") { showsAll.toggle() }
                         .buttonStyle(.link)
                 }
             }
         }
     }
 
+    @ViewBuilder private func expander(of row: Row) -> some View {
+        let keyword = row.value.value
+        let isExpanded = expandedKeywords.contains(keyword)
+        Button(isExpanded ? "折りたたむ" : "展開", systemImage: "chevron.right") { expandedKeywords.formSymmetricDifference([keyword]) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .frame(width: 12)
+            .opacity(row.hasChildren ? 1 : 0)
+            .disabled(!row.hasChildren)
+            .accessibilityHidden(!row.hasChildren)
+            .accessibilityIdentifier("expand-keyword-\(keyword)")
+    }
+
+    private func toggle(_ value: FacetValue) -> some View {
+        let title = facet == .keyword ? KeywordPath.name(of: value.value) : Format.title(of: value.value, in: facet)
+        return Toggle(isOn: Binding(get: { isSelected(value) }, set: { _ in model.toggle(value.value, of: facet) })) {
+            HStack {
+                if facet == .label {
+                    Circle().fill(Color(nsColor: Format.color(ofLabel: value.value))).frame(width: 8, height: 8)
+                }
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text("\(value.count)").foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .toggleStyle(.checkbox)
+        .accessibilityIdentifier("facet-\(facet.rawValue)-\(value.value)")
+        .accessibilityLabel("\(title) \(value.count)")
+    }
+
+    /// The children follow the parent while it is expanded.
+    private func rows(of values: ArraySlice<FacetValue>, depth: Int, in children: [String?: [FacetValue]]) -> [Row] {
+        values.flatMap { value in
+            let descendants = expandedKeywords.contains(value.value) ? rows(of: (children[value.value] ?? [])[...], depth: depth + 1, in: children) : []
+            return [Row(value: value, depth: depth, hasChildren: children[value.value] != nil)] + descendants
+        }
+    }
+
     /// The selected values are always shown to be able to clear them even if no photo has them.
     private var values: [FacetValue] {
         let values = model.facets[facet] ?? []
-        let missing = (model.query.facets[facet] ?? []).subtracting(values.map(\.value))
+        var selected = model.query.facets[facet] ?? []
+        if facet == .keyword {
+            selected.formUnion(selected.flatMap(KeywordPath.ancestors))
+        }
+        let missing = selected.subtracting(values.map(\.value))
         return missing.sorted().map { FacetValue(value: $0, count: 0) } + values
     }
 
     private func isSelected(_ value: FacetValue) -> Bool {
         model.query.facets[facet]?.contains(value.value) == true
+    }
+}
+
+/// The keyword whose levels are separated by "|". The empty levels are ignored.
+private enum KeywordPath {
+    static func name(of keyword: String) -> String {
+        keyword.split(separator: "|").last.map(String.init) ?? keyword
+    }
+
+    static func parent(of keyword: String) -> String? {
+        guard let separator = keyword.lastIndex(of: "|") else { return nil }
+        var parent = keyword[..<separator]
+        while parent.last == "|" {
+            parent.removeLast()
+        }
+        return parent.isEmpty ? nil : String(parent)
+    }
+
+    static func ancestors(of keyword: String) -> [String] {
+        Array(sequence(first: keyword, next: parent).dropFirst())
     }
 }
 

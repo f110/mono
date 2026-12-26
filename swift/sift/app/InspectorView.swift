@@ -64,7 +64,7 @@ struct InspectorView: View {
         Section("キーワード") {
             ForEach(model.commonValues.keywords, id: \.self) { keyword in
                 HStack {
-                    let title = title(ofKeyword: keyword)
+                    let title = Format.title(ofKeyword: keyword)
                     Text(title)
                     Spacer()
                     FilterButton(model: model, filter: .facet(.keyword, keyword), condition: title, identifier: "keyword-\(keyword)")
@@ -78,7 +78,7 @@ struct InspectorView: View {
                 let choices = model.keywords.filter { !model.commonValues.keywords.contains($0) }
                 Menu("選択") {
                     ForEach(choices, id: \.self) { keyword in
-                        Button(title(ofKeyword: keyword)) { model.edit(SidecarEdit(addedKeywords: [keyword])) }
+                        Button(Format.title(ofKeyword: keyword)) { model.edit(SidecarEdit(addedKeywords: [keyword])) }
                     }
                 }
                 .fixedSize()
@@ -94,10 +94,6 @@ struct InspectorView: View {
                 }
                 .accessibilityIdentifier("add-keyword")
         }
-    }
-
-    private func title(ofKeyword keyword: String) -> String {
-        keyword.replacingOccurrences(of: "|", with: " › ")
     }
 
     private var label: Binding<String> {

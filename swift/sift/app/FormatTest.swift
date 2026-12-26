@@ -86,6 +86,7 @@ final class FormatTest: XCTestCase {
             (["位置情報: 位置なし"], { $0.location = .missing }),
             (["レーティング: レーティングなし、★★★"], { $0.facets[.rating] = ["3", "0"] }),
             (["ラベル: レッド"], { $0.facets[.label] = ["Red"] }),
+            (["キーワード: 夜景、旅行 › 京都"], { $0.facets[.keyword] = ["旅行|京都", "夜景"] }),
             (["季節 (完全一致): 夏"], { $0.tags = [.init(name: "季節", kind: .text, text: "夏", isExact: true)] }),
             (["季節: 夏"], { $0.tags = [.init(name: "季節", kind: .text, text: "夏")] }),
             (["点数: 60–"], { $0.tags = [.init(name: "点数", kind: .number, bounds: Bounds(min: 60))] }),

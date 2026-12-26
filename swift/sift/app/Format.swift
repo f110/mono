@@ -26,6 +26,10 @@ enum Format {
         rating == 0 ? "レーティングなし" : stars(rating)
     }
 
+    static func title(ofKeyword keyword: String) -> String {
+        keyword.replacingOccurrences(of: "|", with: " › ")
+    }
+
     static func title(of kind: TagValue.Kind) -> String {
         switch kind {
         case .text: "文字列"
@@ -63,6 +67,7 @@ enum Format {
         switch facet {
         case .rating: title(ofRating: Int(value) ?? 0)
         case .label: title(ofLabel: value)
+        case .keyword: title(ofKeyword: value)
         default: value
         }
     }
