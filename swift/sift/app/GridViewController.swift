@@ -7,6 +7,12 @@ import SiftXMP
 final class GridLayout: NSCollectionViewLayout {
     static let spacing = 8.0
 
+    /// The vertical position which doesn't depend on the size of the cells. The fraction is the ratio to the height of the row.
+    struct Anchor {
+        let index: Int
+        let fraction: Double
+    }
+
     var itemWidth = 180.0 {
         didSet { if itemWidth != oldValue { invalidateLayout() } }
     }
@@ -45,6 +51,16 @@ final class GridLayout: NSCollectionViewLayout {
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
         collectionView?.enclosingScrollView.map { Double($0.contentSize.width) != width } ?? false
+    }
+
+    /// Returns the anchor of the first photo in the row at the position.
+    func anchor(at y: Double) -> Anchor {
+        let row = max(0, y) / (itemSize.height + Self.spacing)
+        return Anchor(index: Int(row) * columns, fraction: row - row.rounded(.down))
+    }
+
+    func position(of anchor: Anchor) -> Double {
+        ((Double(anchor.index / columns) + anchor.fraction) * (itemSize.height + Self.spacing)).rounded()
     }
 
     private func attributes(at index: Int) -> NSCollectionViewLayoutAttributes {
@@ -247,6 +263,9 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     /// The position from which the selection is extended.
     private var anchor = 0
     private var cursor = 0
+    /// The photo at the upper left when the size of the cells was changed. It is kept until the grid is scrolled because the photo may not be at the left
+    /// end anymore, so that the position would shift little by little while the slider is dragged.
+    private var scrollAnchor: GridLayout.Anchor?
     private var previewURLs: [URL] = []
 
     init(model: BrowserModel, loader: ImageLoader) {
@@ -286,7 +305,17 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         trackChanges { [weak self] in
             guard let self else { return }
             _ = model.revision
-            layout.itemWidth = model.thumbnailWidth
+            if layout.itemWidth != model.thumbnailWidth, let scrollView = collectionView.enclosingScrollView {
+                let clipView = scrollView.contentView
+                let anchor =
+                    scrollAnchor.flatMap { scrollOrigin(of: $0, in: clipView) == clipView.bounds.origin ? $0 : nil }
+                    ?? layout.anchor(at: clipView.bounds.minY + clipView.contentInsets.top)
+                scrollAnchor = anchor
+                layout.itemWidth = model.thumbnailWidth
+                collectionView.layoutSubtreeIfNeeded()
+                clipView.scroll(to: scrollOrigin(of: anchor, in: clipView))
+                scrollView.reflectScrolledClipView(clipView)
+            }
             update(model.ids, of: model.searchedQuery)
         }
         trackChanges { [weak self] in
@@ -309,6 +338,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         }
         let ends = [anchor, cursor].map { ids.indices.contains($0) ? ids[$0] : nil }
         ids = newIDs
+        scrollAnchor = nil
         collectionView.reloadData()
         // The grid isn't scrolled because the selection doesn't change.
         let indexPaths = indexPaths(of: model.selection)
@@ -318,6 +348,12 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         let isForward = anchor <= cursor
         anchor = ends[0].flatMap(ids.firstIndex(of:)) ?? (isForward ? first : last)
         cursor = ends[1].flatMap(ids.firstIndex(of:)) ?? (isForward ? last : first)
+    }
+
+    private func scrollOrigin(of anchor: GridLayout.Anchor, in clipView: NSClipView) -> NSPoint {
+        var bounds = clipView.bounds
+        bounds.origin.y = layout.position(of: anchor) - clipView.contentInsets.top
+        return clipView.constrainBoundsRect(bounds).origin
     }
 
     private func indexPaths(of selection: Set<Int64>) -> Set<IndexPath> {

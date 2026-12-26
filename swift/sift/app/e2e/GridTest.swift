@@ -220,6 +220,68 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    func testUpperLeftPhotoIsKeptWhenThumbnailWidthChanges() throws {
+        try launchManyPhotos()
+        let grid = try driver.grid
+        let clipView = try XCTUnwrap(grid.enclosingScrollView).contentView
+        func top(of index: Int) throws -> Double {
+            let frame = try XCTUnwrap(grid.layoutAttributesForItem(at: IndexPath(item: index, section: 0))).frame
+            return frame.minY - 8 - clipView.contentInsets.top
+        }
+        func change(to width: Double) {
+            driver.model.thumbnailWidth = width
+            driver.pump(0.2)
+        }
+
+        let start = clipView.bounds.minY
+        change(to: 300)
+        XCTAssertEqual(clipView.bounds.minY, start)
+        change(to: 180)
+        XCTAssertEqual(clipView.bounds.minY, start)
+
+        for (index, hidden) in [(12, 0.0), (20, 60)] {
+            let position = try top(of: index) + hidden
+            clipView.scroll(to: NSPoint(x: 0, y: position))
+            grid.enclosingScrollView?.reflectScrolledClipView(clipView)
+            driver.pump(0.1)
+            for width in [130.0, 300, 480] {
+                change(to: width)
+                let offset = try clipView.bounds.minY - top(of: index)
+                if hidden == 0 {
+                    XCTAssertEqual(offset, 0, "\(index) at \(width)")
+                } else {
+                    let height = try XCTUnwrap(grid.layoutAttributesForItem(at: IndexPath(item: index, section: 0))).frame.height
+                    XCTAssertGreaterThan(offset, 0, "\(index) at \(width)")
+                    XCTAssertLessThan(offset, height, "\(index) at \(width)")
+                }
+            }
+            change(to: 180)
+            XCTAssertEqual(clipView.bounds.minY, position, "\(index)")
+        }
+
+        // The rest of the photos doesn't fill the grid from the row of the photo.
+        let position = try top(of: 36)
+        clipView.scroll(to: NSPoint(x: 0, y: position))
+        driver.pump(0.1)
+        change(to: 100)
+        XCTAssertLessThan(clipView.bounds.minY, try top(of: 36))
+        driver.attachScreenshot("thumbnail-width-end")
+        change(to: 180)
+        XCTAssertEqual(clipView.bounds.minY, position)
+        driver.attachScreenshot("thumbnail-width")
+
+        // The size can be changed while the photo is opened.
+        clipView.scroll(to: NSPoint(x: 0, y: try top(of: 12)))
+        driver.pump(0.1)
+        driver.model.open(driver.model.ids[12])
+        _ = try driver.find("viewer")
+        change(to: 300)
+        driver.model.openedID = nil
+        try driver.wait("the grid is not shown") { grid.window != nil }
+        driver.pump(0.2)
+        XCTAssertEqual(clipView.bounds.minY, try top(of: 12))
+    }
+
     func testSelectionByMouseAndKeyboard() throws {
         try launch()
         try select("wide.NEF")
