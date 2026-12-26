@@ -215,6 +215,35 @@ final class SidecarTest: XCTestCase {
         XCTAssertEqual(values.keywords, ["旅行", "海"])
     }
 
+    func testRestoringEdit() throws {
+        func values(rating: Int = 0, label: String? = nil, _ keywords: [String] = [], _ hierarchicalKeywords: [String] = []) -> SidecarValues {
+            var values = SidecarValues()
+            (values.rating, values.label, values.keywords, values.hierarchicalKeywords) = (rating, label, keywords, hierarchicalKeywords)
+            return values
+        }
+        let cases: [(before: SidecarValues, edit: SidecarEdit)] = [
+            (values(rating: 2, label: "Red"), SidecarEdit(rating: 5, label: .clear)),
+            (values(), SidecarEdit(label: .set("Blue"), addedKeywords: ["海", "旅行|京都"])),
+            (values(["京都"]), SidecarEdit(addedKeywords: ["旅行|京都"])),
+            (values(["海"], ["旅行|京都"]), SidecarEdit(removedKeywords: ["旅行|京都"])),
+            (values(["旅行", "京都", "奈良"], ["旅行|京都", "旅行|奈良"]), SidecarEdit(removedKeywords: ["旅行"])),
+        ]
+        for (before, edit) in cases {
+            let after = edit.apply(to: before)
+            let restoring = try XCTUnwrap(SidecarEdit.restoring(before, from: after))
+            let decoded = try JSONDecoder().decode(SidecarEdit.self, from: JSONEncoder().encode(restoring))
+            let result = decoded.apply(to: after)
+            XCTAssertEqual(result.rating, before.rating)
+            XCTAssertEqual(result.label, before.label)
+            XCTAssertEqual(result.keywords.sorted(), before.keywords.sorted())
+            XCTAssertEqual(result.hierarchicalKeywords.sorted(), before.hierarchicalKeywords.sorted())
+        }
+
+        let restoring = try XCTUnwrap(SidecarEdit.restoring(values(["海"]), from: values(["海", "朝"])))
+        XCTAssertEqual(restoring.apply(to: values(rating: 4, label: "Red", ["海", "朝", "外部"])), values(rating: 4, label: "Red", ["海", "外部"]))
+        XCTAssertNil(SidecarEdit.restoring(values(rating: 3), from: values(rating: 3)))
+    }
+
     func testBrokenDocument() {
         XCTAssertThrowsError(try Sidecar(data: Data("broken".utf8)))
         XCTAssertThrowsError(try Sidecar(data: Data("<a/>".utf8)))

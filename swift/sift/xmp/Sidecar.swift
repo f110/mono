@@ -20,10 +20,28 @@ public struct SidecarValues: Codable, Equatable, Sendable {
 }
 
 /// The change of the metadata. Only the specified fields are changed.
-public struct SidecarEdit: Codable, Equatable, Sendable {
-    public enum Label: Codable, Equatable, Sendable {
+public struct SidecarEdit: Codable, Hashable, Sendable {
+    public enum Label: Codable, Hashable, Sendable {
         case set(String)
         case clear
+    }
+
+    /// The keywords which are added and removed as they are, regardless of the levels of the hierarchical keywords.
+    private struct Difference: Codable, Hashable, Sendable {
+        let added: [String]
+        let removed: [String]
+
+        init?(from old: [String], to new: [String]) {
+            let (oldSet, newSet) = (Set(old), Set(new))
+            guard oldSet != newSet else { return nil }
+            added = new.filter { !oldSet.contains($0) }
+            removed = old.filter { !newSet.contains($0) }
+        }
+
+        func apply(to keywords: [String]) -> [String] {
+            let kept = keywords.filter { !removed.contains($0) }
+            return kept + added.filter { !kept.contains($0) }
+        }
     }
 
     public var rating: Int?
@@ -31,12 +49,29 @@ public struct SidecarEdit: Codable, Equatable, Sendable {
     /// A keyword which contains "|" is hierarchical.
     public var addedKeywords: [String]
     public var removedKeywords: [String]
+    private var keywordDifference: Difference?
+    private var hierarchicalKeywordDifference: Difference?
 
     public init(rating: Int? = nil, label: Label? = nil, addedKeywords: [String] = [], removedKeywords: [String] = []) {
         self.rating = rating
         self.label = label
         self.addedKeywords = addedKeywords
         self.removedKeywords = removedKeywords
+    }
+
+    /// Returns the change which restores the previous values. The values which are the same are not changed, so that the later changes of them are kept.
+    /// It is nil when all values are the same.
+    public static func restoring(_ before: SidecarValues, from after: SidecarValues) -> SidecarEdit? {
+        var edit = SidecarEdit()
+        if before.rating != after.rating {
+            edit.rating = before.rating
+        }
+        if before.label != after.label {
+            edit.label = before.label.map(Label.set) ?? .clear
+        }
+        edit.keywordDifference = Difference(from: after.keywords, to: before.keywords)
+        edit.hierarchicalKeywordDifference = Difference(from: after.hierarchicalKeywords, to: before.hierarchicalKeywords)
+        return edit == SidecarEdit() ? nil : edit
     }
 
     public func apply(to values: SidecarValues) -> SidecarValues {
@@ -68,6 +103,12 @@ public struct SidecarEdit: Codable, Equatable, Sendable {
             for component in path where !result.keywords.contains(component) {
                 result.keywords.append(component)
             }
+        }
+        if let keywordDifference {
+            result.keywords = keywordDifference.apply(to: result.keywords)
+        }
+        if let hierarchicalKeywordDifference {
+            result.hierarchicalKeywords = hierarchicalKeywordDifference.apply(to: result.hierarchicalKeywords)
         }
         return result
     }
