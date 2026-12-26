@@ -165,6 +165,57 @@ final class SearchTest: ScenarioTestCase {
         }
     }
 
+    func testPeriods() throws {
+        try launch()
+        XCTAssertEqual(try driver.find("period-2026").label, "2026年 2")
+        XCTAssertEqual(try driver.find("period-2026/06").label, "6月 1")
+        XCTAssertEqual(try driver.find("period-2026/01").label, "1月 1")
+        XCTAssertEqual(try driver.find("period-2025").label, "2025年 1")
+        XCTAssertNil(driver.element("period-2025/06"), "the year other than the latest is expanded")
+        driver.pump(0.3)
+        driver.attachScreenshot("periods")
+
+        try driver.press("period-2025")
+        try driver.waitForNames(["night.JPG"])
+        XCTAssertTrue(try driver.find("period-2025").isOn)
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/01/01")
+        XCTAssertEqual(try driver.find("capturedAt-max").value, "2025/12/31")
+        XCTAssertEqual(try driver.find("conditions").value, "日付: 2025/01/01–2025/12/31")
+        XCTAssertEqual(try driver.find("period-2026").label, "2026年 2", "the other years are not counted")
+
+        try driver.press("expand-period-2025")
+        try driver.press("period-2025/06")
+        try driver.wait("the month isn't selected") { driver.element("capturedAt-max")?.value == "2025/06/30" }
+        XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/06/01")
+        XCTAssertFalse(try driver.find("period-2025").isOn)
+        try driver.press("period-2025/06")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        XCTAssertTrue(driver.model.query.isEmpty)
+
+        try driver.press("expand-period-2026")
+        try driver.wait("the latest year isn't collapsed") { driver.element("period-2026/06") == nil }
+        // The selected month is shown even if its year was collapsed or no photo was taken in it.
+        for period in ["2026/06", "2024/06", "2023/02"] {
+            try driver.input(period, to: "capturedAt-min")
+            try driver.input(period, to: "capturedAt-max")
+            try driver.wait("\(period) is not shown") { driver.element("period-\(period)")?.isOn == true }
+        }
+        XCTAssertEqual(try driver.find("period-2023").label, "2023年 0")
+    }
+
+    /// Some software writes the year 1 when the date is unknown. It can't be input as the range of the date.
+    func testPeriodOutOfRangeIsNotShown() throws {
+        try launch()
+        try driver.fixture.write("home/unknown.JPG") {
+            $0.color = [0.5, 0.5, 0.5]
+            $0.dateTime = "0001:01:01 00:00:00"
+        }
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG", "unknown.JPG"])
+        try driver.wait("the photo isn't counted") { driver.element("facet-rating-0")?.label == "レーティングなし 5" }
+        _ = try driver.find("period-2024")
+        XCTAssertNil(driver.element("period-0001"))
+    }
+
     func testFilterByValueOfPhoto() throws {
         try launch()
         try select("wide.NEF")

@@ -47,6 +47,19 @@ final class FormatTest: XCTestCase {
         }
     }
 
+    func testPeriod() {
+        for text in ["2026", "2026/02", "2024/12"] {
+            XCTAssertEqual(Format.period(of: Format.bounds(ofPeriod: text)), text)
+        }
+        let year = Format.bounds(ofPeriod: "2026")
+        for bounds in [
+            nil, Bounds(min: year.min), Bounds(max: year.max), Bounds(min: year.min, max: Format.bounds(ofPeriod: "2027").max),
+            Format.bounds(ofPeriod: "2026/01/01"),
+        ] {
+            XCTAssertNil(Format.period(of: bounds))
+        }
+    }
+
     func testTimeOfDay() {
         XCTAssertEqual(Format.timeOfDay(390), "06:30")
         XCTAssertEqual(Format.parseTimeOfDay("6:30"), 390)

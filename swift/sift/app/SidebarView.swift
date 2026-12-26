@@ -8,10 +8,14 @@ struct SidebarView: View {
     @State private var renamedAlbum: SmartAlbum?
     @State private var newName = ""
     @State private var expandedKeywords: Set<String> = []
+    /// The years which were expanded or collapsed explicitly.
+    @State private var expandedYears: [String: Bool] = [:]
 
     var body: some View {
         Form {
-            sources
+            folders
+            PeriodSection(model: model, expandedYears: $expandedYears)
+            albums
             ranges
             location
             sun
@@ -26,6 +30,11 @@ struct SidebarView: View {
         .onChange(of: model.query.facets[.keyword] ?? []) { old, new in
             expandedKeywords.formUnion(new.subtracting(old).flatMap(KeywordPath.ancestors))
         }
+        .onChange(of: Format.period(of: model.query.ranges[.capturedAt])) { _, period in
+            if let period, period.count > 4 {
+                expandedYears[String(period.prefix(4))] = true
+            }
+        }
         .alert("スマートアルバムの名前を変更", isPresented: Binding(get: { renamedAlbum != nil }, set: { if !$0 { renamedAlbum = nil } })) {
             TextField("名前", text: $newName)
             Button("変更") {
@@ -37,7 +46,7 @@ struct SidebarView: View {
         }
     }
 
-    @ViewBuilder private var sources: some View {
+    private var folders: some View {
         Section("ライブラリ") {
             source("すべての写真", "photo.on.rectangle", isSelected: model.query.isEmpty, identifier: "source-all") {
                 model.replaceQuery(SearchQuery())
@@ -54,6 +63,9 @@ struct SidebarView: View {
                 .help(isOffline ? "ボリュームが接続されていません" : folder.location.path)
             }
         }
+    }
+
+    @ViewBuilder private var albums: some View {
         if !model.albums.isEmpty {
             Section("スマートアルバム") {
                 ForEach(model.albums) { album in
@@ -221,6 +233,53 @@ struct RangeField: View {
         } else {
             bounds = result
         }
+    }
+}
+
+/// The years and the months when the photos were taken. They are selected as the range of the date.
+private struct PeriodSection: View {
+    let model: BrowserModel
+    /// The latest year is expanded and the others are collapsed unless they are in it.
+    @Binding var expandedYears: [String: Bool]
+
+    var body: some View {
+        let years = Dictionary(grouping: periods) { String($0.value.prefix(4)) }
+        let latest = model.months.first.map { String($0.value.prefix(4)) }
+        if !years.isEmpty {
+            Section("撮影時期") {
+                ForEach(years.keys.sorted(by: >), id: \.self) { year in
+                    let months = (years[year] ?? []).filter { $0.value != year }
+                    let isExpanded = expandedYears[year] ?? (year == latest)
+                    TreeRow(depth: 0, hasChildren: !months.isEmpty, identifier: "period-\(year)", isExpanded: isExpanded) {
+                        expandedYears[year] = !isExpanded
+                    } content: {
+                        toggle(year, title: "\(year)年", count: months.reduce(0) { $0 + $1.count })
+                    }
+                    if isExpanded {
+                        ForEach(months, id: \.value) { month in
+                            TreeRow(depth: 1, hasChildren: false, identifier: "period-\(month.value)", isExpanded: false) {
+                            } content: {
+                                toggle(month.value, title: "\(Int(month.value.suffix(2)) ?? 0)月", count: month.count)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func toggle(_ period: String, title: String, count: Int) -> some View {
+        let filter = ValueFilter.range(.capturedAt, Format.bounds(ofPeriod: period))
+        return CountToggle(title: title, count: count, isOn: Binding(get: { model.query.contains(filter) }, set: { _ in model.query.toggle(filter) }))
+            .accessibilityIdentifier("period-\(period)")
+    }
+
+    /// The months of the photos. The selected period is always shown to be able to clear it even if it has no photo.
+    private var periods: [FacetValue] {
+        guard let selected = Format.period(of: model.query.ranges[.capturedAt]), !model.months.contains(where: { $0.value.hasPrefix(selected) }) else {
+            return model.months
+        }
+        return (model.months + [FacetValue(value: selected, count: 0)]).sorted { $0.value > $1.value }
     }
 }
 

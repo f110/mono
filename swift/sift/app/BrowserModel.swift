@@ -72,6 +72,8 @@ public final class BrowserModel {
     /// It changes when the photos may have to be drawn again.
     public private(set) var revision = 0
     public private(set) var facets: [Facet: [FacetValue]] = [:]
+    /// The numbers of the photos by the month from the latest. The months which can't be the range of the date are not included.
+    public private(set) var months: [FacetValue] = []
     public private(set) var folders: [Folder] = []
     public private(set) var albums: [SmartAlbum] = []
     /// The conditions without the value for all tags.
@@ -146,6 +148,7 @@ public final class BrowserModel {
                 }
                 guard !Task.isCancelled else { return }
                 update(ids, of: query, removedID: removedID)
+                async let months = Self.background { try catalog.months(in: query) }
                 let facets = try await withThrowingTaskGroup(of: (Facet, [FacetValue]).self) { group in
                     for facet in Facet.allCases {
                         group.addTask { (facet, try catalog.values(of: facet, in: query)) }
@@ -156,8 +159,9 @@ public final class BrowserModel {
                     }
                     return facets
                 }
+                let newMonths = try await months.filter { !Format.bounds(ofPeriod: $0.value).isEmpty }
                 guard !Task.isCancelled else { return }
-                self.facets = facets
+                (self.facets, self.months) = (facets, newMonths)
             } catch {
                 guard !Task.isCancelled else { return }
                 errorMessage = "\(error)"

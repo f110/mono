@@ -116,8 +116,18 @@ enum Format {
 
     /// Returns the same range as the one when the date is input.
     static func day(of time: Double) -> Bounds {
-        let text = date(time)
-        return Bounds(min: parseDate(text, end: false), max: parseDate(text, end: true))
+        bounds(ofPeriod: date(time))
+    }
+
+    /// Returns the range from the beginning to the end of "2026/03/04", "2026/03" or "2026".
+    static func bounds(ofPeriod text: String) -> Bounds {
+        Bounds(min: parseDate(text, end: false), max: parseDate(text, end: true))
+    }
+
+    /// Returns the year such as "2026" or the month such as "2026/03" when the range is the whole of it.
+    static func period(of bounds: Bounds?) -> String? {
+        guard let bounds, let text = bounds.min.map(date) else { return nil }
+        return [4, 7].map { String(text.prefix($0)) }.first { self.bounds(ofPeriod: $0) == bounds }
     }
 
     static func timeOfDay(_ minutes: Double) -> String {
