@@ -198,6 +198,28 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(selectedNames, ["00.JPG"])
     }
 
+    func testChangeOfConditionScrollsToTop() throws {
+        try launchManyPhotos(highISO: Set(0..<55))
+        let clipView = try XCTUnwrap(try driver.grid.enclosingScrollView).contentView
+        let model = driver.model
+        let changes: [(name: String, count: Int, change: () -> Void)] = [
+            ("narrowed", 55, { model.query.ranges[.iso] = Bounds(min: 6400) }),
+            ("the same photos", 55, { model.query.ranges[.iso] = Bounds(min: 6000) }),
+            ("cleared", 60, { model.clearConditions() }),
+        ]
+        for (name, count, change) in changes {
+            clipView.scroll(to: NSPoint(x: 0, y: 1000))
+            clipView.enclosingScrollView?.reflectScrolledClipView(clipView)
+            driver.pump(0.1)
+            XCTAssertEqual(clipView.bounds.minY, 1000, name)
+            change()
+            try driver.wait("the grid isn't scrolled: \(name)", timeout: 5) { clipView.bounds.minY == -clipView.contentInsets.top }
+            driver.pump(0.3)
+            XCTAssertEqual(clipView.bounds.minY, -clipView.contentInsets.top, name)
+            XCTAssertEqual(try driver.grid.numberOfItems(inSection: 0), count, name)
+        }
+    }
+
     func testSelectionByMouseAndKeyboard() throws {
         try launch()
         try select("wide.NEF")

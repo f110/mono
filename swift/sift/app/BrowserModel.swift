@@ -64,6 +64,8 @@ public final class BrowserModel {
 
     /// IDs of the photos which match the query.
     public private(set) var ids: [Int64] = []
+    /// The query which the IDs are the result of. It is behind the query while the photos are searched.
+    public private(set) var searchedQuery = SearchQuery()
     /// It changes when the photos may have to be drawn again.
     public private(set) var revision = 0
     public private(set) var facets: [Facet: [FacetValue]] = [:]
@@ -138,7 +140,7 @@ public final class BrowserModel {
                     (try catalog.search(query, order: order), try openedID.flatMap { try catalog.photos([$0]).isEmpty ? $0 : nil })
                 }
                 guard !Task.isCancelled else { return }
-                update(ids, removedID: removedID)
+                update(ids, of: query, removedID: removedID)
                 let facets = try await withThrowingTaskGroup(of: (Facet, [FacetValue]).self) { group in
                     for facet in Facet.allCases {
                         group.addTask { (facet, try catalog.values(of: facet, in: query)) }
@@ -158,13 +160,14 @@ public final class BrowserModel {
         }
     }
 
-    private func update(_ newIDs: [Int64], removedID: Int64?) {
+    private func update(_ newIDs: [Int64], of newQuery: SearchQuery, removedID: Int64?) {
         lazy var matched = Set(newIDs)
         if let openedID, !newIDs.contains(openedID) {
             let previous = ids[..<(ids.firstIndex(of: openedID) ?? openedPosition)].last { matched.contains($0) }
             openedPosition = previous.flatMap(newIDs.firstIndex(of:)).map { $0 + 1 } ?? 0
         }
         ids = newIDs
+        searchedQuery = newQuery
         revision += 1
         if !selection.isEmpty {
             selection = selection.filter { matched.contains($0) || ($0 == openedID && $0 != removedID) }

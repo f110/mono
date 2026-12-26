@@ -243,6 +243,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     private let loader: ImageLoader
     private let layout = GridLayout()
     private var ids: [Int64] = []
+    private var query = SearchQuery()
     /// The position from which the selection is extended.
     private var anchor = 0
     private var cursor = 0
@@ -286,7 +287,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
             guard let self else { return }
             _ = model.revision
             layout.itemWidth = model.thumbnailWidth
-            update(model.ids)
+            update(model.ids, of: model.searchedQuery)
         }
         trackChanges { [weak self] in
             guard let self else { return }
@@ -294,8 +295,12 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         }
     }
 
-    private func update(_ newIDs: [Int64]) {
+    private func update(_ newIDs: [Int64], of newQuery: SearchQuery) {
         loader.invalidateThumbnails()
+        if newQuery != query {
+            query = newQuery
+            collectionView.scroll(NSPoint(x: 0, y: -(collectionView.enclosingScrollView?.contentInsets.top ?? 0)))
+        }
         if newIDs == ids {
             for indexPath in collectionView.indexPathsForVisibleItems() {
                 (collectionView.item(at: indexPath) as? PhotoItem)?.load(ids[indexPath.item], size: thumbnailSize, key: model.order.key, loader: loader)
