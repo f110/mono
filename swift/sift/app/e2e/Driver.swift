@@ -1,6 +1,7 @@
 import AppKit
 import MapKit
 import SiftApp
+import SiftGooglePhotosTest
 import SiftImage
 import SiftImageTest
 import SiftLibrary
@@ -17,6 +18,7 @@ final class Driver {
     let fixture: LibraryFixture
     private(set) var delegate: AppDelegate
     let defaults: UserDefaults
+    let googlePhotos = FakeGooglePhotos()
 
     var openedFiles: [(urls: [URL], application: URL?)] { recorder.openedFiles }
     var revealedFiles: [URL] { recorder.revealedFiles }
@@ -73,6 +75,9 @@ final class Driver {
         configuration.openFiles = { recorder.openedFiles.append(($0, $1)) }
         configuration.revealInFinder = { recorder.revealedFiles += $0 }
         configuration.showError = { message, _ in recorder.errors.append(message) }
+        configuration.transport = googlePhotos
+        configuration.tokenStore = MemoryTokenStore()
+        configuration.authenticate = { [googlePhotos] in try googlePhotos.authenticate($0, scheme: $1) }
         self.configuration = configuration
         _ = Self.application
         delegate = AppDelegate(configuration: configuration)
@@ -504,8 +509,8 @@ class ScenarioTestCase: XCTestCase {
     }
 
     /// Launches the application with 4 photos whose folders are already registered.
-    func launch() throws {
-        driver = try Driver { fixture in
+    func launch(defaults: [String: Any] = [:]) throws {
+        driver = try Driver(defaults: defaults) { fixture in
             try fixture.write("trip/wide.NEF") {
                 $0.focalLength = 24
                 $0.zLensID = 13

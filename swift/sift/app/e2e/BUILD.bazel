@@ -12,6 +12,7 @@ load("//build/rules/swift:def.bzl", "swift_test")
         resources = ["//swift/sift/geo:places"],
         deps = [
             "//swift/sift/app",
+            "//swift/sift/googlephotos/googlephotostest",
             "//swift/sift/image",
             "//swift/sift/image/imagetest",
             "//swift/sift/library",
@@ -24,6 +25,7 @@ load("//build/rules/swift:def.bzl", "swift_test")
         "grid",
         "map",
         "search",
+        "upload",
     ]
 ]
 
@@ -37,6 +39,7 @@ swift_test(
     tags = ["exclusive"],
     deps = [
         "//swift/sift/app",
+        "//swift/sift/googlephotos/googlephotostest",
         "//swift/sift/image",
         "//swift/sift/image/imagetest",
         "//swift/sift/library",

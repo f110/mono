@@ -19,11 +19,13 @@ swift_library(
         "SettingsView.swift",
         "SidebarView.swift",
         "StatisticsView.swift",
+        "UploadView.swift",
     ],
     features = ["swift.enable_v6"],
     module_name = "SiftApp",
     visibility = ["//swift/sift:__subpackages__"],
     deps = [
+        "//swift/sift/googlephotos",
         "//swift/sift/image",
         "//swift/sift/library",
         "//swift/sift/xmp",

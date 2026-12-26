@@ -564,7 +564,7 @@ final class GridTest: ScenarioTestCase {
         try launch()
         try select("tele.NEF")
         let menu = try contextMenu(of: "old.JPG")
-        XCTAssertEqual(menu.items.map(\.title).filter { !$0.isEmpty }, ["写真を開く", "外部エディタで開く", "Finderで表示", "レーティング", "ラベル"])
+        XCTAssertEqual(menu.items.map(\.title).filter { !$0.isEmpty }, ["写真を開く", "外部エディタで開く", "Finderで表示", "Google Photosにアップロード…", "レーティング", "ラベル"])
         try driver.wait("the photo under the cursor is not selected") { driver.model.selectedPhotos.map(\.name) == ["old.JPG"] }
     }
 

@@ -7,6 +7,7 @@ import SwiftUI
 /// The window to browse the photos.
 public final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuItemValidation, NSSearchFieldDelegate, PhotoActions {
     public let model: BrowserModel
+    public let uploads: UploadModel
 
     private let configuration: AppConfiguration
     private let content: ContentViewController
@@ -17,7 +18,8 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
     init(model: BrowserModel, configuration: AppConfiguration) {
         self.model = model
         self.configuration = configuration
-        content = ContentViewController(model: model)
+        uploads = UploadModel(model: model, configuration: configuration)
+        content = ContentViewController(model: model, uploads: uploads)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -149,6 +151,15 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         configuration.revealInFinder(selectedURLs)
     }
 
+    public func uploadToGooglePhotos(_ sender: Any?) {
+        guard let parent = contentViewController else { return }
+        let controller = NSHostingController(
+            rootView: UploadView(uploads: uploads, ids: Array(model.selection), defaults: configuration.defaults) { [weak parent] in
+                parent?.presentedViewControllers?.forEach { parent?.dismiss($0) }
+            })
+        parent.presentAsSheet(controller)
+    }
+
     public func setRating(_ sender: NSMenuItem) {
         model.edit(SidecarEdit(rating: sender.tag))
     }
@@ -199,6 +210,8 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
             return !model.selection.isEmpty
         case #selector(openInEditor(_:)), #selector(revealInFinder(_:)):
             return (try? model.library.hasOnlinePhoto(Array(model.selection))) == true
+        case #selector(uploadToGooglePhotos(_:)):
+            return !model.selection.isEmpty && uploads.state == .idle
         case #selector(showMode(_:)):
             menuItem.state = menuItem.tag == model.mode.rawValue ? .on : .off
             return true
@@ -353,6 +366,7 @@ final class ContentViewController: NSViewController {
     let viewer: PhotoViewController
 
     private let model: BrowserModel
+    private let uploads: UploadModel
     private lazy var map = MapViewController(model: model)
     private lazy var statistics = {
         let controller = NSHostingController(rootView: StatisticsView(model: model))
@@ -362,8 +376,9 @@ final class ContentViewController: NSViewController {
     private let container = NSView()
     private var current: NSViewController?
 
-    init(model: BrowserModel) {
+    init(model: BrowserModel, uploads: UploadModel) {
         self.model = model
+        self.uploads = uploads
         let loader = ImageLoader(library: model.library)
         grid = GridViewController(model: model, loader: loader)
         viewer = PhotoViewController(model: model, loader: loader)
@@ -376,7 +391,7 @@ final class ContentViewController: NSViewController {
 
     override func loadView() {
         view = NSView()
-        let statusBar = NSHostingView(rootView: StatusBar(model: model))
+        let statusBar = NSHostingView(rootView: StatusBar(model: model, uploads: uploads))
         statusBar.sizingOptions = [.intrinsicContentSize]
         for subview in [container, statusBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
@@ -446,6 +461,7 @@ private struct ConditionBar: View {
 
 private struct StatusBar: View {
     let model: BrowserModel
+    let uploads: UploadModel
 
     var body: some View {
         VStack(spacing: 2) {
@@ -454,6 +470,10 @@ private struct StatusBar: View {
                 Spacer()
                 if model.pendingWriteCount > 0 {
                     Text("書き込み待ち \(model.pendingWriteCount)枚").accessibilityIdentifier("pending-writes")
+                }
+                if case .uploading(let completed, let total) = uploads.state {
+                    Text("Google Photosにアップロード中 \(completed.formatted())/\(total.formatted())枚完了")
+                        .accessibilityIdentifier("upload-progress")
                 }
                 switch model.progress {
                 case .idle:

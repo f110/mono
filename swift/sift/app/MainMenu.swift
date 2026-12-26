@@ -6,6 +6,7 @@ import AppKit
     func openPhoto(_ sender: Any?)
     func openInEditor(_ sender: Any?)
     func revealInFinder(_ sender: Any?)
+    func uploadToGooglePhotos(_ sender: Any?)
     func setRating(_ sender: NSMenuItem)
     func setLabel(_ sender: NSMenuItem)
     func showMode(_ sender: NSMenuItem)
@@ -86,6 +87,7 @@ enum MainMenu {
             NSMenuItem(title: "写真を開く", action: #selector(PhotoActions.openPhoto(_:)), keyEquivalent: ""),
             NSMenuItem(title: "外部エディタで開く", action: #selector(PhotoActions.openInEditor(_:)), keyEquivalent: "e"),
             NSMenuItem(title: "Finderで表示", action: #selector(PhotoActions.revealInFinder(_:)), keyEquivalent: "r"),
+            NSMenuItem(title: "Google Photosにアップロード…", action: #selector(PhotoActions.uploadToGooglePhotos(_:)), keyEquivalent: ""),
             .separator(),
         ]
         add(

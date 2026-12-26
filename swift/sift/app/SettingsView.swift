@@ -7,11 +7,13 @@ struct SettingsView: View {
     let configuration: AppConfiguration
 
     @AppStorage private var editor: String
+    @AppStorage private var googleClientID: String
 
     init(model: BrowserModel, configuration: AppConfiguration) {
         self.model = model
         self.configuration = configuration
         _editor = AppStorage(wrappedValue: "", AppConfiguration.editorKey, store: configuration.defaults)
+        _googleClientID = AppStorage(wrappedValue: "", AppConfiguration.googleClientIDKey, store: configuration.defaults)
     }
 
     var body: some View {
@@ -43,9 +45,12 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("Google Photos") {
+                TextField("OAuthのクライアントID", text: $googleClientID).accessibilityIdentifier("google-client-id")
+            }
         }
         .formStyle(.grouped)
         .frame(width: 520)
-        .frame(minHeight: 300)
+        .frame(minHeight: 440)
     }
 }

@@ -30,6 +30,18 @@ open ~/Applications/Sift.app
 
 署名はad-hocなので、ビルドしたマシン以外での実行は想定していない。
 
+## Google Photosへのアップロードの準備
+
+アップロードにはGoogleのOAuthクライアントが必要になる。[Google Cloudコンソール](https://console.cloud.google.com/)で次のとおり作成する。
+
+1. プロジェクトを作成し、Photos Library APIを有効にする
+2. OAuth同意画面を設定する。ユーザーの種類は「外部」、スコープは `photoslibrary.appendonly` と `photoslibrary.readonly.appcreateddata` にする
+3. 公開ステータスを「本番環境」にする。「テスト」のままだと7日ごとに認証が必要になる
+4. 種別が「iOS」のOAuthクライアントを作成する。バンドルIDは `dev.f110.sift` にする
+5. Siftの設定の「Google Photos」に、作成したクライアントのIDを入力する
+
+最初のアップロードでブラウザが開くので、アクセスを許可する。ad-hoc署名はビルドのたびに変わるため、ビルドし直した後はキーチェーンへのアクセスの許可を求められることがある。
+
 ## データの保存先
 
 `~/Library/Application Support/Sift` に保存する。

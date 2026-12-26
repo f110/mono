@@ -1,4 +1,5 @@
 import AppKit
+import SiftGooglePhotos
 import SiftLibrary
 import SwiftUI
 import UniformTypeIdentifiers
@@ -12,6 +13,8 @@ public struct AppConfiguration {
     static let modeKey = "mode"
     static let orderKey = "order"
     static let thumbnailWidthKey = "thumbnailWidth"
+    static let googleClientIDKey = "googleClientID"
+    static let albumTemplateKey = "albumTemplate"
 
     public var libraryDirectory = URL.applicationSupportDirectory.appendingPathComponent("Sift")
     public var placesPath = Bundle.main.path(forResource: "places", ofType: "sqlite")
@@ -47,6 +50,13 @@ public struct AppConfiguration {
     }
 
     public var revealInFinder: @MainActor (_ urls: [URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
+
+    /// The responses aren't cached because they have the private data.
+    public var transport: any HTTPTransport = URLSession(configuration: .ephemeral)
+    public var tokenStore: any TokenStore = KeychainTokenStore()
+    public var authenticate: @MainActor (_ url: URL, _ callbackScheme: String) async throws -> URL = {
+        try await WebAuthentication().start($0, callbackScheme: $1)
+    }
 
     public var showError: @MainActor (_ message: String, _ window: NSWindow?) -> Void = { message, window in
         let alert = NSAlert()
@@ -102,6 +112,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        windowController?.uploads.cancel()
         windowController?.model.close()
         // The batch may wait for the download of the photos for minutes.
         library?.stop(waitsForBatch: false)
