@@ -6,6 +6,20 @@ import SiftImage
 import SiftXMP
 import os
 
+/// The change of the metadata. The photos are grouped by the value because it may differ between the photos.
+public enum MetadataChange: Sendable {
+    case values([SidecarEdit: [Int64]])
+    /// The tag is stored only in the database. It is removed from the photos of nil.
+    case tag(name: String, values: [TagValue?: [Int64]])
+
+    public var isEmpty: Bool {
+        switch self {
+        case .values(let edits): edits.isEmpty
+        case .tag(_, let values): values.isEmpty
+        }
+    }
+}
+
 /// The photos in the registered folders and the background work to index them.
 public final class Library: Sendable {
     public enum Event: Sendable, Equatable {
@@ -178,25 +192,47 @@ public final class Library: Sendable {
 
     // MARK: Editing
 
-    /// Applies the change to the photos immediately and writes it to the sidecars in the background.
+    /// Applies the change to the photos immediately and writes the values to the sidecars in the background.
     /// The sidecars of the volumes which are offline are written when the volume is mounted.
-    public func edit(_ ids: [Int64], _ edit: SidecarEdit) throws {
-        try userStore.enqueue(edit, of: ids)
-        let photos = try catalog.photos(ids)
-        try catalog.transaction {
-            for photo in photos {
-                try catalog.setValues(edit.apply(to: photo.values), of: photo.id)
+    /// The values of the photos which are not in the catalog are not changed.
+    /// Returns the change which restores the previous values.
+    @discardableResult
+    public func apply(_ change: MetadataChange) throws -> MetadataChange {
+        let result: MetadataChange
+        switch change {
+        case .values(let edits):
+            // The photos have to be read first because the background work applies the waiting changes to them.
+            let photos = try edits.mapValues { try catalog.photos($0) }
+            try userStore.enqueue(photos.mapValues { $0.map(\.id) })
+            var previous: [SidecarEdit: [Int64]] = [:]
+            try catalog.transaction {
+                for (edit, photos) in photos {
+                    for photo in photos {
+                        let values = edit.apply(to: photo.values)
+                        try catalog.setValues(values, of: photo.id)
+                        if let edit = SidecarEdit.restoring(photo.values, from: values) {
+                            previous[edit, default: []].append(photo.id)
+                        }
+                    }
+                }
             }
+            state.withLock { $0.needsWrite = true }
+            schedule([])
+            result = .values(previous)
+        case .tag(let name, let values):
+            result = .tag(name: name, values: try userStore.setTag(name, values))
         }
-        state.withLock { $0.needsWrite = true }
-        schedule([])
         notify(.changed)
+        return result
     }
 
-    /// Sets the tag which is stored only in the database. The tag is removed when the value is nil.
+    public func edit(_ ids: [Int64], _ edit: SidecarEdit) throws {
+        try apply(.values([edit: ids]))
+    }
+
+    /// Sets the tag to the photos. The tag is removed when the value is nil.
     public func setTag(_ ids: [Int64], name: String, value: TagValue?) throws {
-        try userStore.setTag(name, value, of: ids)
-        notify(.changed)
+        try apply(.tag(name: name, values: [value: ids]))
     }
 
     /// Records that the photos which have the image are in Google Photos.

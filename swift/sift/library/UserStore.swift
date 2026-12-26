@@ -211,13 +211,7 @@ public final class UserStore: Sendable {
     // MARK: Tags
 
     public func tags(of id: Int64) throws -> [String: TagValue] {
-        let rows = try database.query("SELECT name, kind, value FROM tags WHERE file_id = ?", [id]) { row -> (String, TagValue) in
-            switch TagValue.Kind(rawValue: row.string(1)) {
-            case .number: (row.string(0), .number(row.double(2)))
-            case .date: (row.string(0), .date(row.double(2)))
-            case .text, nil: (row.string(0), .text(row.string(2)))
-            }
-        }
+        let rows = try database.query("SELECT name, kind, value FROM tags WHERE file_id = ?", [id]) { ($0.string(0), Self.tagValue($0, at: 1)) }
         return Dictionary(uniqueKeysWithValues: rows)
     }
 
@@ -228,34 +222,56 @@ public final class UserStore: Sendable {
         }
     }
 
-    /// Sets the tag to the files. The tag is removed when the value is nil.
+    /// Sets the tag to the files. The tag is removed from the files of nil. The files which don't exist anymore are skipped.
     /// The name is normalized because the names which only differ in the normalization look the same.
-    public func setTag(_ name: String, _ value: TagValue?, of ids: [Int64]) throws {
+    /// Returns the previous values of the files whose value is changed.
+    @discardableResult
+    public func setTag(_ name: String, _ values: [TagValue?: [Int64]]) throws -> [TagValue?: [Int64]] {
         let name = name.precomposedStringWithCanonicalMapping
+        var previous: [TagValue?: [Int64]] = [:]
         try database.transaction {
-            for id in ids {
-                guard let value else {
-                    try database.execute("DELETE FROM tags WHERE file_id = ? AND name = ?", [id, name])
-                    continue
+            for (value, ids) in values {
+                for id in ids {
+                    let old = try database.queryOne("SELECT kind, value FROM tags WHERE file_id = ? AND name = ?", [id, name]) { Self.tagValue($0, at: 0) }
+                    guard old != value else { continue }
+                    previous[old, default: []].append(id)
+                    guard let value else {
+                        try database.execute("DELETE FROM tags WHERE file_id = ? AND name = ?", [id, name])
+                        continue
+                    }
+                    let column: Value
+                    switch value {
+                    case .text(let text): column = .text(text)
+                    case .number(let number), .date(let number): column = .real(number)
+                    }
+                    try database.execute(
+                        "INSERT OR REPLACE INTO tags (file_id, name, kind, value) SELECT id, ?, ?, ? FROM files WHERE id = ?",
+                        [name, value.kind.rawValue, column, id])
                 }
-                let column: Value
-                switch value {
-                case .text(let text): column = .text(text)
-                case .number(let number), .date(let number): column = .real(number)
-                }
-                try database.execute(
-                    "INSERT OR REPLACE INTO tags (file_id, name, kind, value) VALUES (?, ?, ?, ?)", [id, name, value.kind.rawValue, column])
             }
+        }
+        return previous
+    }
+
+    /// Reads the type and the value from the column and the next one.
+    private static func tagValue(_ row: Row, at column: Int) -> TagValue {
+        switch TagValue.Kind(rawValue: row.string(column)) {
+        case .number: .number(row.double(column + 1))
+        case .date: .date(row.double(column + 1))
+        case .text, nil: .text(row.string(column + 1))
         }
     }
 
     // MARK: Pending writes
 
-    func enqueue(_ edit: SidecarEdit, of ids: [Int64]) throws {
-        let text = String(decoding: try JSONEncoder().encode(edit), as: UTF8.self)
+    /// The files which don't exist anymore are skipped.
+    func enqueue(_ edits: [SidecarEdit: [Int64]]) throws {
         try database.transaction {
-            for id in ids {
-                try database.execute("INSERT INTO pending_writes (file_id, edit) VALUES (?, ?)", [id, text])
+            for (edit, ids) in edits {
+                let text = String(decoding: try JSONEncoder().encode(edit), as: UTF8.self)
+                for id in ids {
+                    try database.execute("INSERT INTO pending_writes (file_id, edit) SELECT id, ? FROM files WHERE id = ?", [text, id])
+                }
             }
         }
     }

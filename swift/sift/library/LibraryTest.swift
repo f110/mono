@@ -510,6 +510,74 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try fixture.names { $0.facets[.keyword] = ["旅行|京都"] }, ["a.NEF", "b.JPG"])
     }
 
+    func testApplyReturnsRestoringChange() async throws {
+        for (index, name) in ["a.NEF", "b.NEF", "c.NEF"].enumerated() {
+            try fixture.write(name) { $0.seed = UInt8(index) }
+        }
+        try await addDisk()
+        let ids = try fixture.photos().map(\.id)
+        try library.edit([ids[0]], SidecarEdit(rating: 2, label: .set("Red"), addedKeywords: ["海"]))
+        try library.edit([ids[1]], SidecarEdit(rating: 3))
+        let before = try fixture.photos().map(\.values)
+
+        let undo = try library.apply(.values([SidecarEdit(rating: 3, addedKeywords: ["海"]): ids]))
+        let after = try fixture.photos().map(\.values)
+        XCTAssertEqual(after.map(\.rating), [3, 3, 3])
+        let redo = try library.apply(undo)
+        XCTAssertEqual(try fixture.photos().map(\.values), before)
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecar("a.NEF"), before[0])
+        try library.apply(redo)
+        XCTAssertEqual(try fixture.photos().map(\.values), after)
+        XCTAssertTrue(try library.apply(.values([SidecarEdit(rating: 3): ids])).isEmpty)
+    }
+
+    func testApplyReturnsRestoringChangeOfTags() async throws {
+        for (index, name) in ["a.NEF", "b.NEF", "c.NEF"].enumerated() {
+            try fixture.write(name) { $0.seed = UInt8(index) }
+        }
+        try await addDisk()
+        let ids = try fixture.photos().map(\.id)
+        func tags() throws -> [TagValue?] {
+            try ids.map { try library.userStore.tags(of: $0)["n"] }
+        }
+        try library.setTag([ids[0]], name: "n", value: .number(1))
+        try library.setTag([ids[1]], name: "n", value: .text("x"))
+
+        let undo = try library.apply(.tag(name: "n", values: [.number(5): ids]))
+        XCTAssertEqual(try tags(), [.number(5), .number(5), .number(5)])
+        let redo = try library.apply(undo)
+        XCTAssertEqual(try tags(), [.number(1), .text("x"), nil])
+        try library.apply(redo)
+        XCTAssertEqual(try tags(), [.number(5), .number(5), .number(5)])
+        XCTAssertTrue(try library.apply(.tag(name: "n", values: [.number(5): ids])).isEmpty)
+    }
+
+    /// The ID disappears when the file turns out to be the moved file.
+    func testApplySkipsUnknownPhotos() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let id = try photo("a.NEF").id
+        try library.edit([id, 999], SidecarEdit(rating: 3))
+        try library.setTag([id, 999], name: "n", value: .number(1))
+        XCTAssertEqual(try photo("a.NEF").values.rating, 3)
+        XCTAssertEqual(try library.userStore.tags(of: id), ["n": .number(1)])
+    }
+
+    func testApplySkipsPhotosOfRemovedFolder() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let undo = try library.apply(.values([SidecarEdit(rating: 4): [try photo("a.NEF").id]]))
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecar("a.NEF").rating, 4)
+
+        try library.removeFolder(try XCTUnwrap(try library.userStore.folders().first))
+        XCTAssertTrue(try library.apply(undo).isEmpty)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 0)
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecar("a.NEF").rating, 4)
+    }
+
     func testStopWhileWritingSidecars() async throws {
         for index in 0..<100 {
             try fixture.write("\(index).NEF") { $0.iso = 100 + index }

@@ -16,7 +16,7 @@ public enum LargeLibrary {
             for index in 0..<count {
                 _ = try userStore.fileID(at: FileLocation(volume: "disk", path: "\(index / 1000)/DSC_\(index).NEF"))
                 if index % 50 == 0 {
-                    try userStore.setTag("点数", .number(Double(index % 100)), of: [Int64(index + 1)])
+                    try userStore.setTag("点数", [.number(Double(index % 100)): [Int64(index + 1)]])
                 }
             }
         }
