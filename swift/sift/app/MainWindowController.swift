@@ -5,7 +5,7 @@ import SiftXMP
 import SwiftUI
 
 /// The window to browse the photos.
-public final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuItemValidation, NSSearchFieldDelegate, PhotoActions {
+public final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSSearchFieldDelegate, PhotoActions {
     public let model: BrowserModel
     public let uploads: UploadModel
 
@@ -26,6 +26,7 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         super.init(window: window)
         window.title = "Sift"
         window.isReleasedWhenClosed = false
+        window.delegate = self
 
         // The views have to be made in the restored state.
         let defaults = configuration.defaults
@@ -118,6 +119,12 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: NSWindowDelegate
+
+    public func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        model.undoManager
     }
 
     // MARK: Mouse

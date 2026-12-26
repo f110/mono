@@ -96,21 +96,29 @@ final class PerformanceTest: ScenarioTestCase {
             let time = clock.measure(body)
             stalls.append(time)
         }
-        measureStall { driver.model.edit(SidecarEdit(rating: 4)) }
-        measureStall { driver.model.setTag(name: "点数", value: .number(4)) }
         var query = SearchQuery()
         query.facets[.rating] = ["4"]
         query.tags = [.init(name: "点数", kind: .number, bounds: Bounds(min: 4))]
-        let deadline = Date().addingTimeInterval(60)
-        var checkedAt = clock.now
-        while Date() < deadline {
-            measureStall { driver.pump(0) }
-            guard clock.now - checkedAt > .milliseconds(500) else { continue }
-            checkedAt = clock.now
-            if try driver.model.library.catalog.count(query) == Self.count { break }
+        let initialCount = try driver.model.library.catalog.count(query)
+        func waitForCount(_ expected: Int) throws {
+            let deadline = Date().addingTimeInterval(60)
+            var checkedAt = clock.now
+            while Date() < deadline {
+                measureStall { driver.pump(0) }
+                guard clock.now - checkedAt > .milliseconds(500) else { continue }
+                checkedAt = clock.now
+                if try driver.model.library.catalog.count(query) == expected { break }
+            }
+            XCTAssertEqual(try driver.model.library.catalog.count(query), expected)
         }
+        measureStall { driver.model.edit(SidecarEdit(rating: 4)) }
+        measureStall { driver.model.setTag(name: "点数", value: .number(4)) }
+        try waitForCount(Self.count)
+        for _ in 0..<2 {
+            measureStall { driver.key("z", modifiers: .command) }
+        }
+        try waitForCount(initialCount)
         print("edit: the longest stall \(stalls.max()!), \(stalls.sorted().suffix(8))")
-        XCTAssertEqual(try driver.model.library.catalog.count(query), Self.count)
         XCTAssertLessThan(try XCTUnwrap(stalls.max()), .milliseconds(500))
     }
 

@@ -12,6 +12,8 @@ struct InspectorView: View {
     @State private var tagName = ""
     @State private var tagText = ""
     @State private var tagKind = TagValue.Kind.text
+    /// The number of times when the fields were cleared because the text was submitted.
+    @State private var submissionCount = 0
 
     var body: some View {
         if model.selection.isEmpty {
@@ -29,6 +31,7 @@ struct InspectorView: View {
             }
             .formStyle(.grouped)
             .controlSize(.small)
+            .onChange(of: submissionCount) { clearTextHistory() }
         }
     }
 
@@ -91,6 +94,7 @@ struct InspectorView: View {
                     guard !text.isEmpty else { return }
                     model.edit(SidecarEdit(addedKeywords: [text]))
                     keyword = ""
+                    submissionCount += 1
                 }
                 .accessibilityIdentifier("add-keyword")
         }
@@ -144,6 +148,17 @@ struct InspectorView: View {
         model.setTag(name: tagName, value: tagValue)
         tagName = ""
         tagText = ""
+        submissionCount += 1
+    }
+
+    /// The edited field has its own history, which is undone before the history of the window. The submitted text would be restored instead of the metadata.
+    private func clearTextHistory() {
+        // The field is updated after this function returns.
+        DispatchQueue.main.async {
+            guard let window = NSApp.mainWindow, let undoManager = (window.firstResponder as? NSTextView)?.undoManager, undoManager !== window.undoManager
+            else { return }
+            undoManager.removeAllActions()
+        }
     }
 
     private func text(of value: TagValue) -> String {

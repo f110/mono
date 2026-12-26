@@ -115,6 +115,8 @@ public final class BrowserModel {
     @ObservationIgnored private var openedPosition = 0
     /// The edits take a long time when a lot of photos are selected. They are applied in the order.
     private let editQueue = DispatchQueue(label: "dev.f110.sift.edit", qos: .userInitiated)
+    /// The edits of the metadata and the text of the window are undone in the order.
+    let undoManager = UndoManager()
 
     public init(library: Library) {
         self.library = library
@@ -289,20 +291,34 @@ public final class BrowserModel {
     // MARK: Editing
 
     public func edit(_ edit: SidecarEdit) {
-        performEdit { library, ids in try library.edit(ids, edit) }
+        let name = edit.rating != nil ? "レーティング" : edit.label != nil ? "ラベル" : "キーワード"
+        performEdit(name) { .values([edit: $0]) }
     }
 
     public func setTag(name: String, value: TagValue?) {
-        performEdit { library, ids in try library.setTag(ids, name: name, value: value) }
+        performEdit("タグ") { .tag(name: name, values: [value: $0]) }
     }
 
-    private func performEdit(_ body: @escaping @Sendable (Library, [Int64]) throws -> Void) {
+    private func performEdit(_ name: String, _ change: @escaping @Sendable ([Int64]) -> MetadataChange) {
         guard !selection.isEmpty else { return }
-        editQueue.async { [weak self, library, selection] in
+        apply(name) { [selection] in change(selection.sorted()) }
+    }
+
+    /// Applies the change so that it can be undone. The change is made in the queue because the undone one is known after the previous edits are applied.
+    private func apply(_ name: String, _ change: @escaping @Sendable () -> MetadataChange?) {
+        let record = UndoRecord()
+        undoManager.registerUndo(withTarget: record) { [weak self, record] _ in
+            self?.apply(name) { record.change }
+        }
+        undoManager.setActionName(name)
+        editQueue.async { [weak self, library] in
             do {
-                try body(library, selection.sorted())
+                record.change = try change().map(library.apply)
             } catch {
                 Task { @MainActor in self?.errorMessage = "\(error)" }
+            }
+            if record.change?.isEmpty != false {
+                Task { @MainActor in self?.undoManager.removeAllActions(withTarget: record) }
             }
         }
     }
@@ -363,6 +379,11 @@ public final class BrowserModel {
     private nonisolated static func background<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
         try await Task.detached(priority: .userInitiated, operation: body).value
     }
+}
+
+/// The change which restores the values before the edit. It is only accessed in the queue of the edits, and nil until the edit is applied.
+private final class UndoRecord: @unchecked Sendable {
+    var change: MetadataChange?
 }
 
 /// Calls the closure now and every time the observed properties change.

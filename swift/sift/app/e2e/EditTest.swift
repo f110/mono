@@ -7,6 +7,13 @@ import XCTest
 /// Edits the metadata, which is written to the sidecars.
 @MainActor
 final class EditTest: ScenarioTestCase {
+    private struct State: Equatable {
+        var rating = 0
+        var label: String?
+        var keywords: Set<String> = []
+        var tags: [String: TagValue] = [:]
+    }
+
     // MARK: Edit
 
     func testRating() throws {
@@ -89,6 +96,63 @@ final class EditTest: ScenarioTestCase {
         var query = SearchQuery()
         query.facets[.rating] = ["3"]
         try driver.wait("the ratings are not the same") { (try? driver.model.library.catalog.count(query)) == 230 }
+    }
+
+    func testUndo() throws {
+        try launch()
+        for (name, rating) in [("wide.NEF", 2), ("tele.NEF", 5)] {
+            try select(name)
+            try driver.press("rating-\(rating)")
+            try driver.wait("the sidecar is not written") { (try? sidecar("trip/\(name)").rating) == rating }
+        }
+        try driver.menu("編集", "すべてを選択")
+        try driver.press("rating-3")
+        try driver.choose("ブルー", from: "label")
+        try driver.input("海", to: "add-keyword")
+        try driver.input("旅行|京都", to: "add-keyword")
+        try driver.input("点数", to: "tag-name")
+        try driver.input("80", to: "tag-value")
+        let library = driver.model.library
+        func states() throws -> [String: State] {
+            Dictionary(uniqueKeysWithValues: try library.catalog.photos(driver.model.ids).map {
+                ($0.name, State(rating: $0.values.rating, label: $0.values.label, keywords: Set($0.values.allKeywords), tags: try library.userStore.tags(of: $0.id)))
+            })
+        }
+        let names = ["wide.NEF", "tele.NEF", "night.JPG", "old.JPG"]
+        func all(_ state: State) -> [String: State] {
+            Dictionary(uniqueKeysWithValues: names.map { ($0, state) })
+        }
+        let steps = [
+            ["wide.NEF": State(rating: 2), "tele.NEF": State(rating: 5), "night.JPG": State(), "old.JPG": State()],
+            all(State(rating: 3)),
+            all(State(rating: 3, label: "Blue")),
+            all(State(rating: 3, label: "Blue", keywords: ["海"])),
+            all(State(rating: 3, label: "Blue", keywords: ["海", "旅行|京都"])),
+            all(State(rating: 3, label: "Blue", keywords: ["海", "旅行|京都"], tags: ["点数": .text("80")])),
+        ]
+        try driver.wait("the photos are not edited") { (try? states()) == steps.last }
+        for (index, step) in steps.enumerated().dropLast().reversed() {
+            driver.key("z", modifiers: .command)
+            try driver.wait("the edit \(index) is not undone") { (try? states()) == step }
+        }
+        try driver.wait("the sidecars are not restored") { (try? sidecar("trip/wide.NEF").rating) == 2 && (try? sidecar("trip/tele.NEF").rating) == 5 }
+        for (index, step) in steps.enumerated().dropFirst() {
+            driver.key("Z", modifiers: .command)
+            try driver.wait("the edit \(index) is not redone") { (try? states()) == step }
+        }
+    }
+
+    func testEditWithoutChangeIsNotUndone() throws {
+        try launch()
+        try select("wide.NEF")
+        for _ in 0..<2 {
+            driver.key("5", code: 23, modifiers: .command)
+        }
+        try driver.wait("the sidecar is not written") { (try? sidecar("trip/wide.NEF").rating) == 5 }
+        driver.pump(0.2)
+        driver.key("z", modifiers: .command)
+        try driver.wait("the rating is not undone") { (try? sidecar("trip/wide.NEF").rating) == 0 }
+        XCTAssertFalse(driver.window.undoManager!.canUndo)
     }
 
     /// The rated photos disappear from the list one after another.
