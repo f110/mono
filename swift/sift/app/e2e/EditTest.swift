@@ -55,7 +55,7 @@ final class EditTest: ScenarioTestCase {
         XCTAssertEqual(try driver.menuTitles(of: "choose-keyword"), ["夜景"])
     }
 
-    /// The number of the keywords in the sidebar is limited, but the rare keywords have to be able to be chosen.
+    /// The rare keywords have to be able to be chosen even if there are a lot of keywords.
     func testAllKeywordsCanBeChosen() throws {
         driver = try Driver { fixture in
             try LargeLibrary.fill(fixture.library.catalog, fixture.library.userStore, count: 2)

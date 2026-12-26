@@ -188,7 +188,13 @@ public struct SearchQuery: Hashable, Codable, Sendable {
                 parameters += values.sorted().map { Int($0) ?? 0 }
                 continue
             case .keyword:
-                terms.append("photos.id IN (SELECT photo_id FROM keywords WHERE keyword IN (\(placeholders)))")
+                // The keywords under the value match too. "}" is the next character of "|".
+                let conditions = values.sorted().map { value in
+                    parameters += [value, value + "|", value + "}"]
+                    return "keyword = ? OR (keyword >= ? AND keyword < ?)"
+                }
+                terms.append("photos.id IN (SELECT photo_id FROM keywords WHERE \(conditions.joined(separator: " OR ")))")
+                continue
             case .tag:
                 terms.append("photos.id IN (SELECT file_id FROM user.tags WHERE name IN (\(placeholders)))")
                 parameters += values.map(\.precomposedStringWithCanonicalMapping).sorted()

@@ -38,7 +38,8 @@ public enum LargeLibrary {
                 var values = SidecarValues()
                 values.rating = index % 10 == 0 ? index % 6 : 0
                 values.label = index % 7 == 0 ? "Red" : nil
-                values.keywords = index % 4 == 0 ? ["海", "旅行\(index % 200)"] : []
+                values.keywords = index % 4 == 0 ? ["海"] : []
+                values.hierarchicalKeywords = index % 4 == 0 ? ["旅行|旅行\(index % 200)"] : []
                 let id = Int64(index + 1)
                 try catalog.store(
                     Catalog.FileState(id: id, size: 1, modifiedAt: 1), location: FileLocation(volume: "disk", path: "\(index / 1000)/DSC_\(index).NEF"),

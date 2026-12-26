@@ -211,9 +211,16 @@ public final class Catalog: @unchecked Sendable {
             case .rating:
                 "SELECT photos.rating, count(*) FROM photos WHERE \(condition) GROUP BY 1 ORDER BY 1 DESC"
             case .keyword:
+                // The parents are counted too. rtrim removes the last level because it stops at the last "|".
                 """
-                SELECT keywords.keyword, count(*) FROM photos JOIN keywords ON keywords.photo_id = photos.id WHERE \(condition)
-                GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 500
+                WITH RECURSIVE paths (keyword, path) AS (
+                    SELECT DISTINCT keyword, keyword FROM keywords
+                    UNION ALL
+                    SELECT keyword, rtrim(rtrim(path, replace(path, '|', '')), '|') FROM paths WHERE instr(path, '|') > 0
+                )
+                SELECT paths.path, count(DISTINCT photos.id) FROM photos JOIN keywords ON keywords.photo_id = photos.id
+                JOIN paths ON paths.keyword = keywords.keyword WHERE \(condition) AND paths.path <> ''
+                GROUP BY 1 ORDER BY 2 DESC, 1
                 """
             case .tag:
                 """

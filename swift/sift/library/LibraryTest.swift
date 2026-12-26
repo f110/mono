@@ -747,6 +747,39 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try fixture.photos(query), [])
     }
 
+    func testHierarchicalKeywords() async throws {
+        try await indexForSearch()
+        for (name, keywords) in [
+            ("wide.NEF", ["旅行|京都|東寺", "旅行|京都|清水寺", "夜景"]), ("tele.NEF", ["旅行|札幌", "京都"]), ("night.JPG", ["旅行"]), ("nowhere.JPG", ["旅行記", "a||b"]),
+        ] {
+            try library.edit([try photo(name).id], SidecarEdit(addedKeywords: keywords))
+        }
+        for (keyword, names) in [
+            ("旅行", ["night.JPG", "tele.NEF", "wide.NEF"]), ("旅行|京都", ["wide.NEF"]), ("旅行|京都|東寺", ["wide.NEF"]), ("旅行|札幌", ["tele.NEF"]),
+            ("京都", ["tele.NEF"]), ("旅", []), ("a", ["nowhere.JPG"]),
+        ] {
+            XCTAssertEqual(try fixture.names { $0.facets[.keyword] = [keyword] }, names, keyword)
+        }
+        XCTAssertEqual(try fixture.names { $0.facets[.keyword] = ["旅行|京都", "旅行記"] }, ["nowhere.JPG", "wide.NEF"])
+
+        // The photo which has some keywords under the same parent is counted once.
+        var query = SearchQuery()
+        XCTAssertEqual(
+            try library.catalog.values(of: .keyword, in: query),
+            [
+                ("旅行", 3), ("a", 1), ("a||b", 1), ("京都", 1), ("夜景", 1), ("旅行|京都", 1), ("旅行|京都|東寺", 1), ("旅行|京都|清水寺", 1), ("旅行|札幌", 1), ("旅行記", 1),
+            ].map { FacetValue(value: $0.0, count: $0.1) })
+        query.text = "tele"
+        XCTAssertEqual(
+            try library.catalog.values(of: .keyword, in: query),
+            [("京都", 1), ("旅行", 1), ("旅行|札幌", 1)].map { FacetValue(value: $0.0, count: $0.1) })
+
+        let keywords = (0..<400).map { "p\($0 / 16)|c\($0)|leaf\($0)" }
+        try library.edit([try photo("night.JPG").id], SidecarEdit(addedKeywords: keywords))
+        query.text = "night"
+        XCTAssertEqual(Set(keywords).subtracting(try library.catalog.values(of: .keyword, in: query).map(\.value)), [], "the keywords are missing")
+    }
+
     func testCommonValues() async throws {
         for (index, name) in ["a.NEF", "b.NEF", "c.NEF"].enumerated() {
             try fixture.write(name) { $0.seed = UInt8(index) }
