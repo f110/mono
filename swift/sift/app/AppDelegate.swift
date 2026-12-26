@@ -15,6 +15,7 @@ public struct AppConfiguration {
     static let thumbnailWidthKey = "thumbnailWidth"
     static let googleClientIDKey = "googleClientID"
     static let albumTemplateKey = "albumTemplate"
+    static let uploadIconKey = "uploadIcon"
 
     public var libraryDirectory = URL.applicationSupportDirectory.appendingPathComponent("Sift")
     public var placesPath = Bundle.main.path(forResource: "places", ofType: "sqlite")

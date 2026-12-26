@@ -90,4 +90,30 @@ final class UploadTest: ScenarioTestCase {
         try driver.press("upload-start")
         try driver.wait("the photos are not uploaded") { driver.googlePhotos.names(in: "202603") == ["wide.JPG"] }
     }
+
+    func testIconOfUploadedPhotos() throws {
+        try launch(defaults: ["googleClientID": Self.clientID])
+        driver.googlePhotos.rejectedNames = ["night.JPG"]
+        try openDialog()
+        try driver.press("upload-start")
+        try driver.wait("the icons are not shown") { namesWithIcon == ["wide.NEF", "old.JPG"] }
+        driver.click(NSPoint(x: 800, y: 200))
+        try select("old.JPG")
+        try driver.choose("レッド", from: "label")
+        try driver.wait("the label is not written") { (try? sidecar("home/old.JPG").label) == "Red" }
+        driver.attachScreenshot("icon")
+
+        try driver.menu("Sift", "設定…")
+        try driver.press("upload-icon")
+        try driver.wait("the icons are not hidden") { namesWithIcon == [] }
+        XCTAssertFalse(driver.defaults.bool(forKey: "uploadIcon"))
+        try driver.press("upload-icon")
+        try driver.wait("the icons are not shown again") { namesWithIcon == ["wide.NEF", "old.JPG"] }
+    }
+
+    private var namesWithIcon: [String] {
+        let labels = (try? driver.grid)?.visibleItems().map { ($0.view.accessibilityIdentifier(), $0.view.accessibilityLabel() ?? "") } ?? []
+        let names = Set(labels.filter { $0.1.hasSuffix(" アップロード済み") }.map { String($0.0.dropFirst("photo-".count)) })
+        return driver.visibleNames.filter(names.contains)
+    }
 }

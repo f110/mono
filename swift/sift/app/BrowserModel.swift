@@ -99,6 +99,8 @@ public final class BrowserModel {
         }
     }
     public var infoOverlay = InfoOverlay.none
+    /// Whether the grid shows the icon on the photos in Google Photos.
+    public var showsUploadIcon = true
 
     private nonisolated static let maximumDetails = 200
 

@@ -50,6 +50,10 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         trackChanges {
             defaults.set(model.infoOverlay.rawValue, forKey: AppConfiguration.infoOverlayKey)
         }
+        model.showsUploadIcon = defaults.object(forKey: AppConfiguration.uploadIconKey) as? Bool ?? true
+        trackChanges {
+            defaults.set(model.showsUploadIcon, forKey: AppConfiguration.uploadIconKey)
+        }
         if let data = defaults.data(forKey: AppConfiguration.orderKey), let order = try? JSONDecoder().decode(PhotoOrder.self, from: data) {
             model.order = order
         }

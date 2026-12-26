@@ -3,7 +3,7 @@ import SiftLibrary
 import SwiftUI
 
 struct SettingsView: View {
-    let model: BrowserModel
+    @Bindable var model: BrowserModel
     let configuration: AppConfiguration
 
     @AppStorage private var editor: String
@@ -47,6 +47,7 @@ struct SettingsView: View {
             }
             Section("Google Photos") {
                 TextField("OAuthのクライアントID", text: $googleClientID).accessibilityIdentifier("google-client-id")
+                Toggle("アップロード済みの写真にアイコンを表示", isOn: $model.showsUploadIcon).accessibilityIdentifier("upload-icon")
             }
         }
         .formStyle(.grouped)

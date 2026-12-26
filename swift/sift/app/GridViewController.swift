@@ -81,6 +81,7 @@ final class PhotoCell: NSView {
     private let nameField = NSTextField(labelWithString: "")
     private let valueField = NSTextField(labelWithString: "")
     private let ratingField = NSTextField(labelWithString: "")
+    private let uploadIcon = NSImageView()
 
     var isSelected = false {
         didSet { needsDisplay = true }
@@ -103,6 +104,10 @@ final class PhotoCell: NSView {
         }
         valueField.lineBreakMode = .byTruncatingTail
         ratingField.lineBreakMode = .byClipping
+        uploadIcon.image = NSImage(systemSymbolName: "checkmark.icloud.fill", accessibilityDescription: nil)
+        uploadIcon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        uploadIcon.isHidden = true
+        addSubview(uploadIcon)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
     }
@@ -120,13 +125,15 @@ final class PhotoCell: NSView {
         for field in [valueField, ratingField] {
             field.textColor = isSelected ? .alternateSelectedControlTextColor : .secondaryLabelColor
         }
+        uploadIcon.contentTintColor = isSelected ? .alternateSelectedControlTextColor : .secondaryLabelColor
     }
 
     override func layout() {
         super.layout()
         let caption = Self.captionHeight
         imageLayer.frame = NSRect(x: 4, y: caption, width: bounds.width - 8, height: bounds.height - caption - 4)
-        nameField.frame = NSRect(x: 4, y: 17, width: bounds.width - 20, height: 15)
+        uploadIcon.frame = NSRect(x: bounds.width - 34, y: 17, width: 18, height: 14)
+        nameField.frame = NSRect(x: 4, y: 17, width: (uploadIcon.isHidden ? bounds.width - 16 : uploadIcon.frame.minX) - 4, height: 15)
         ratingField.sizeToFit()
         let ratingWidth = ratingField.stringValue.isEmpty ? 0 : ratingField.frame.width
         ratingField.frame = NSRect(x: bounds.width - 4 - ratingWidth, y: 2, width: ratingWidth, height: 15)
@@ -138,6 +145,7 @@ final class PhotoCell: NSView {
     func clear() {
         imageLayer.contents = nil
         labelLayer.isHidden = true
+        uploadIcon.isHidden = true
         nameField.stringValue = ""
         valueField.stringValue = ""
         ratingField.stringValue = ""
@@ -145,7 +153,7 @@ final class PhotoCell: NSView {
     }
 
     /// Shows the value by which the photos are sorted because there is no room for the other metadata.
-    func show(_ photo: Photo, _ image: CGImage?, key: PhotoOrder.Key) {
+    func show(_ photo: Photo, _ image: CGImage?, key: PhotoOrder.Key, showsUploadIcon: Bool) {
         let metadata = photo.metadata
         let value: String? =
             switch key {
@@ -166,8 +174,10 @@ final class PhotoCell: NSView {
         ratingField.stringValue = Format.stars(photo.values.rating)
         labelLayer.isHidden = photo.values.label == nil
         labelLayer.backgroundColor = photo.values.label.map { Format.color(ofLabel: $0).cgColor }
+        uploadIcon.isHidden = !showsUploadIcon || !photo.isUploaded
         setAccessibilityIdentifier("photo-\(photo.name)")
-        setAccessibilityLabel([photo.name, valueField.stringValue, ratingField.stringValue].filter { !$0.isEmpty }.joined(separator: " "))
+        let texts = [photo.name, valueField.stringValue, ratingField.stringValue, uploadIcon.isHidden ? "" : "アップロード済み"]
+        setAccessibilityLabel(texts.filter { !$0.isEmpty }.joined(separator: " "))
         setAccessibilityValue(image == nil ? "loading" : "loaded")
         needsDisplay = true
         needsLayout = true
@@ -197,10 +207,10 @@ final class PhotoItem: NSCollectionViewItem {
     }
 
     /// The current image is kept until the new image is loaded.
-    func load(_ id: Int64, size: ThumbnailStore.Size, key: PhotoOrder.Key, loader: ImageLoader) {
+    func load(_ id: Int64, size: ThumbnailStore.Size, key: PhotoOrder.Key, showsUploadIcon: Bool, loader: ImageLoader) {
         operation?.cancel()
         operation = loader.loadThumbnail(of: id, size: size) { [weak self] photo, image in
-            self?.cell.show(photo, image, key: key)
+            self?.cell.show(photo, image, key: key, showsUploadIcon: showsUploadIcon)
         }
     }
 }
@@ -305,6 +315,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         trackChanges { [weak self] in
             guard let self else { return }
             _ = model.revision
+            _ = model.showsUploadIcon
             if layout.itemWidth != model.thumbnailWidth, let scrollView = collectionView.enclosingScrollView {
                 let clipView = scrollView.contentView
                 let anchor =
@@ -332,7 +343,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         }
         if newIDs == ids {
             for indexPath in collectionView.indexPathsForVisibleItems() {
-                (collectionView.item(at: indexPath) as? PhotoItem)?.load(ids[indexPath.item], size: thumbnailSize, key: model.order.key, loader: loader)
+                (collectionView.item(at: indexPath) as? PhotoItem).map { load($0, at: indexPath) }
             }
             return
         }
@@ -358,6 +369,10 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
 
     private func indexPaths(of selection: Set<Int64>) -> Set<IndexPath> {
         selection.isEmpty ? [] : Set(ids.indices.filter { selection.contains(ids[$0]) }.map { IndexPath(item: $0, section: 0) })
+    }
+
+    private func load(_ item: PhotoItem, at indexPath: IndexPath) {
+        item.load(ids[indexPath.item], size: thumbnailSize, key: model.order.key, showsUploadIcon: model.showsUploadIcon, loader: loader)
     }
 
     private var thumbnailSize: ThumbnailStore.Size {
@@ -443,7 +458,7 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
 
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let item = collectionView.makeItem(withIdentifier: PhotoItem.identifier, for: indexPath) as! PhotoItem
-        item.load(ids[indexPath.item], size: thumbnailSize, key: model.order.key, loader: loader)
+        load(item, at: indexPath)
         return item
     }
 
