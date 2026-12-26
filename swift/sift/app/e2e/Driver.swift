@@ -69,7 +69,7 @@ final class Driver {
         configuration.placesPath = Bundle(for: Driver.self).path(forResource: "places", ofType: "sqlite")
         configuration.resolver = fixture.volumes
         configuration.defaults = defaults
-        configuration.savesWindowLayout = savesWindowLayout
+        configuration.windowLayoutName = savesWindowLayout ? defaultsName : nil
         configuration.chooseFolders = { [fixture.disk] }
         configuration.chooseApplication = { URL(fileURLWithPath: "/Applications/Editor.app") }
         configuration.openFiles = { recorder.openedFiles.append(($0, $1)) }
@@ -107,8 +107,8 @@ final class Driver {
     func quit() {
         terminate()
         UserDefaults.standard.removePersistentDomain(forName: defaultsName)
-        // AppKit saves the layout only in the standard defaults.
-        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("NSWindow Frame Main") || key.hasPrefix("NSSplitView Subview Frames Main") {
+        // The standard defaults are shared with the tests which run in parallel.
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(defaultsName) {
             UserDefaults.standard.removeObject(forKey: key)
         }
         fixture.close()

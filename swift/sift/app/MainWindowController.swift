@@ -90,9 +90,9 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         window.setContentSize(NSSize(width: 1400, height: 900))
         window.minSize = NSSize(width: 960, height: 500)
         window.center()
-        if configuration.savesWindowLayout {
-            window.setFrameAutosaveName("Main")
-            split.splitView.autosaveName = "Main"
+        if let name = configuration.windowLayoutName {
+            window.setFrameAutosaveName(name)
+            split.splitView.autosaveName = name
         }
 
         let toolbar = NSToolbar(identifier: "Main")

@@ -21,7 +21,8 @@ public struct AppConfiguration {
     public var placesPath = Bundle.main.path(forResource: "places", ofType: "sqlite")
     public var resolver: any VolumeResolver = SystemVolumeResolver()
     public var defaults = UserDefaults.standard
-    public var savesWindowLayout = true
+    /// AppKit saves the layout with this name only in the standard defaults. The layout isn't saved when it is nil.
+    public var windowLayoutName: String? = "Main"
 
     public var chooseFolders: @MainActor () -> [URL] = {
         let panel = NSOpenPanel()
