@@ -1,0 +1,30 @@
+load("@rules_swift//swift:swift.bzl", "swift_library")
+load("//build/rules/swift:def.bzl", "swift_test")
+
+swift_library(
+    name = "googlephotos",
+    srcs = [
+        "Authorizer.swift",
+        "Client.swift",
+        "Uploader.swift",
+    ],
+    features = ["swift.enable_v6"],
+    module_name = "SiftGooglePhotos",
+    visibility = ["//swift/sift:__subpackages__"],
+    deps = [
+        "//swift/sift/image",
+        "//swift/sift/library",
+    ],
+)
+
+swift_test(
+    name = "googlephotos_test",
+    size = "small",
+    srcs = ["GooglePhotosTest.swift"],
+    deps = [
+        ":googlephotos",
+        "//swift/sift/googlephotos/googlephotostest",
+        "//swift/sift/library",
+        "//swift/sift/library/librarytest",
+    ],
+)
