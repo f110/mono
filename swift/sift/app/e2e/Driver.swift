@@ -1,4 +1,5 @@
 import AppKit
+import MapKit
 import SiftApp
 import SiftImage
 import SiftImageTest
@@ -14,7 +15,7 @@ import XCTest
 @MainActor
 final class Driver {
     let fixture: LibraryFixture
-    let delegate: AppDelegate
+    private(set) var delegate: AppDelegate
     let defaults: UserDefaults
 
     var openedFiles: [(urls: [URL], application: URL?)] { recorder.openedFiles }
@@ -42,13 +43,14 @@ final class Driver {
 
     private let recorder = Recorder()
     private let defaultsName = "dev.f110.sift.e2e.\(UUID().uuidString)"
+    private let configuration: AppConfiguration
 
     private static func swap(_ type: AnyClass, _ original: Selector, _ replacement: Selector) {
         method_exchangeImplementations(class_getInstanceMethod(type, original)!, class_getInstanceMethod(type, replacement)!)
     }
 
     /// The photos have to be written before the launch or in the directory of the fixture.
-    init(defaults values: [String: Any] = [:], prepare: (LibraryFixture) throws -> Void) throws {
+    init(defaults values: [String: Any] = [:], savesWindowLayout: Bool = false, prepare: (LibraryFixture) throws -> Void) throws {
         defaults = UserDefaults(suiteName: defaultsName)!
         for (key, value) in values {
             defaults.set(value, forKey: key)
@@ -65,26 +67,45 @@ final class Driver {
         configuration.placesPath = Bundle(for: Driver.self).path(forResource: "places", ofType: "sqlite")
         configuration.resolver = fixture.volumes
         configuration.defaults = defaults
-        configuration.savesWindowFrame = false
+        configuration.savesWindowLayout = savesWindowLayout
         configuration.chooseFolders = { [fixture.disk] }
         configuration.chooseApplication = { URL(fileURLWithPath: "/Applications/Editor.app") }
         configuration.openFiles = { recorder.openedFiles.append(($0, $1)) }
         configuration.revealInFinder = { recorder.revealedFiles += $0 }
         configuration.showError = { message, _ in recorder.errors.append(message) }
+        self.configuration = configuration
         _ = Self.application
         delegate = AppDelegate(configuration: configuration)
+        launch()
+    }
+
+    private func launch() {
         // The delegate isn't set to NSApplication because it calls the delegate again for the first window.
         delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
     }
 
-    func quit() {
+    private func terminate() {
         for window in NSApp.windows where window.isVisible {
             window.orderOut(nil)
         }
         delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
         // The process doesn't exit, so that the work has to finish before the files are removed.
         model.library.stop()
+    }
+
+    func relaunch() {
+        terminate()
+        delegate = AppDelegate(configuration: configuration)
+        launch()
+    }
+
+    func quit() {
+        terminate()
         UserDefaults.standard.removePersistentDomain(forName: defaultsName)
+        // AppKit saves the layout only in the standard defaults.
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("NSWindow Frame Main") || key.hasPrefix("NSSplitView Subview Frames Main") {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         fixture.close()
     }
 
@@ -342,6 +363,10 @@ final class Driver {
 
     var grid: NSCollectionView {
         get throws { try XCTUnwrap(Self.subviews(of: window.contentView!).first) }
+    }
+
+    var map: MKMapView {
+        get throws { try XCTUnwrap(Self.subviews(of: window.contentView!).first { $0.accessibilityIdentifier() == "map" }) }
     }
 
     /// The names of the photos on the screen in the order of the position.

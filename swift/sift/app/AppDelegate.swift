@@ -8,13 +8,16 @@ import UniformTypeIdentifiers
 public struct AppConfiguration {
     static let editorKey = "externalEditor"
     static let infoOverlayKey = "infoOverlay"
+    static let mapRectKey = "mapRect"
+    static let modeKey = "mode"
     static let orderKey = "order"
+    static let thumbnailWidthKey = "thumbnailWidth"
 
     public var libraryDirectory = URL.applicationSupportDirectory.appendingPathComponent("Sift")
     public var placesPath = Bundle.main.path(forResource: "places", ofType: "sqlite")
     public var resolver: any VolumeResolver = SystemVolumeResolver()
     public var defaults = UserDefaults.standard
-    public var savesWindowFrame = true
+    public var savesWindowLayout = true
 
     public var chooseFolders: @MainActor () -> [URL] = {
         let panel = NSOpenPanel()

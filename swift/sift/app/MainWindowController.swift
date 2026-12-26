@@ -1,4 +1,5 @@
 import AppKit
+import MapKit
 import SiftLibrary
 import SiftXMP
 import SwiftUI
@@ -23,6 +24,36 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         super.init(window: window)
         window.title = "Sift"
         window.isReleasedWhenClosed = false
+
+        // The views have to be made in the restored state.
+        let defaults = configuration.defaults
+        model.mode = BrowserModel.Mode(rawValue: defaults.integer(forKey: AppConfiguration.modeKey)) ?? .grid
+        trackChanges {
+            defaults.set(model.mode.rawValue, forKey: AppConfiguration.modeKey)
+        }
+        if let width = defaults.object(forKey: AppConfiguration.thumbnailWidthKey) as? Double {
+            model.thumbnailWidth = width
+        }
+        trackChanges {
+            defaults.set(model.thumbnailWidth, forKey: AppConfiguration.thumbnailWidthKey)
+        }
+        if let values = defaults.array(forKey: AppConfiguration.mapRectKey) as? [Double], values.count == 4 {
+            model.mapRect = MKMapRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        }
+        trackChanges {
+            guard let rect = model.mapRect else { return }
+            defaults.set([rect.origin.x, rect.origin.y, rect.width, rect.height], forKey: AppConfiguration.mapRectKey)
+        }
+        model.infoOverlay = BrowserModel.InfoOverlay(rawValue: defaults.integer(forKey: AppConfiguration.infoOverlayKey)) ?? .none
+        trackChanges {
+            defaults.set(model.infoOverlay.rawValue, forKey: AppConfiguration.infoOverlayKey)
+        }
+        if let data = defaults.data(forKey: AppConfiguration.orderKey), let order = try? JSONDecoder().decode(PhotoOrder.self, from: data) {
+            model.order = order
+        }
+        trackChanges {
+            defaults.set(try? JSONEncoder().encode(model.order), forKey: AppConfiguration.orderKey)
+        }
 
         let split = NSSplitViewController()
         let sidebarController = NSHostingController(rootView: SidebarView(model: model))
@@ -53,8 +84,9 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         window.setContentSize(NSSize(width: 1400, height: 900))
         window.minSize = NSSize(width: 960, height: 500)
         window.center()
-        if configuration.savesWindowFrame {
+        if configuration.savesWindowLayout {
             window.setFrameAutosaveName("Main")
+            split.splitView.autosaveName = "Main"
         }
 
         let toolbar = NSToolbar(identifier: "Main")
@@ -63,16 +95,6 @@ public final class MainWindowController: NSWindowController, NSToolbarDelegate, 
         window.toolbar = toolbar
         window.toolbarStyle = .unified
 
-        model.infoOverlay = BrowserModel.InfoOverlay(rawValue: configuration.defaults.integer(forKey: AppConfiguration.infoOverlayKey)) ?? .none
-        trackChanges {
-            configuration.defaults.set(model.infoOverlay.rawValue, forKey: AppConfiguration.infoOverlayKey)
-        }
-        if let data = configuration.defaults.data(forKey: AppConfiguration.orderKey), let order = try? JSONDecoder().decode(PhotoOrder.self, from: data) {
-            model.order = order
-        }
-        trackChanges {
-            configuration.defaults.set(try? JSONEncoder().encode(model.order), forKey: AppConfiguration.orderKey)
-        }
         trackChanges { [weak self] in
             guard let self else { return }
             // The text isn't replaced while the user is typing.

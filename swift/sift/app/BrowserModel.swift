@@ -1,4 +1,5 @@
 import AppKit
+import MapKit
 import Observation
 import SiftLibrary
 import SiftXMP
@@ -61,6 +62,8 @@ public final class BrowserModel {
     public var mode = Mode.grid
     /// Width of the cell of the grid.
     public var thumbnailWidth = 180.0
+    /// The visible area of the map. It is nil until the map is opened for the first time.
+    public var mapRect: MKMapRect?
 
     /// IDs of the photos which match the query.
     public private(set) var ids: [Int64] = []

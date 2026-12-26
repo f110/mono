@@ -314,6 +314,36 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    func testThumbnailWidthIsRestored() throws {
+        try launch()
+        XCTAssertEqual(driver.model.thumbnailWidth, 180)
+        driver.model.thumbnailWidth = 320
+        driver.pump(0.1)
+        driver.relaunch()
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        XCTAssertEqual(driver.model.thumbnailWidth, 320)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(try driver.grid.visibleItems().first).view.frame.width, 320)
+    }
+
+    func testLayoutOfPanesIsRestored() throws {
+        driver = try Driver(savesWindowLayout: true) { _ in }
+        func split() throws -> NSSplitViewController {
+            try XCTUnwrap(driver.window.contentViewController as? NSSplitViewController)
+        }
+        driver.pump(0.2)
+        try split().splitView.setPosition(350, ofDividerAt: 0)
+        try split().splitViewItems[2].isCollapsed = true
+        driver.pump(0.5)
+        let width = try split().splitViewItems[0].viewController.view.frame.width
+        XCTAssertEqual(width, 350, accuracy: 20)
+
+        driver.relaunch()
+        driver.pump(0.5)
+        driver.attachScreenshot("layout")
+        XCTAssertEqual(try split().splitViewItems[0].viewController.view.frame.width, width, accuracy: 1)
+        XCTAssertEqual(try split().splitViewItems.map(\.isCollapsed), [false, false, true])
+    }
+
     func testOrder() throws {
         try launch()
         try driver.choose("ファイル名", from: "order")

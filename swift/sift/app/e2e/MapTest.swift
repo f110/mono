@@ -1,4 +1,5 @@
 import AppKit
+import MapKit
 import SiftImage
 import SiftLibrary
 import SiftLibraryTest
@@ -34,6 +35,31 @@ final class MapTest: ScenarioTestCase {
         try driver.press("clear-region")
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
         XCTAssertEqual(driver.element("location")?.value, "すべて")
+    }
+
+    func testMapIsRestored() throws {
+        try launch()
+        try driver.menu("表示", "地図")
+        _ = try driver.find("map")
+        driver.pump(0.5)
+        let region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 43, longitude: 141), span: MKCoordinateSpan(latitudeDelta: 2, longitudeDelta: 2))
+        try driver.map.setRegion(region, animated: false)
+        driver.pump(0.5)
+        let expected = try driver.map.visibleMapRect
+        // The error would be accumulated by each launch.
+        for _ in 0..<3 {
+            driver.relaunch()
+            XCTAssertEqual(driver.model.mode, .map)
+            _ = try driver.find("map")
+            driver.pump(0.5)
+            let actual = try driver.map.visibleMapRect
+            XCTAssertEqual(actual.midX, expected.midX, accuracy: expected.width * 0.001)
+            XCTAssertEqual(actual.midY, expected.midY, accuracy: expected.height * 0.001)
+            XCTAssertEqual(actual.width, expected.width, accuracy: expected.width * 0.001)
+            XCTAssertEqual(actual.height, expected.height, accuracy: expected.height * 0.001)
+        }
+        driver.attachScreenshot("restored map")
     }
 
     func testPositionOfSelectedPhoto() throws {

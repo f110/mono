@@ -81,9 +81,15 @@ final class MapViewController: NSViewController, MKMapViewDelegate {
         }
     }
 
-    /// Shows all of the photos when the map is opened for the first time.
+    /// Shows the area of the last time. All of the photos are shown when the map is opened for the first time.
     private func fitRegion() {
-        guard !isRegionFitted, view.window != nil, let region = try? model.library.catalog.boundingRegion(model.query) else { return }
+        guard !isRegionFitted, view.window != nil else { return }
+        if let rect = model.mapRect {
+            isRegionFitted = true
+            mapView.setVisibleMapRect(rect, animated: false)
+            return
+        }
+        guard let region = try? model.library.catalog.boundingRegion(model.query) else { return }
         isRegionFitted = true
         let span = MKCoordinateSpan(
             latitudeDelta: min(150, max(0.02, (region.north - region.south) * 1.3)), longitudeDelta: min(350, max(0.02, (region.east - region.west) * 1.3)))
@@ -202,6 +208,9 @@ final class MapViewController: NSViewController, MKMapViewDelegate {
     // MARK: MKMapViewDelegate
 
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        if isRegionFitted {
+            model.mapRect = mapView.visibleMapRect
+        }
         refresh()
     }
 
