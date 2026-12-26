@@ -18,8 +18,14 @@ import AppKit
 
 @MainActor
 enum MainMenu {
+    /// Makes the main menu and registers the menus which are managed by the system.
     static func make() -> NSMenu {
         let menu = NSMenu()
+        let services = NSMenuItem(title: "サービス", action: nil, keyEquivalent: "")
+        services.submenu = NSMenu(title: services.title)
+        NSApp.servicesMenu = services.submenu
+        let hideOthers = NSMenuItem(title: "ほかを非表示", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
         add(
             to: menu, title: "Sift",
             [
@@ -27,7 +33,12 @@ enum MainMenu {
                 .separator(),
                 NSMenuItem(title: "設定…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ","),
                 .separator(),
-                NSMenuItem(title: "Siftを隠す", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+                services,
+                .separator(),
+                NSMenuItem(title: "Siftを非表示", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+                hideOthers,
+                NSMenuItem(title: "すべてを表示", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: ""),
+                .separator(),
                 NSMenuItem(title: "Siftを終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
             ])
         add(
@@ -51,11 +62,6 @@ enum MainMenu {
                 .separator(),
                 NSMenuItem(title: "検索", action: #selector(PhotoActions.focusSearch(_:)), keyEquivalent: "f"),
             ])
-        let photo = photoMenu()
-        photo.title = "写真"
-        let photoItem = NSMenuItem()
-        photoItem.submenu = photo
-        menu.addItem(photoItem)
         add(
             to: menu, title: "表示",
             BrowserModel.Mode.allCases.enumerated().map { index, mode in
@@ -77,6 +83,20 @@ enum MainMenu {
                 item.tag = overlay.rawValue
                 return item
             } + [.separator(), next])
+        let photo = photoMenu()
+        photo.title = "写真"
+        let photoItem = NSMenuItem()
+        photoItem.submenu = photo
+        menu.addItem(photoItem)
+        NSApp.windowsMenu = add(
+            to: menu, title: "ウインドウ",
+            [
+                NSMenuItem(title: "しまう", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
+                NSMenuItem(title: "拡大/縮小", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""),
+                .separator(),
+                NSMenuItem(title: "すべてを手前に移動", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: ""),
+            ])
+        NSApp.helpMenu = add(to: menu, title: "ヘルプ", [])
         return menu
     }
 
@@ -108,11 +128,13 @@ enum MainMenu {
         return menu
     }
 
-    private static func add(to menu: NSMenu, title: String, _ items: [NSMenuItem]) {
+    @discardableResult
+    private static func add(to menu: NSMenu, title: String, _ items: [NSMenuItem]) -> NSMenu {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         let submenu = NSMenu(title: title)
         submenu.items = items
         item.submenu = submenu
         menu.addItem(item)
+        return submenu
     }
 }

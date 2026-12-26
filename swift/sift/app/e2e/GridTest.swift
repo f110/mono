@@ -544,6 +544,36 @@ final class GridTest: ScenarioTestCase {
         XCTAssertFalse(try XCTUnwrap(driver.delegate.windowController).validateMenuItem(item), "the photos in the offline volume are revealed")
     }
 
+    // MARK: Menu
+
+    func testMainMenu() throws {
+        driver = try Driver { _ in }
+        let menu = try XCTUnwrap(NSApp.mainMenu)
+        XCTAssertEqual(menu.items.map { $0.submenu?.title }, ["Sift", "ファイル", "編集", "表示", "写真", "ウインドウ", "ヘルプ"])
+        XCTAssertEqual(NSApp.servicesMenu?.title, "サービス")
+        XCTAssertEqual(NSApp.windowsMenu?.title, "ウインドウ")
+        XCTAssertEqual(NSApp.helpMenu?.title, "ヘルプ")
+
+        let items: [(menu: String, title: String, action: Selector?, key: String, modifiers: NSEvent.ModifierFlags)] = [
+            ("Sift", "サービス", nil, "", .command),
+            ("Sift", "Siftを非表示", #selector(NSApplication.hide(_:)), "h", .command),
+            ("Sift", "ほかを非表示", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            ("Sift", "すべてを表示", #selector(NSApplication.unhideAllApplications(_:)), "", .command),
+            ("ウインドウ", "しまう", #selector(NSWindow.performMiniaturize(_:)), "m", .command),
+            ("ウインドウ", "拡大/縮小", #selector(NSWindow.performZoom(_:)), "", .command),
+            ("ウインドウ", "すべてを手前に移動", #selector(NSApplication.arrangeInFront(_:)), "", .command),
+        ]
+        for expected in items {
+            let submenu = try XCTUnwrap(menu.items.first { $0.submenu?.title == expected.menu }?.submenu)
+            let item = try XCTUnwrap(submenu.items.first { $0.title == expected.title }, expected.title)
+            if let action = expected.action {
+                XCTAssertEqual(item.action, action, expected.title)
+            }
+            XCTAssertEqual(item.keyEquivalent, expected.key, expected.title)
+            XCTAssertEqual(item.keyEquivalentModifierMask, expected.modifiers, expected.title)
+        }
+    }
+
     private func contextMenu(of name: String) throws -> NSMenu {
         let point = try driver.position(of: name)
         let event = try XCTUnwrap(
