@@ -203,6 +203,21 @@ final class SearchTest: ScenarioTestCase {
         XCTAssertEqual(try driver.find("period-2023").label, "2023年 0")
     }
 
+    /// The arrow is turned by the click, but the same position has to respond again.
+    func testArrowRespondsToRepeatedClicks() throws {
+        try launch()
+        let arrow = driver.window.convertFromScreen(try driver.find("expand-period-2026").frame)
+        for (x, y) in [(0.0, 0.0), (-8, -12), (8, 12)] {
+            for isExpanded in [false, true, false, true] {
+                driver.click(NSPoint(x: arrow.midX + x, y: arrow.midY + y))
+                try driver.wait("the click at (\(x), \(y)) is ignored", timeout: 2) { (driver.element("period-2026/06") != nil) == isExpanded }
+            }
+        }
+        XCTAssertTrue(driver.model.query.isEmpty, "the click on the arrow selects the year")
+        driver.pump(0.3)
+        driver.attachScreenshot("arrow")
+    }
+
     /// Some software writes the year 1 when the date is unknown. It can't be input as the range of the date.
     func testPeriodOutOfRangeIsNotShown() throws {
         try launch()

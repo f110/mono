@@ -370,16 +370,22 @@ private struct TreeRow<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(isExpanded ? "折りたたむ" : "展開", systemImage: "chevron.right", action: toggleExpansion)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                .frame(width: 12)
-                .opacity(hasChildren ? 1 : 0)
-                .disabled(!hasChildren)
-                .accessibilityHidden(!hasChildren)
-                .accessibilityIdentifier("expand-\(identifier)")
+            Button(action: toggleExpansion) {
+                Label(isExpanded ? "折りたたむ" : "展開", systemImage: "chevron.right")
+                    .labelStyle(.iconOnly)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    // Only the arrow would respond to the click otherwise. The area is as high as the row.
+                    .frame(width: 20, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, -4)
+            .padding(.vertical, -10)
+            .foregroundStyle(.secondary)
+            .opacity(hasChildren ? 1 : 0)
+            .disabled(!hasChildren)
+            .accessibilityHidden(!hasChildren)
+            .accessibilityIdentifier("expand-\(identifier)")
             content
         }
         .padding(.leading, CGFloat(depth) * 16)
