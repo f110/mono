@@ -44,7 +44,7 @@ final class Driver {
     }()
 
     private let recorder = Recorder()
-    private let defaultsName = "dev.f110.sift.e2e.\(UUID().uuidString)"
+    private let windowLayoutName = "dev.f110.sift.e2e.\(UUID().uuidString)"
     private let configuration: AppConfiguration
 
     private static func swap(_ type: AnyClass, _ original: Selector, _ replacement: Selector) {
@@ -53,12 +53,13 @@ final class Driver {
 
     /// The photos have to be written before the launch or in the directory of the fixture.
     init(defaults values: [String: Any] = [:], savesWindowLayout: Bool = false, prepare: (LibraryFixture) throws -> Void) throws {
-        defaults = UserDefaults(suiteName: defaultsName)!
+        let fixture = try LibraryFixture()
+        self.fixture = fixture
+        // The suite in ~/Library/Preferences leaves the empty file even if the domain is removed.
+        defaults = UserDefaults(suiteName: fixture.root.appendingPathComponent("defaults").path)!
         for (key, value) in values {
             defaults.set(value, forKey: key)
         }
-        let fixture = try LibraryFixture()
-        self.fixture = fixture
         try prepare(fixture)
         // The application opens the library by itself.
         fixture.library.stop()
@@ -69,7 +70,7 @@ final class Driver {
         configuration.placesPath = Bundle(for: Driver.self).path(forResource: "places", ofType: "sqlite")
         configuration.resolver = fixture.volumes
         configuration.defaults = defaults
-        configuration.windowLayoutName = savesWindowLayout ? defaultsName : nil
+        configuration.windowLayoutName = savesWindowLayout ? windowLayoutName : nil
         configuration.chooseFolders = { [fixture.disk] }
         configuration.chooseApplication = { URL(fileURLWithPath: "/Applications/Editor.app") }
         configuration.openFiles = { recorder.openedFiles.append(($0, $1)) }
@@ -106,9 +107,8 @@ final class Driver {
 
     func quit() {
         terminate()
-        UserDefaults.standard.removePersistentDomain(forName: defaultsName)
         // The standard defaults are shared with the tests which run in parallel.
-        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(defaultsName) {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(windowLayoutName) {
             UserDefaults.standard.removeObject(forKey: key)
         }
         fixture.close()
