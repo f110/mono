@@ -290,7 +290,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     // MARK: NSToolbarDelegate
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .order, .space, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
+        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .space, .order, .space, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
     }
 
     public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

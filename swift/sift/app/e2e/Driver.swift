@@ -464,7 +464,7 @@ final class Driver {
         return view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
     }
 
-    private static func subviews<T: NSView>(of view: NSView) -> [T] {
+    static func subviews<T: NSView>(of view: NSView) -> [T] {
         [view as? T].compactMap { $0 } + view.subviews.flatMap { subviews(of: $0) }
     }
 

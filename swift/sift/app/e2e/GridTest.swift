@@ -463,6 +463,18 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    func testOrderIsSeparatedInToolbar() throws {
+        try launch()
+        let glasses: [NSGlassEffectView] = Driver.subviews(of: try XCTUnwrap(driver.window.contentView?.superview))
+        func glass(of identifier: String) throws -> NSGlassEffectView {
+            let frame = driver.window.convertFromScreen(try driver.find(identifier).frame)
+            return try XCTUnwrap(glasses.first { $0.convert($0.bounds, to: nil).contains(NSPoint(x: frame.midX, y: frame.midY)) }, identifier)
+        }
+        driver.attachScreenshot("toolbar")
+        XCTAssertNotIdentical(try glass(of: "order"), try glass(of: "mode"))
+        XCTAssertNotIdentical(try glass(of: "order"), try glass(of: "thumbnail-width"))
+    }
+
     /// The photo in the viewer is the only one to edit.
     func testOpenPhotoFromMenu() throws {
         try launch()
