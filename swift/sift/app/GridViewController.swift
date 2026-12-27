@@ -512,7 +512,8 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     }
 
     private func indexPaths(of selection: Set<Int64>) -> Set<IndexPath> {
-        selection.isEmpty ? [] : Set(ids.indices.filter { selection.contains(ids[$0]) }.map { IndexPath(item: $0, section: 0) })
+        guard selection.count > 1 else { return Set(selection.compactMap(ids.firstIndex(of:)).map { IndexPath(item: $0, section: 0) }) }
+        return Set(ids.indices.filter { selection.contains(ids[$0]) }.map { IndexPath(item: $0, section: 0) })
     }
 
     private func load(_ item: PhotoItem, at indexPath: IndexPath) {
