@@ -951,6 +951,20 @@ final class LibraryTest: XCTestCase {
         XCTAssertTrue(try common(ids) == (nil, nil, ["旅行|京都", "朝"]))
         XCTAssertTrue(try common([ids[0], ids[2], 999]) == (3, "Red", ["旅行|京都", "海", "朝"]))
         XCTAssertTrue(try common([]) == (nil, nil, []))
+
+        func different(_ ids: [Int64]) throws -> (Bool, Bool) {
+            let values = try library.catalog.commonValues(of: ids)
+            return (values.hasDifferentRatings, values.hasDifferentLabels)
+        }
+        XCTAssertTrue(try different(ids) == (true, true))
+        XCTAssertTrue(try different([ids[0], ids[2]]) == (false, false))
+        XCTAssertTrue(try different([ids[1]]) == (false, false))
+        XCTAssertTrue(try different([]) == (false, false))
+        // Only some of the photos have the label.
+        try library.edit(ids, SidecarEdit(rating: 0, label: .clear))
+        XCTAssertTrue(try different(ids) == (false, false))
+        try library.edit([ids[0]], SidecarEdit(label: .set("Red")))
+        XCTAssertTrue(try different(ids) == (false, true))
     }
 
     func testLocationSearch() async throws {

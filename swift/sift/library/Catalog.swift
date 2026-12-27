@@ -50,6 +50,9 @@ public struct CommonValues: Equatable, Sendable {
     public var rating: Int?
     /// It is nil when the photos have the different labels or no label.
     public var label: String?
+    public var hasDifferentRatings = false
+    /// It is true even when only some of the photos have the label.
+    public var hasDifferentLabels = false
     public var keywords: [String] = []
 
     public init() {}
@@ -395,11 +398,13 @@ public final class Catalog: @unchecked Sendable {
             let count = try reader.queryOne(
                 """
                 SELECT count(*), CASE WHEN min(rating) = max(rating) THEN min(rating) END,
-                    CASE WHEN count(label) = count(*) AND min(label) = max(label) THEN min(label) END
+                    CASE WHEN count(label) = count(*) AND min(label) = max(label) THEN min(label) END,
+                    min(rating) < max(rating), count(label) > 0 AND (count(label) < count(*) OR min(label) < max(label))
                 FROM photos WHERE id \(condition)
                 """, parameters
             ) { row in
                 (values.rating, values.label) = (row.optionalInt(1), row.optionalString(2))
+                (values.hasDifferentRatings, values.hasDifferentLabels) = (row.bool(3), row.bool(4))
                 return row.int(0)
             }
             let keywords = try reader.query(
