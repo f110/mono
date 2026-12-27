@@ -414,13 +414,14 @@ final class GridTest: ScenarioTestCase {
 
     // MARK: Group
 
-    /// The names of the groups and the photos on the screen from the top.
+    /// The names of the groups and the photos on the screen from the top. It is empty until all photos on the screen are loaded.
     private var visibleGroups: [String] {
         guard let grid = try? driver.grid else { return [] }
         let headers = grid.visibleSupplementaryViews(ofKind: NSCollectionView.elementKindSectionHeader).map { view in
             (frame: view.frame, text: "[\((view.subviews.first as? NSTextField)?.stringValue ?? "")]")
         }
         let photos = grid.visibleItems().map { (frame: $0.view.frame, text: $0.view.accessibilityIdentifier().replacingOccurrences(of: "photo-", with: "")) }
+        guard photos.allSatisfy({ !$0.text.isEmpty }) else { return [] }
         return (headers + photos).sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }.map(\.text)
     }
 
