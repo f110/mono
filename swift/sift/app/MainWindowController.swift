@@ -267,7 +267,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.label = "スマートアルバムとして保存"
             item.toolTip = item.label
-            item.image = NSImage(systemSymbolName: "plus.rectangle.on.folder", accessibilityDescription: item.label)
+            item.image = NSImage(systemSymbolName: "rectangle.stack.badge.plus", accessibilityDescription: item.label)
             item.action = #selector(PhotoActions.saveSmartAlbum(_:))
             return item
         case .search:
