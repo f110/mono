@@ -643,6 +643,32 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try photo("a.NEF").values, SidecarValues())
     }
 
+    func testEditWhileExternalChangeOfSidecarIsStored() async throws {
+        // Reading them takes enough time to begin the transaction before they are stored.
+        for index in 0..<200 {
+            try fixture.write("\(index).NEF") { $0.iso = 100 + index }
+        }
+        try await addDisk()
+        let ids = try fixture.photos().map(\.id)
+        try fixture.reopen()
+        for index in 0..<200 {
+            try Sidecar.write([SidecarEdit(rating: 4)], to: fixture.disk.appendingPathComponent("\(index).NEF.xmp"))
+        }
+
+        let events = library.events()
+        try library.start()
+        for await event in events {
+            if case .progress(.working(.importing, _, _)) = event { break }
+        }
+        try library.catalog.transaction {
+            Thread.sleep(forTimeInterval: 0.5)
+            try library.edit(ids, SidecarEdit(rating: 1))
+            library.stop(waitsForBatch: false)
+        }
+        await library.waitUntilIdle()
+        XCTAssertEqual(Set(try fixture.photos().map(\.values.rating)), [1])
+    }
+
     func testBrokenSidecarIsNotOverwritten() async throws {
         try fixture.write("a.NEF")
         let url = fixture.disk.appendingPathComponent("a.NEF.xmp")

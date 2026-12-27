@@ -490,10 +490,10 @@ public final class Library: Sendable {
             let ids = try userStore.database.transaction {
                 try loaded.map { try userStore.fileID(at: $0.location) }
             }
-            let hasPendingWrites = try userStore.pendingWriteCount() > 0
             let isStored = try catalog.transaction {
                 // The folder may have been removed while the files were read.
                 guard try isRegistered(scan) else { return false }
+                let hasPendingWrites = try userStore.pendingWriteCount() > 0
                 var directories: Set<String> = []
                 for (id, var file) in zip(ids, loaded) {
                     file.state.id = id
