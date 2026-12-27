@@ -851,6 +851,30 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(try imageFrame().maxY, view.safeAreaRect.maxY, accuracy: 1)
     }
 
+    func testEnlargedPhotoIsDecodedInOriginalSize() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let width = Int(max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor) + 1000
+        driver = try Driver { fixture in
+            try fixture.write("a.JPG") { ($0.width, $0.height) = (width, width / 2) }
+            try fixture.write("b.NEF") { ($0.width, $0.height, $0.dateTime) = (width, width / 2, "2025:01:01 00:00:00") }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["a.JPG", "b.NEF"])
+        try driver.wait("the photos are not indexed") { driver.model.progress == .idle }
+        driver.click(try driver.position(of: "a.JPG"), count: 2)
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "\(width - 1000)x\(width / 2 - 500)" }
+
+        try driver.press("zoom-actual")
+        try driver.wait("the original image is not shown") { driver.element("viewer")?.value == "\(width)x\(width / 2)" }
+        XCTAssertEqual(try imageFrame().width, CGFloat(width) / driver.window.backingScaleFactor)
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the original image of the next photo is not shown") {
+            driver.element("viewer")?.label == "b.NEF" && driver.element("viewer")?.value == "\(width)x\(width / 2)"
+        }
+        try driver.press("zoom-fit")
+        try driver.wait("the preview is not shown again") { driver.element("viewer")?.value == "\(width - 1000)x\(width / 2 - 500)" }
+    }
+
     func testZoomByMouseInNarrowWindow() throws {
         try launch()
         driver.window.setContentSize(driver.window.minSize)

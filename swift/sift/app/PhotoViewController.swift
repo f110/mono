@@ -54,6 +54,12 @@ final class PhotoViewController: NSViewController {
     private let overlayField = OverlayField(labelWithString: "")
     private var shownPhoto: Photo?
     private var originalSize: CGSize?
+    /// The image in the size of the screen. It is the thumbnail until the image is decoded.
+    private var preview: CGImage?
+    private var isPreviewDecoded = false
+    /// The image in the original size. It is loaded when the preview is too small for the zoom.
+    private var original: CGImage?
+    private var isOriginalRequested = false
     /// The position in the photo which is shown at the center of the view. The size of the photo is 1.
     private var center = CGPoint(x: 0.5, y: 0.5)
     private var isZoomingByScroll = false
@@ -126,6 +132,7 @@ final class PhotoViewController: NSViewController {
         let bounds = view.safeAreaRect
         guard let size = originalSize, !bounds.isEmpty else {
             imageLayer.frame = bounds
+            updateImage()
             return
         }
         let pixels = view.window?.backingScaleFactor ?? 2
@@ -143,6 +150,33 @@ final class PhotoViewController: NSViewController {
         imageLayer.frame = CGRect(
             x: ((bounds.midX - width * center.x) * pixels).rounded() / pixels, y: ((bounds.midY - height * center.y) * pixels).rounded() / pixels,
             width: width, height: height)
+        updateImage()
+    }
+
+    private func updateImage() {
+        guard let preview else {
+            imageLayer.contents = nil
+            view.setAccessibilityValue("loading")
+            return
+        }
+        let shownSize = max(imageLayer.frame.width, imageLayer.frame.height) * (view.window?.backingScaleFactor ?? 2)
+        let isEnlarged = shownSize > CGFloat(maxPixelSize)
+        // The original image would be jagged when it is shrunk.
+        let image = isEnlarged ? original ?? preview : preview
+        if imageLayer.contents as AnyObject? !== image {
+            imageLayer.contents = image
+        }
+        view.setAccessibilityValue(image === original || isPreviewDecoded ? "\(image.width)x\(image.height)" : "thumbnail")
+
+        guard isEnlarged, !isOriginalRequested, let photo = shownPhoto, let size = originalSize,
+            max(size.width, size.height) > CGFloat(maxPixelSize)
+        else { return }
+        isOriginalRequested = true
+        loader.loadOriginal(of: photo, maxPixelSize: maxPixelSize) { [weak self] image in
+            guard let self, shownPhoto?.id == photo.id else { return }
+            original = image
+            updateImage()
+        }
     }
 
     private func move(by distance: CGSize) {
@@ -178,7 +212,8 @@ final class PhotoViewController: NSViewController {
         guard id != shownPhoto?.id else { return }
         guard let id, let index = model.ids.firstIndex(of: id) else {
             shownPhoto = nil
-            imageLayer.contents = nil
+            clearImages()
+            updateImage()
             center = CGPoint(x: 0.5, y: 0.5)
             view.setAccessibilityLabel(nil)
             return
@@ -187,24 +222,27 @@ final class PhotoViewController: NSViewController {
         let neighbors = [index, index + 1, index - 1, index + 2].filter(model.ids.indices.contains).map { model.ids[$0] }
         guard let photos = try? model.library.catalog.photos(neighbors), let photo = photos.first, photo.id == id else { return }
         shownPhoto = photo
+        clearImages()
         originalSize = ImageLoader.originalSize(of: photo, maxPixelSize: maxPixelSize)
         layoutImage()
         updateOverlay(model.infoOverlay)
         view.setAccessibilityLabel(photo.name)
         loader.cancelPendingPreviews()
-        var isLoaded = false
         loader.loadPreview(of: photo, maxPixelSize: maxPixelSize) { [weak self] image in
             guard let self, shownPhoto?.id == id else { return }
-            isLoaded = true
-            imageLayer.contents = image
-            view.setAccessibilityValue("\(image.width)x\(image.height)")
+            (preview, isPreviewDecoded) = (image, true)
+            updateImage()
         }
-        if !isLoaded {
-            // The thumbnail is shown until the preview is decoded.
-            imageLayer.contents = ImageLoader.storedPreview(of: photo, maxPixelSize: maxPixelSize, library: model.library)
-            view.setAccessibilityValue(imageLayer.contents == nil ? "loading" : "thumbnail")
+        if preview == nil {
+            preview = ImageLoader.storedPreview(of: photo, maxPixelSize: maxPixelSize, library: model.library)
+            updateImage()
         }
         loader.prefetchPreviews(of: Array(photos.dropFirst()), maxPixelSize: maxPixelSize)
+    }
+
+    private func clearImages() {
+        (preview, original) = (nil, nil)
+        (isPreviewDecoded, isOriginalRequested) = (false, false)
     }
 
     private func updateOverlay(_ overlay: BrowserModel.InfoOverlay) {

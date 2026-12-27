@@ -92,20 +92,39 @@ final class ImageLoader {
             }
         }
         let operation = BlockOperation {
-            let urls = [companion.flatMap { url?.deletingLastPathComponent().appendingPathComponent($0.name) }, url].compactMap { $0 }
-            let image = urls.lazy.compactMap { try? ImageFile(url: $0)?.preview(maxPixelSize: maxPixelSize) }.first
+            let image = Self.decode(url, companion: companion, maxPixelSize: maxPixelSize)
             completion(image ?? Self.storedPreview(of: photo, maxPixelSize: maxPixelSize, library: library))
         }
         requests[key] = Request(operation: operation, handlers: [handler])
         previewQueue.addOperation(operation)
     }
 
+    /// Passes the image in the original size of the file which is used by `loadPreview`. The handler isn't called when the file can't be read.
+    /// The image isn't kept in the memory because it is much larger than the preview.
+    func loadOriginal(of photo: Photo, maxPixelSize: Int, handler: @escaping (CGImage) -> Void) {
+        guard let url = library.url(of: photo), let size = Self.originalSize(of: photo, maxPixelSize: maxPixelSize) else { return }
+        let companion = photo.companion(for: maxPixelSize)
+        let completion = MainActorHandler { handler($0) }
+        previewQueue.addOperation {
+            guard let image = Self.decode(url, companion: companion, maxPixelSize: Int(max(size.width, size.height))) else { return }
+            completion(image)
+        }
+    }
+
+    private nonisolated static func decode(_ url: URL?, companion: Photo.Companion?, maxPixelSize: Int) -> CGImage? {
+        // The first element of the lazy sequence would be decoded twice.
+        for case let url? in [companion.flatMap({ url?.deletingLastPathComponent().appendingPathComponent($0.name) }), url] {
+            if let image = try? ImageFile(url: url)?.preview(maxPixelSize: maxPixelSize) { return image }
+        }
+        return nil
+    }
+
     /// Returns the largest thumbnail of the file which is used by `loadPreview`.
     nonisolated static func storedPreview(of photo: Photo, maxPixelSize: Int, library: Library) -> CGImage? {
-        [photo.companion(for: maxPixelSize)?.contentHash, photo.contentHash].lazy
-            .compactMap { $0 }
-            .compactMap { library.thumbnails.image(for: $0, size: .large) }
-            .first
+        for case let hash? in [photo.companion(for: maxPixelSize)?.contentHash, photo.contentHash] {
+            if let image = library.thumbnails.image(for: hash, size: .large) { return image }
+        }
+        return nil
     }
 
     /// Returns the original size of the file which is used by `loadPreview`. It is nil when the size isn't known.
