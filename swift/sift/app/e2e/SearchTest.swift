@@ -210,6 +210,9 @@ final class SearchTest: ScenarioTestCase {
         try driver.press("facet-keyword-旅行|札幌")
         try driver.waitForNames(["tele.NEF"])
         XCTAssertEqual(try driver.find("conditions").value, "キーワード: 旅行 › 札幌")
+        XCTAssertTrue(try driver.find("facet-keyword-旅行").isMixed)
+        XCTAssertFalse(try driver.find("facet-keyword-旅行|京都").isMixed)
+        driver.attachScreenshot("keyword-mixed")
 
         try driver.press("expand-keyword-旅行")
         try driver.wait("the parent isn't collapsed") { driver.element("facet-keyword-旅行|京都") == nil }
@@ -217,6 +220,7 @@ final class SearchTest: ScenarioTestCase {
         for keyword in ["旅行|京都|東寺", "旅行|奈良|東大寺"] {
             driver.model.query.facets[.keyword] = [keyword]
             try driver.wait("\(keyword) is not shown") { driver.element("facet-keyword-\(keyword)")?.isOn == true }
+            XCTAssertTrue(try driver.find("facet-keyword-旅行").isMixed)
         }
     }
 
@@ -242,7 +246,16 @@ final class SearchTest: ScenarioTestCase {
         try driver.press("period-2025/06")
         try driver.wait("the month isn't selected") { driver.element("capturedAt-max")?.value == "2025/06/30" }
         XCTAssertEqual(try driver.find("capturedAt-min").value, "2025/06/01")
-        XCTAssertFalse(try driver.find("period-2025").isOn)
+        XCTAssertTrue(try driver.find("period-2025").isMixed)
+        XCTAssertFalse(try driver.find("period-2026").isMixed)
+        driver.attachScreenshot("period-mixed")
+        // The mixed year is selected by the click instead of the month.
+        let year = driver.window.convertFromScreen(try driver.find("period-2025").frame)
+        driver.click(NSPoint(x: year.minX + 7, y: year.midY))
+        try driver.wait("the year isn't selected") { driver.element("capturedAt-max")?.value == "2025/12/31" }
+        XCTAssertTrue(try driver.find("period-2025").isOn)
+        try driver.press("period-2025/06")
+        try driver.wait("the month isn't selected again") { driver.element("capturedAt-max")?.value == "2025/06/30" }
         try driver.press("period-2025/06")
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
         XCTAssertTrue(driver.model.query.isEmpty)

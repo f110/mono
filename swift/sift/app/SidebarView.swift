@@ -277,8 +277,12 @@ private struct PeriodSection: View {
 
     private func toggle(_ period: String, title: String, count: Int) -> some View {
         let filter = ValueFilter.range(.capturedAt, Format.bounds(ofPeriod: period))
-        return CountToggle(title: title, count: count, isOn: Binding(get: { model.query.contains(filter) }, set: { _ in model.query.toggle(filter) }))
-            .accessibilityIdentifier("period-\(period)")
+        let selected = Format.period(of: model.query.ranges[.capturedAt])
+        return CountToggle(
+            title: title, count: count, isMixed: selected != period && selected?.hasPrefix(period) == true,
+            isOn: Binding(get: { model.query.contains(filter) }, set: { _ in model.query.toggle(filter) })
+        )
+        .accessibilityIdentifier("period-\(period)")
     }
 
     /// The months of the photos. The selected period is always shown to be able to clear it even if it has no photo.
@@ -335,8 +339,10 @@ private struct FacetSection: View {
 
     private func toggle(_ value: FacetValue) -> some View {
         let title = facet == .keyword ? KeywordPath.name(of: value.value) : Format.title(of: value.value, in: facet)
+        let hasSelectedChild = facet == .keyword && model.query.facets[facet]?.contains { KeywordPath.ancestors(of: $0).contains(value.value) } == true
         return CountToggle(
             title: title, count: value.count, color: facet == .label ? Format.color(ofLabel: value.value) : nil,
+            isMixed: hasSelectedChild && !isSelected(value),
             isOn: Binding(get: { isSelected(value) }, set: { _ in model.toggle(value.value, of: facet) })
         )
         .accessibilityIdentifier("facet-\(facet.rawValue)-\(value.value)")
@@ -404,10 +410,13 @@ private struct CountToggle: View {
     let title: String
     let count: Int
     var color: NSColor?
+    /// Whether only some of the children are selected.
+    var isMixed = false
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) {
+        // The toggle is mixed when the sources differ. All of them are turned on by the click.
+        Toggle(sources: isMixed ? [$isOn, .constant(true)] : [$isOn], isOn: \.self) {
             HStack {
                 if let color {
                     Circle().fill(Color(nsColor: color)).frame(width: 8, height: 8)

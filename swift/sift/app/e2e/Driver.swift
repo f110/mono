@@ -547,6 +547,7 @@ struct Element {
     /// The text or the state of the element.
     var value: String? { attribute(kAXValueAttribute).map { "\($0)" } }
     var isOn: Bool { value == "1" }
+    var isMixed: Bool { value == "2" }
     var isEnabled: Bool { attribute(kAXEnabledAttribute) as? Bool == true }
 
     /// The frame in the coordinates of AppKit.
