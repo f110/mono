@@ -799,6 +799,11 @@ final class GridTest: ScenarioTestCase {
         try waitForZoom("the photo doesn't fit") { $0 == fit }
         let (frame, bounds) = (try imageFrame(), try imageView().safeAreaRect)
         XCTAssertEqual(max(frame.width / bounds.width, frame.height / bounds.height), 1, accuracy: 0.001)
+
+        try driver.press("zoom-actual")
+        try waitForZoom("the photo isn't shown in the actual size") { $0 == 100 }
+        driver.key("0", code: 29, modifiers: .command)
+        try waitForZoom("the photo doesn't fit by the shortcut") { $0 == fit }
         driver.key("\u{1b}", code: 53)
         try driver.wait("the zoom is shown over the grid") { driver.element("zoom") == nil && driver.element("zoom-percentage") == nil }
     }

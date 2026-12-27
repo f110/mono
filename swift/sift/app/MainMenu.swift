@@ -93,7 +93,7 @@ enum MainMenu {
                 NSMenuItem(title: "写真を拡大", action: #selector(PhotoActions.zoomIn(_:)), keyEquivalent: "+"),
                 zoomInWithoutShift,
                 NSMenuItem(title: "写真を縮小", action: #selector(PhotoActions.zoomOut(_:)), keyEquivalent: "-"),
-                NSMenuItem(title: "画面にフィット", action: #selector(PhotoActions.zoomToFit(_:)), keyEquivalent: ""),
+                NSMenuItem(title: "画面にフィット", action: #selector(PhotoActions.zoomToFit(_:)), keyEquivalent: "0"),
                 NSMenuItem(title: "等倍", action: #selector(PhotoActions.zoomToActualSize(_:)), keyEquivalent: ""),
                 .separator(),
                 NSMenuItem(title: "サイドバーを表示/隠す", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: ""),
@@ -164,7 +164,7 @@ enum MainMenu {
             to: menu, title: "レーティング",
             [0, 1, 2, 3, 4, 5, -1].map { rating in
                 let item = NSMenuItem(
-                    title: Format.title(ofRating: rating), action: #selector(PhotoActions.setRating(_:)), keyEquivalent: rating < 0 ? "" : "\(rating)")
+                    title: Format.title(ofRating: rating), action: #selector(PhotoActions.setRating(_:)), keyEquivalent: rating > 0 ? "\(rating)" : "")
                 item.tag = rating
                 return item
             })
