@@ -604,6 +604,26 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try library.userStore.pendingWriteCount(), 0)
     }
 
+    func testEditWhileCatalogIsUpdatedAfterWriting() async throws {
+        try fixture.write("a.NEF")
+        try await addDisk()
+        let id = try photo("a.NEF").id
+        try library.catalog.transaction {
+            try library.edit([id], SidecarEdit(rating: 4))
+            let deadline = Date().addingTimeInterval(20)
+            while try library.userStore.pendingWriteCount() > 0, Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+            try library.edit([id], SidecarEdit(rating: 1))
+            library.stop(waitsForBatch: false)
+        }
+        await library.waitUntilIdle()
+        XCTAssertEqual(try sidecar("a.NEF").rating, 4)
+        XCTAssertEqual(try library.userStore.pendingWriteCount(), 1)
+        XCTAssertEqual(try photo("a.NEF").values.rating, 1)
+    }
+
     func testExternalChangeOfSidecarWins() async throws {
         try fixture.write("a.NEF")
         try await addDisk()

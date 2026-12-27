@@ -727,10 +727,10 @@ public final class Library: Sendable {
                 let attributes = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
                 var values = try Sidecar(data: data).values
                 try userStore.removePendingWrites(writes)
-                for write in try userStore.pendingWrites(of: id) {
-                    values = write.edit.apply(to: values)
-                }
                 try catalog.transaction {
+                    for write in try userStore.pendingWrites(of: id) {
+                        values = write.edit.apply(to: values)
+                    }
                     try catalog.setSidecar(
                         Catalog.FileState(
                             id: id, size: 0, modifiedAt: 0, sidecarSize: attributes?.fileSize,
