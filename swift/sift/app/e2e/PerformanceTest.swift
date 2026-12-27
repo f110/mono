@@ -36,7 +36,12 @@ final class PerformanceTest: ScenarioTestCase {
         try launchLargeLibrary()
         let grid = try driver.grid
         let scrollView = try XCTUnwrap(grid.enclosingScrollView)
-        for (name, distance) in [("scroll", 60.0), ("fast scroll", 1500)] {
+        for (name, distance, isGrouped) in [
+            ("scroll", 60.0, false), ("fast scroll", 1500, false), ("scroll of groups", 60, true), ("fast scroll of groups", 1500, true),
+        ] {
+            driver.model.isGrouped = isGrouped
+            try driver.wait("the grouping doesn't change") { driver.model.groups.isEmpty != isGrouped }
+            driver.pump(0.2)
             let times = (0..<200).map { _ in
                 let time = ContinuousClock().measure {
                     scrollView.contentView.scroll(to: NSPoint(x: 0, y: scrollView.contentView.bounds.minY + distance))

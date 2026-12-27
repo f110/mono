@@ -13,6 +13,7 @@ public struct AppConfiguration {
     static let modeKey = "mode"
     static let orderKey = "order"
     static let thumbnailWidthKey = "thumbnailWidth"
+    static let groupedKey = "grouped"
     static let googleClientIDKey = "googleClientID"
     static let albumTemplateKey = "albumTemplate"
     static let uploadIconKey = "uploadIcon"

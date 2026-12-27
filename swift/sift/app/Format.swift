@@ -91,6 +91,19 @@ enum Format {
         }
     }
 
+    static func title(ofGroup value: String?, by key: PhotoOrder.Key) -> String {
+        guard let value else { return "なし" }
+        switch key {
+        case .capturedAt: return "\(value.prefix(4))年\(Int(value.suffix(2)) ?? 0)月"
+        case .focalLength: return "\(number(Double(value) ?? 0)) mm"
+        case .aperture: return "f/\(number(Double(value) ?? 0))"
+        case .shutterSpeed: return shutterSpeed(Double(value) ?? 0)
+        case .iso: return "ISO \(value)"
+        case .rating: return title(ofRating: Int(value) ?? 0)
+        case .fileName, .body, .lens, .sunAltitude: return value
+        }
+    }
+
     static func title(of location: SearchQuery.LocationFilter, isInRegion: Bool) -> String {
         switch location {
         case .any: isInRegion ? "地図の範囲内" : "すべて"

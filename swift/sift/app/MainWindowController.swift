@@ -75,6 +75,10 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         trackChanges {
             defaults.set(try? JSONEncoder().encode(model.order), forKey: AppConfiguration.orderKey)
         }
+        model.isGrouped = defaults.bool(forKey: AppConfiguration.groupedKey)
+        trackChanges {
+            defaults.set(model.isGrouped, forKey: AppConfiguration.groupedKey)
+        }
 
         let split = NSSplitViewController()
         let sidebarController = NSHostingController(rootView: SidebarView(model: model))
@@ -290,7 +294,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     // MARK: NSToolbarDelegate
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .space, .order, .space, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
+        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .space, .order, .space, .group, .space, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
     }
 
     public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -303,6 +307,8 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             return hostingItem(identifier, "表示", ModePicker(model: model))
         case .order:
             return hostingItem(identifier, "並べ替え", OrderPicker(model: model))
+        case .group:
+            return hostingItem(identifier, "グループに分ける", GroupToggle(model: model))
         case .thumbnailWidth:
             return hostingItem(identifier, "サムネイルの大きさ", ThumbnailWidthSlider(model: model))
         case .saveAlbum:
@@ -342,6 +348,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
 extension NSToolbarItem.Identifier {
     fileprivate static let mode = Self("mode")
     fileprivate static let order = Self("order")
+    fileprivate static let group = Self("group")
     fileprivate static let thumbnailWidth = Self("thumbnailWidth")
     fileprivate static let saveAlbum = Self("saveAlbum")
     fileprivate static let search = Self("search")
@@ -383,6 +390,19 @@ private struct OrderPicker: View {
         }
         .fixedSize()
         .accessibilityIdentifier("order")
+    }
+}
+
+private struct GroupToggle: View {
+    @Bindable var model: BrowserModel
+
+    var body: some View {
+        Toggle("グループに分ける", systemImage: "square.grid.3x1.below.line.grid.1x2", isOn: $model.isGrouped)
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .help("グループに分ける")
+            .disabled(!model.order.key.isGroupable)
+            .accessibilityIdentifier("group")
     }
 }
 

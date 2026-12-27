@@ -7,47 +7,84 @@ import SwiftUI
 /// The layout of the cells with the same size. The position is calculated from the index, so that it doesn't depend on the number of the photos.
 final class GridLayout: NSCollectionViewLayout {
     static let spacing = 8.0
+    private static let headerHeight = 40.0
 
-    /// The vertical position which doesn't depend on the size of the cells. The fraction is the ratio to the height of the row.
+    /// The vertical position which doesn't depend on the size of the cells. The fraction is the ratio to the height of the row. It is negative in the
+    /// header of the group, and it is the ratio to the height of the header then.
     struct Anchor {
         let index: Int
         let fraction: Double
     }
 
+    private struct Group {
+        let range: Range<Int>
+        /// The position of the first row.
+        let y: Double
+        let rows: Int
+    }
+
     var itemWidth = 180.0 {
         didSet { if itemWidth != oldValue { invalidateLayout() } }
     }
+    /// The numbers of the photos in the groups. The photos aren't grouped when it is empty.
+    var groupCounts: [Int] = [] {
+        didSet { if groupCounts != oldValue { invalidateLayout() } }
+    }
 
-    private(set) var columns = 1
+    private var columns = 1
     private var itemSize = NSSize.zero
-    private var count = 0
     private var width = 0.0
+    /// All photos are in one group without the header when the photos aren't grouped.
+    private var groups: [Group] = []
+    private var headerHeight = 0.0
+
+    private var rowHeight: Double { itemSize.height + Self.spacing }
 
     override func prepare() {
         guard let collectionView else { return }
         width = Double((collectionView.enclosingScrollView?.contentSize ?? collectionView.bounds.size).width)
-        count = collectionView.numberOfSections > 0 ? collectionView.numberOfItems(inSection: 0) : 0
         columns = max(1, Int((width - Self.spacing) / (itemWidth + Self.spacing)))
         let actualWidth = ((width - Self.spacing) / Double(columns) - Self.spacing).rounded(.down)
         itemSize = NSSize(width: actualWidth, height: (actualWidth * 0.75).rounded() + PhotoCell.captionHeight)
+        headerHeight = groupCounts.isEmpty ? 0 : Self.headerHeight
+        var (first, y) = (0, 0.0)
+        groups = (groupCounts.isEmpty ? [collectionView.numberOfSections > 0 ? collectionView.numberOfItems(inSection: 0) : 0] : groupCounts).map { count in
+            let group = Group(range: first..<first + count, y: y + headerHeight, rows: (count + columns - 1) / columns)
+            (first, y) = (group.range.upperBound, group.y + Double(group.rows) * rowHeight)
+            return group
+        }
     }
 
     override var collectionViewContentSize: NSSize {
-        let rows = (count + columns - 1) / columns
-        return NSSize(width: width, height: Double(rows) * (itemSize.height + Self.spacing) + Self.spacing)
+        NSSize(width: width, height: (groups.last.map { $0.y + Double($0.rows) * rowHeight } ?? 0) + Self.spacing)
     }
 
     override func layoutAttributesForElements(in rect: NSRect) -> [NSCollectionViewLayoutAttributes] {
-        guard count > 0, rect.maxY > 0 else { return [] }
-        let rowHeight = itemSize.height + Self.spacing
-        let first = max(0, Int((rect.minY - Self.spacing) / rowHeight)) * columns
-        let last = min(count, (Int(rect.maxY / rowHeight) + 1) * columns)
-        guard first < last else { return [] }
-        return (first..<last).map { attributes(at: $0) }
+        guard rect.maxY > 0 else { return [] }
+        var result: [NSCollectionViewLayoutAttributes] = []
+        for (number, group) in groups.enumerated() {
+            let (minY, maxY) = (rect.minY - Self.spacing - group.y, rect.maxY - group.y)
+            guard maxY > -headerHeight, minY < Double(group.rows) * rowHeight else { continue }
+            if headerHeight > 0 {
+                result.append(headerAttributes(at: number))
+            }
+            let first = max(0, Int(minY / rowHeight)) * columns
+            let last = min(group.range.count, (Int(maxY / rowHeight) + 1) * columns)
+            if first < last {
+                result += (first..<last).map { attributes(at: group.range.lowerBound + $0, in: group) }
+            }
+        }
+        return result
     }
 
     override func layoutAttributesForItem(at indexPath: IndexPath) -> NSCollectionViewLayoutAttributes? {
-        indexPath.item < count ? attributes(at: indexPath.item) : nil
+        group(of: indexPath.item).map { attributes(at: indexPath.item, in: $0) }
+    }
+
+    override func layoutAttributesForSupplementaryView(
+        ofKind elementKind: NSCollectionView.SupplementaryElementKind, at indexPath: IndexPath
+    ) -> NSCollectionViewLayoutAttributes? {
+        headerHeight > 0 && groups.indices.contains(indexPath.item) ? headerAttributes(at: indexPath.item) : nil
     }
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
@@ -56,20 +93,95 @@ final class GridLayout: NSCollectionViewLayout {
 
     /// Returns the anchor of the first photo in the row at the position.
     func anchor(at y: Double) -> Anchor {
-        let row = max(0, y) / (itemSize.height + Self.spacing)
-        return Anchor(index: Int(row) * columns, fraction: row - row.rounded(.down))
+        let y = max(0, y)
+        guard let group = groups.last(where: { $0.y - headerHeight <= y }) else { return Anchor(index: 0, fraction: 0) }
+        guard y >= group.y else { return Anchor(index: group.range.lowerBound, fraction: (y - group.y) / headerHeight) }
+        let row = (y - group.y) / rowHeight
+        return Anchor(index: group.range.lowerBound + Int(row) * columns, fraction: row - row.rounded(.down))
     }
 
     func position(of anchor: Anchor) -> Double {
-        ((Double(anchor.index / columns) + anchor.fraction) * (itemSize.height + Self.spacing)).rounded()
+        guard let group = groups.last(where: { $0.range.lowerBound <= anchor.index }) else { return 0 }
+        let row = (anchor.index - group.range.lowerBound) / columns
+        return (group.y + Double(row) * rowHeight + anchor.fraction * (anchor.fraction < 0 ? headerHeight : rowHeight)).rounded()
     }
 
-    private func attributes(at index: Int) -> NSCollectionViewLayoutAttributes {
+    /// Returns the photo in the next row or the previous row. The rows of the other groups may be shorter, so that the photo isn't always in the same
+    /// column.
+    func neighbor(of index: Int, isBelow: Bool) -> Int? {
+        guard let number = groups.firstIndex(where: { $0.range.contains(index) }) else { return nil }
+        let range = groups[number].range
+        let target = index + (isBelow ? columns : -columns)
+        if range.contains(target) {
+            return target
+        }
+        let next = number + (isBelow ? 1 : -1)
+        guard groups.indices.contains(next) else { return nil }
+        let (row, column) = (index - range.lowerBound).quotientAndRemainder(dividingBy: columns)
+        if isBelow, row < groups[number].rows - 1 {
+            return range.upperBound - 1
+        }
+        return min(groups[next].range.lowerBound + (isBelow ? 0 : groups[next].rows - 1) * columns + column, groups[next].range.upperBound - 1)
+    }
+
+    /// Returns the frame of the photo with the space around it. The first row has the header too.
+    func outerFrame(of index: Int) -> NSRect? {
+        guard let group = group(of: index) else { return nil }
+        var frame = attributes(at: index, in: group).frame.insetBy(dx: 0, dy: -Self.spacing)
+        if index - group.range.lowerBound < columns {
+            frame.origin.y -= headerHeight
+            frame.size.height += headerHeight
+        }
+        return frame
+    }
+
+    private func group(of index: Int) -> Group? {
+        groups.first { $0.range.contains(index) }
+    }
+
+    private func attributes(at index: Int, in group: Group) -> NSCollectionViewLayoutAttributes {
         let result = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: index, section: 0))
+        let (row, column) = (index - group.range.lowerBound).quotientAndRemainder(dividingBy: columns)
         result.frame = NSRect(
-            x: Self.spacing + Double(index % columns) * (itemSize.width + Self.spacing),
-            y: Self.spacing + Double(index / columns) * (itemSize.height + Self.spacing), width: itemSize.width, height: itemSize.height)
+            x: Self.spacing + Double(column) * (itemSize.width + Self.spacing), y: Self.spacing + group.y + Double(row) * rowHeight, width: itemSize.width,
+            height: itemSize.height)
         return result
+    }
+
+    private func headerAttributes(at number: Int) -> NSCollectionViewLayoutAttributes {
+        let result = NSCollectionViewLayoutAttributes(
+            forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, with: IndexPath(item: number, section: 0))
+        result.frame = NSRect(
+            x: Self.spacing, y: Self.spacing + groups[number].y - headerHeight, width: width - Self.spacing * 2, height: headerHeight - Self.spacing)
+        return result
+    }
+}
+
+/// The name of the group above the photos.
+final class GroupHeader: NSView, NSCollectionViewElement {
+    static let identifier = NSUserInterfaceItemIdentifier("GroupHeader")
+
+    private let field = NSTextField(labelWithString: "")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        field.font = .systemFont(ofSize: 15, weight: .semibold)
+        field.lineBreakMode = .byTruncatingTail
+        addSubview(field)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layout() {
+        super.layout()
+        field.frame = NSRect(x: 4, y: 0, width: bounds.width - 8, height: 20)
+    }
+
+    func show(_ title: String) {
+        field.stringValue = title
+        field.setAccessibilityIdentifier("group-\(title)")
     }
 }
 
@@ -271,12 +383,13 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     private let configuration: AppConfiguration
     private let layout = GridLayout()
     private var ids: [Int64] = []
+    private var groups: [BrowserModel.Group] = []
     private var query = SearchQuery()
     /// The position from which the selection is extended.
     private var anchor = 0
     private var cursor = 0
-    /// The photo at the upper left when the size of the cells was changed. It is kept until the grid is scrolled because the photo may not be at the left
-    /// end anymore, so that the position would shift little by little while the slider is dragged.
+    /// The photo at the upper left when the size of the cells or the groups changed. It is kept until the grid is scrolled because the photo may not be at
+    /// the left end anymore, so that the position would shift little by little while the changes are repeated.
     private var scrollAnchor: GridLayout.Anchor?
     private var previewURLs: [URL] = []
 
@@ -294,6 +407,8 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     override func loadView() {
         collectionView.collectionViewLayout = layout
         collectionView.register(PhotoItem.self, forItemWithIdentifier: PhotoItem.identifier)
+        collectionView.register(
+            GroupHeader.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: GroupHeader.identifier)
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.isSelectable = true
@@ -330,18 +445,13 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
             guard let self else { return }
             _ = model.revision
             _ = model.showsUploadIcon
-            if layout.itemWidth != model.thumbnailWidth, let scrollView = collectionView.enclosingScrollView {
-                let clipView = scrollView.contentView
-                let anchor =
-                    scrollAnchor.flatMap { scrollOrigin(of: $0, in: clipView) == clipView.bounds.origin ? $0 : nil }
-                    ?? layout.anchor(at: clipView.bounds.minY + clipView.contentInsets.top)
+            if layout.itemWidth != model.thumbnailWidth, let clipView = collectionView.enclosingScrollView?.contentView {
+                let anchor = currentAnchor(in: clipView)
                 scrollAnchor = anchor
                 layout.itemWidth = model.thumbnailWidth
-                collectionView.layoutSubtreeIfNeeded()
-                clipView.scroll(to: scrollOrigin(of: anchor, in: clipView))
-                scrollView.reflectScrolledClipView(clipView)
+                scroll(to: anchor, in: clipView)
             }
-            update(model.ids, of: model.searchedQuery)
+            update(model.ids, model.groups, of: model.searchedQuery)
         }
         trackChanges { [weak self] in
             guard let self else { return }
@@ -349,22 +459,29 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         }
     }
 
-    private func update(_ newIDs: [Int64], of newQuery: SearchQuery) {
+    private func update(_ newIDs: [Int64], _ newGroups: [BrowserModel.Group], of newQuery: SearchQuery) {
         loader.invalidateThumbnails()
         if newQuery != query {
             query = newQuery
             collectionView.scroll(NSPoint(x: 0, y: -(collectionView.enclosingScrollView?.contentInsets.top ?? 0)))
         }
-        if newIDs == ids {
+        if newIDs == ids, newGroups == groups {
             for indexPath in collectionView.indexPathsForVisibleItems() {
                 (collectionView.item(at: indexPath) as? PhotoItem).map { load($0, at: indexPath) }
             }
             return
         }
         let ends = [anchor, cursor].map { ids.indices.contains($0) ? ids[$0] : nil }
+        // The same photo is kept at the top when only the groups changed. The first header has to appear at the top of the grid.
+        let clipView = collectionView.enclosingScrollView?.contentView
+        scrollAnchor = clipView.flatMap { newIDs == ids && $0.bounds.minY + $0.contentInsets.top > 0 ? currentAnchor(in: $0) : nil }
         ids = newIDs
-        scrollAnchor = nil
+        groups = newGroups
+        layout.groupCounts = groups.map(\.count)
         collectionView.reloadData()
+        if let scrollAnchor, let clipView {
+            scroll(to: scrollAnchor, in: clipView)
+        }
         // The grid isn't scrolled because the selection doesn't change.
         let indexPaths = indexPaths(of: model.selection)
         collectionView.selectionIndexPaths = indexPaths
@@ -373,6 +490,19 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         let isForward = anchor <= cursor
         anchor = ends[0].flatMap(ids.firstIndex(of:)) ?? (isForward ? first : last)
         cursor = ends[1].flatMap(ids.firstIndex(of:)) ?? (isForward ? last : first)
+    }
+
+    private func currentAnchor(in clipView: NSClipView) -> GridLayout.Anchor {
+        if let scrollAnchor, scrollOrigin(of: scrollAnchor, in: clipView) == clipView.bounds.origin {
+            return scrollAnchor
+        }
+        return layout.anchor(at: clipView.bounds.minY + clipView.contentInsets.top)
+    }
+
+    private func scroll(to anchor: GridLayout.Anchor, in clipView: NSClipView) {
+        collectionView.layoutSubtreeIfNeeded()
+        clipView.scroll(to: scrollOrigin(of: anchor, in: clipView))
+        clipView.enclosingScrollView?.reflectScrolledClipView(clipView)
     }
 
     private func scrollOrigin(of anchor: GridLayout.Anchor, in clipView: NSClipView) -> NSPoint {
@@ -410,8 +540,8 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
     }
 
     private func scrollToVisible(_ index: Int) {
-        guard let frame = layout.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame else { return }
-        collectionView.scrollToVisible(frame.insetBy(dx: 0, dy: -GridLayout.spacing))
+        guard let frame = layout.outerFrame(of: index) else { return }
+        collectionView.scrollToVisible(frame)
     }
 
     private func selectionDidChange() {
@@ -428,8 +558,8 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
 
     private func move(columns: Int, rows: Int, extends: Bool) {
         guard !ids.isEmpty else { return }
-        let next = collectionView.selectionIndexPaths.isEmpty ? 0 : cursor + columns + rows * layout.columns
-        guard ids.indices.contains(next) else { return }
+        let next = collectionView.selectionIndexPaths.isEmpty ? 0 : rows == 0 ? cursor + columns : layout.neighbor(of: cursor, isBelow: rows > 0)
+        guard let next, ids.indices.contains(next) else { return }
         if extends {
             extendSelection(to: next)
         } else {
@@ -475,6 +605,14 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         let item = collectionView.makeItem(withIdentifier: PhotoItem.identifier, for: indexPath) as! PhotoItem
         load(item, at: indexPath)
         return item
+    }
+
+    func collectionView(
+        _ collectionView: NSCollectionView, viewForSupplementaryElementOfKind kind: NSCollectionView.SupplementaryElementKind, at indexPath: IndexPath
+    ) -> NSView {
+        let header = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: GroupHeader.identifier, for: indexPath) as! GroupHeader
+        header.show(groups[indexPath.item].title)
+        return header
     }
 
     // MARK: NSCollectionViewDelegate

@@ -74,6 +74,16 @@ final class FormatTest: XCTestCase {
         XCTAssertEqual(["Red", "Custom"].map(Format.title(ofLabel:)), ["レッド", "Custom"])
     }
 
+    func testTitleOfGroup() {
+        for (value, key, title) in [
+            ("2026/06", .capturedAt, "2026年6月"), ("2025/12", .capturedAt, "2025年12月"), ("26.0", .focalLength, "26 mm"), ("2.8", .aperture, "f/2.8"),
+            ("0.004", .shutterSpeed, "1/250"), ("2.0", .shutterSpeed, "2\""), ("12800", .iso, "ISO 12800"), ("0", .rating, "レーティングなし"),
+            ("3", .rating, "★★★"), ("-1", .rating, "除外"), ("NIKON Z 9", .body, "NIKON Z 9"), (nil, .lens, "なし"), (nil, .capturedAt, "なし"),
+        ] as [(String?, PhotoOrder.Key, String)] {
+            XCTAssertEqual(Format.title(ofGroup: value, by: key), title)
+        }
+    }
+
     func testConditions() throws {
         let day = Format.day(of: try XCTUnwrap(Format.parseDate("2026/03/04", end: false)))
         let cases: [(expected: [String], change: (inout SearchQuery) -> Void)] = [

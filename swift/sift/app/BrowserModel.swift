@@ -67,6 +67,12 @@ public final class BrowserModel {
         }
     }
 
+    /// The photos which are next to each other in the grid under the same title.
+    public struct Group: Hashable, Sendable {
+        public let title: String
+        public var count: Int
+    }
+
     public let library: Library
 
     public var query = SearchQuery() {
@@ -77,6 +83,10 @@ public final class BrowserModel {
     public var order = PhotoOrder() {
         didSet { if order != oldValue { search() } }
     }
+    /// Whether the photos are grouped by the item of the order.
+    public var isGrouped = false {
+        didSet { if isGrouped != oldValue { search() } }
+    }
     public var mode = Mode.grid
     /// Width of the cell of the grid.
     public var thumbnailWidth = 180.0
@@ -86,6 +96,8 @@ public final class BrowserModel {
 
     /// IDs of the photos which match the query.
     public private(set) var ids: [Int64] = []
+    /// The groups in the order of the IDs. It is empty when the photos aren't grouped.
+    public private(set) var groups: [Group] = []
     /// The query which the IDs are the result of. It is behind the query while the photos are searched.
     public private(set) var searchedQuery = SearchQuery()
     /// It changes when the photos may have to be drawn again.
@@ -170,13 +182,29 @@ public final class BrowserModel {
     public func search() {
         searchTask?.cancel()
         let (catalog, query, order, openedID) = (library.catalog, query, order, openedID)
+        let isGrouped = isGrouped && order.key.isGroupable
         searchTask = Task {
             do {
-                let (ids, removedID) = try await Self.background {
-                    (try catalog.search(query, order: order), try openedID.flatMap { try catalog.photos([$0]).isEmpty ? $0 : nil })
+                let (ids, groups, removedID) = try await Self.background {
+                    var (ids, groups): ([Int64], [Group]) = ([], [])
+                    if isGrouped {
+                        for group in try catalog.groups(query, order: order) {
+                            ids += group.ids
+                            let title = Format.title(ofGroup: group.value, by: order.key)
+                            // The different values such as 1/250 and 1/251.2 may have the same title.
+                            if groups.last?.title == title {
+                                groups[groups.count - 1].count += group.ids.count
+                            } else {
+                                groups.append(Group(title: title, count: group.ids.count))
+                            }
+                        }
+                    } else {
+                        ids = try catalog.search(query, order: order)
+                    }
+                    return (ids, groups, try openedID.flatMap { try catalog.photos([$0]).isEmpty ? $0 : nil })
                 }
                 guard !Task.isCancelled else { return }
-                update(ids, of: query, removedID: removedID)
+                update(ids, groups, of: query, removedID: removedID)
                 async let months = Self.background { try catalog.months(in: query) }
                 let facets = try await withThrowingTaskGroup(of: (Facet, [FacetValue]).self) { group in
                     for facet in Facet.allCases {
@@ -198,13 +226,13 @@ public final class BrowserModel {
         }
     }
 
-    private func update(_ newIDs: [Int64], of newQuery: SearchQuery, removedID: Int64?) {
+    private func update(_ newIDs: [Int64], _ newGroups: [Group], of newQuery: SearchQuery, removedID: Int64?) {
         lazy var matched = Set(newIDs)
         if let openedID, !newIDs.contains(openedID) {
             let previous = ids[..<(ids.firstIndex(of: openedID) ?? openedPosition)].last { matched.contains($0) }
             openedPosition = previous.flatMap(newIDs.firstIndex(of:)).map { $0 + 1 } ?? 0
         }
-        ids = newIDs
+        (ids, groups) = (newIDs, newGroups)
         searchedQuery = newQuery
         revision += 1
         if !selection.isEmpty {

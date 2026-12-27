@@ -412,6 +412,182 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(driver.model.infoOverlay.rawValue, 0)
     }
 
+    // MARK: Group
+
+    /// The names of the groups and the photos on the screen from the top.
+    private var visibleGroups: [String] {
+        guard let grid = try? driver.grid else { return [] }
+        let headers = grid.visibleSupplementaryViews(ofKind: NSCollectionView.elementKindSectionHeader).map { view in
+            (frame: view.frame, text: "[\((view.subviews.first as? NSTextField)?.stringValue ?? "")]")
+        }
+        let photos = grid.visibleItems().map { (frame: $0.view.frame, text: $0.view.accessibilityIdentifier().replacingOccurrences(of: "photo-", with: "")) }
+        return (headers + photos).sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }.map(\.text)
+    }
+
+    private func waitForGroups(_ groups: [String], file: StaticString = #filePath, line: UInt = #line) throws {
+        try driver.wait("the groups are not \(groups)", timeout: 5, file: file, line: line) { visibleGroups == groups }
+    }
+
+    func testGroups() throws {
+        try launch()
+        func clickToggle() throws {
+            let frame = driver.window.convertFromScreen(try driver.find("group").frame)
+            driver.click(NSPoint(x: frame.midX, y: frame.midY))
+        }
+        try waitForGroups(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        try clickToggle()
+        try waitForGroups(["[2026年6月]", "tele.NEF", "[2026年1月]", "wide.NEF", "[2025年6月]", "night.JPG", "[2024年6月]", "old.JPG"])
+        driver.pump(0.3)
+        driver.attachScreenshot("groups-month")
+        for (key, groups) in [
+            ("ボディ", ["[NIKON Z 9]", "old.JPG", "wide.NEF", "tele.NEF", "[NIKON Z 8]", "night.JPG"]),
+            ("ISO", ["[ISO 12800]", "night.JPG", "[ISO 400]", "old.JPG", "wide.NEF", "tele.NEF"]),
+            ("レンズ", ["[Nikkor Z 600mm f/4 TC VR S]", "tele.NEF", "[Nikkor Z 24-70mm f/2.8 S]", "wide.NEF", "[なし]", "old.JPG", "night.JPG"]),
+        ] {
+            try driver.choose(key, from: "order")
+            // The order of the photos with the same value is the order of the import.
+            try driver.wait("the photos are not grouped by \(key)", timeout: 5) { visibleGroups.filter { $0.hasPrefix("[") } == groups.filter { $0.hasPrefix("[") } }
+            for (actual, expected) in zip(visibleGroups.split { $0.hasPrefix("[") }, groups.split { $0.hasPrefix("[") }) {
+                XCTAssertEqual(Set(actual), Set(expected), key)
+            }
+        }
+        driver.attachScreenshot("groups-lens")
+        // Almost every photo has the different value.
+        for key in ["ファイル名", "太陽の高度"] {
+            try driver.choose(key, from: "order")
+            try driver.wait("the photos are grouped by \(key)", timeout: 5) { visibleGroups.count == 4 }
+            XCTAssertEqual(try driver.find("group").isEnabled, false, key)
+        }
+        driver.attachScreenshot("groups-disabled")
+        try driver.choose("撮影日時", from: "order")
+        try driver.wait("the photos are not grouped again") { visibleGroups.first == "[2026年6月]" }
+        try clickToggle()
+        try waitForGroups(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+    }
+
+    func testGroupFollowsEdit() throws {
+        try launch()
+        try driver.press("group")
+        try driver.choose("レーティング", from: "order")
+        try driver.wait("the photos are not grouped", timeout: 5) { visibleGroups.first == "[レーティングなし]" && visibleGroups.count == 5 }
+        // The order of the photos doesn't change by the rating of the first photo.
+        let first = visibleGroups[1]
+        try select(first)
+        try driver.press("rating-3")
+        try driver.wait("the photo is not moved to the other group") { Array(visibleGroups.prefix(3)) == ["[★★★]", first, "[レーティングなし]"] }
+        XCTAssertEqual(selectedNames, [first])
+        XCTAssertEqual(try driver.grid.selectionIndexPaths, [IndexPath(item: 0, section: 0)])
+    }
+
+    func testGroupingIsRestored() throws {
+        try launch()
+        XCTAssertFalse(driver.model.isGrouped)
+        try driver.press("group")
+        driver.pump(0.1)
+        driver.relaunch()
+        try driver.wait("the photos are not grouped") { visibleGroups.first == "[2026年6月]" }
+    }
+
+    /// The groups of the months have 7, 3 and 50 photos.
+    private func launchGroups() throws {
+        driver = try Driver(defaults: ["grouped": true]) { fixture in
+            for index in 0..<60 {
+                try fixture.write(String(format: "%02d.JPG", index)) {
+                    ($0.width, $0.height, $0.seed) = (60, 40, UInt8(index))
+                    $0.dateTime = String(format: "2026:%02d:01 00:%02d:00", index < 7 ? 3 : index < 10 ? 2 : 1, 59 - index)
+                }
+            }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.wait("the photos are not grouped") { driver.model.progress == .idle && driver.model.groups.map(\.count) == [7, 3, 50] && !visibleGroups.isEmpty }
+    }
+
+    func testMoveBetweenGroups() throws {
+        try launchGroups()
+        let grid = try driver.grid
+        func move(from index: Int, _ key: Int, _ code: UInt16) throws -> Int? {
+            driver.model.selection = [driver.model.ids[index]]
+            driver.pump(0.1)
+            driver.arrow(key, code: code)
+            return grid.selectionIndexPaths.first?.item
+        }
+        func down(_ index: Int) throws -> Int? { try move(from: index, NSDownArrowFunctionKey, 125) }
+        func up(_ index: Int) throws -> Int? { try move(from: index, NSUpArrowFunctionKey, 126) }
+        // The width is chosen so that the grid has 4 columns.
+        driver.model.thumbnailWidth = (grid.bounds.width - 8) / 4 - 12
+        driver.pump(0.3)
+        let rows = Dictionary(grouping: (0..<7).compactMap { grid.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))?.frame.minY }, by: { $0 })
+        XCTAssertEqual(rows.values.map(\.count).sorted(), [3, 4])
+        for (from, to) in [(0, 4), (3, 6), (4, 7), (6, 9), (7, 10), (9, 12), (10, 14)] {
+            XCTAssertEqual(try down(from), to, "down from \(from)")
+        }
+        for (from, to) in [(14, 10), (13, 9), (12, 9), (10, 7), (9, 6), (7, 4), (6, 2), (0, 0)] {
+            XCTAssertEqual(try up(from), to, "up from \(from)")
+        }
+        XCTAssertEqual(try move(from: 6, NSRightArrowFunctionKey, 124), 7)
+
+        // The name of the group appears with the photo under it.
+        let clipView = try XCTUnwrap(grid.enclosingScrollView).contentView
+        clipView.scroll(to: NSPoint(x: 0, y: 700))
+        driver.pump(0.1)
+        XCTAssertEqual(try up(4), 0)
+        XCTAssertEqual(clipView.bounds.minY, -clipView.contentInsets.top)
+    }
+
+    func testPositionIsKeptWhenGroupingChanges() throws {
+        try launchGroups()
+        let grid = try driver.grid
+        let clipView = try XCTUnwrap(grid.enclosingScrollView).contentView
+        func top(of index: Int) throws -> Double {
+            try XCTUnwrap(grid.layoutAttributesForItem(at: IndexPath(item: index, section: 0))).frame.minY - 8 - clipView.contentInsets.top
+        }
+        func scroll(to position: Double) {
+            clipView.scroll(to: NSPoint(x: 0, y: position))
+            grid.enclosingScrollView?.reflectScrolledClipView(clipView)
+            driver.pump(0.1)
+        }
+        func toggle() throws {
+            let isGrouped = driver.model.groups.isEmpty
+            try driver.press("group")
+            try driver.wait("the grouping doesn't change") { driver.model.groups.isEmpty != isGrouped }
+            driver.pump(0.2)
+        }
+        let start = clipView.bounds.minY
+        try toggle()
+        XCTAssertEqual(clipView.bounds.minY, start)
+        try toggle()
+        XCTAssertEqual(clipView.bounds.minY, start)
+
+        // The upper left photo is the first one of the row in the last group.
+        let columns = try XCTUnwrap((11..<60).first { try top(of: $0) != top(of: 10) }) - 10
+        let index = 10 + columns * 2
+        scroll(to: try top(of: index))
+        let position = clipView.bounds.minY
+        for count in 1...3 {
+            try toggle()
+            XCTAssertLessThanOrEqual(try top(of: index), clipView.bounds.minY, "\(count)")
+            XCTAssertGreaterThan(try top(of: index + columns), clipView.bounds.minY, "\(count)")
+            // The size of the cells changes between them too.
+            driver.model.thumbnailWidth = 225
+            driver.pump(0.2)
+            driver.model.thumbnailWidth = 180
+            driver.pump(0.2)
+            try toggle()
+            XCTAssertEqual(clipView.bounds.minY, position, "\(count)")
+        }
+
+        // The size of the cells changes while the name of the group is at the top.
+        let header = try top(of: 10) - 20
+        scroll(to: header)
+        for width in [300.0, 130, 180] {
+            driver.model.thumbnailWidth = width
+            driver.pump(0.2)
+            XCTAssertEqual(clipView.bounds.minY, try top(of: 10) - 20, "\(width)")
+        }
+        XCTAssertEqual(clipView.bounds.minY, header)
+        driver.attachScreenshot("groups-many")
+    }
+
     func testOrder() throws {
         try launch()
         try driver.choose("ファイル名", from: "order")
@@ -472,7 +648,8 @@ final class GridTest: ScenarioTestCase {
         }
         driver.attachScreenshot("toolbar")
         XCTAssertNotIdentical(try glass(of: "order"), try glass(of: "mode"))
-        XCTAssertNotIdentical(try glass(of: "order"), try glass(of: "thumbnail-width"))
+        XCTAssertNotIdentical(try glass(of: "order"), try glass(of: "group"))
+        XCTAssertNotIdentical(try glass(of: "group"), try glass(of: "thumbnail-width"))
     }
 
     /// The photo in the viewer is the only one to edit.
