@@ -80,7 +80,7 @@ final class GridTest: ScenarioTestCase {
         driver.attachScreenshot("progress")
         try driver.wait("the progress remains", timeout: 30) { driver.model.progress == .idle && driver.element("progress") == nil }
         XCTAssertNil(driver.element("progress-bar"))
-        XCTAssertEqual(try driver.find("count").value, "300枚")
+        try driver.wait("the number of the photos is not shown") { driver.element("count")?.value == "300枚" }
     }
 
     // MARK: Grid
