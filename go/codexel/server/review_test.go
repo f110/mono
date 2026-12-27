@@ -236,6 +236,7 @@ func TestStartReviewAgent(t *testing.T) {
 	assertion.NotContains(t, prompt, "Not committed")
 	assertion.Contains(t, prompt, r.GetId())
 	assertion.Contains(t, prompt, "add_review_comment")
+	assertion.Contains(t, prompt, "codexel wait-review --round 1 "+r.GetId())
 
 	_, err = h.Discard(t.Context(), connect.NewRequest(api.RequestDiscard_builder{ReviewId: new(r.GetId())}.Build()))
 	assertion.MustNoError(t, err)

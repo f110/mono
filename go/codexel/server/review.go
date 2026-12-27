@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"regexp"
 	"runtime"
@@ -518,6 +519,15 @@ func reviewerPrompt(r *review.Review, instructions string) string {
 	b.WriteString("You are the reviewer of the code review " + r.ID + " in Codexel. Review the changes below and comment on them by the " +
 		"add_review_comment tool of the codexel MCP server. Don't change the files and the commits. Don't reply to or resolve the comments, " +
 		"and don't start the next round. The user decides which comments are passed to the agent which created the changes.\n\n")
+	fmt.Fprintf(&b, "After commenting, wait for the next round by the following command even if you have no comment. It exits when a later round is open, or the "+
+		"review is approved or discarded, and prints the state and the commits of the latest round as JSON. It may take hours, so run it in the background "+
+		"if you can. If it is stopped before that, run it again with the same arguments. Pass --addr if Codexel doesn't listen on the default address.\n\n"+
+		"    codexel wait-review --round %d %s\n\n", r.LatestRound(), r.ID)
+	b.WriteString("If state is REVIEW_STATE_OPEN, a later round is open. Read the comments and the replies by the list_review_comments tool with include_resolved, " +
+		"and review the difference between the commits which you reviewed last and the new commits, because multiple rounds may have been started since then. " +
+		"Comment only on the new problems and the resolved comments whose problems " +
+		"remain, because the unresolved comments are still passed to the agent. Then wait again with --round set to round of the JSON. " +
+		"If state is REVIEW_STATE_APPROVED or REVIEW_STATE_DISCARDED, the review ended and you have nothing more to do.\n\n")
 	b.WriteString("The changes (change ID: commit ID):\n")
 	for _, v := range r.Changes {
 		if commit, ok := r.Commit(r.LatestRound(), v); ok {
