@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -22,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/tailscale/hujson"
 	"go.f110.dev/xerrors"
 
@@ -29,6 +31,7 @@ import (
 	"go.f110.dev/mono/go/claudecode"
 	"go.f110.dev/mono/go/cli"
 	"go.f110.dev/mono/go/cli/flag"
+	"go.f110.dev/mono/go/codexel/api"
 	"go.f110.dev/mono/go/codexel/config"
 	"go.f110.dev/mono/go/codexel/database"
 	"go.f110.dev/mono/go/codexel/pullrequest"
@@ -49,6 +52,7 @@ const (
 	piExtension        = "codexel-pi.ts"
 	caValidity         = 10 * 365 * 24 * time.Hour
 	serverCertValidity = 365 * 24 * time.Hour
+	retryInterval      = time.Second
 )
 
 //go:embed codexel-agent-trailer.zsh codexel-agent-session.zsh codexel-agent-session.js codexel-pi.ts
@@ -760,6 +764,80 @@ func marshalJSON(v any) ([]byte, error) {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
+// waitReview waits until a round after round is open, or the review is approved or discarded, and writes the
+// review to w as JSON. The review is checked again after the reconnection so that the changes while the server was
+// restarting are not missed. The error of the first connection is returned because the server may not be running.
+func waitReview(ctx context.Context, w io.Writer, client api.ReviewServiceClient, reviewID string, round int) error {
+	var r *api.Review
+	connected := false
+	wait := func() error {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		stream, err := client.Watch(ctx, connect.NewRequest(&api.RequestWatchReviews{}))
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		// The server sends the headers after subscribing, so no change is missed between Get and Receive.
+		stream.ResponseHeader()
+		res, err := client.Get(ctx, connect.NewRequest(api.RequestGetReview_builder{Id: new(reviewID)}.Build()))
+		if err != nil {
+			return xerrors.WithStack(err)
+		}
+		r = res.Msg.GetReview()
+		if latest := len(r.GetRounds()); round < 1 || round > latest {
+			return xerrors.NewfWithStack("round %d doesn't exist. The latest round is %d", round, latest)
+		}
+		connected = true
+		for r.GetState() == api.ReviewState_REVIEW_STATE_FINISHED || r.GetState() == api.ReviewState_REVIEW_STATE_OPEN && len(r.GetRounds()) == round {
+			if !stream.Receive() {
+				if err := stream.Err(); err != nil {
+					return xerrors.WithStack(err)
+				}
+				return xerrors.NewWithStack("the server closed the connection")
+			}
+			if v := stream.Msg().GetReview(); v.GetId() == reviewID {
+				r = v
+			}
+		}
+		return nil
+	}
+	for {
+		err := wait()
+		if err == nil {
+			break
+		}
+		if !connected || ctx.Err() != nil || connect.CodeOf(err) == connect.CodeNotFound {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "Reconnect to the server: %v\n", err)
+		select {
+		case <-time.After(retryInterval):
+		case <-ctx.Done():
+			return xerrors.WithStack(ctx.Err())
+		}
+	}
+
+	type commit struct {
+		ChangeID string `json:"change_id"`
+		CommitID string `json:"commit_id"`
+	}
+	latest := r.GetRounds()[len(r.GetRounds())-1]
+	commits := make([]commit, 0, len(latest.GetCommits()))
+	for _, v := range latest.GetCommits() {
+		commits = append(commits, commit{ChangeID: v.GetChangeId(), CommitID: v.GetCommitId()})
+	}
+	err := json.NewEncoder(w).Encode(struct {
+		ReviewID string   `json:"review_id"`
+		State    string   `json:"state"`
+		Round    int32    `json:"round"`
+		Commits  []commit `json:"commits"`
+	}{ReviewID: r.GetId(), State: r.GetState().String(), Round: latest.GetNumber(), Commits: commits})
+	if err != nil {
+		return xerrors.WithStack(err)
+	}
+	return nil
+}
+
 func openBrowser(ctx context.Context, u string) error {
 	name := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -788,6 +866,23 @@ func main() {
 			return c.Setup(ctx)
 		},
 	})
+	var round int
+	waitReviewCmd := &cli.Command{
+		Use:   "wait-review",
+		Short: "Wait until the next round of the review is started, or the review is approved or discarded, and print the review as JSON. The argument is the ID of the review",
+		Run: func(ctx context.Context, _ *cli.Command, args []string) error {
+			if len(args) != 1 {
+				return xerrors.NewWithStack("the ID of the review is required")
+			}
+			u, err := serverURL(c.Addr)
+			if err != nil {
+				return err
+			}
+			return waitReview(ctx, os.Stdout, api.NewReviewServiceClient(http.DefaultClient, u), args[0], round)
+		},
+	}
+	waitReviewCmd.Flags().Int("round", "Number of the reviewed round. If a later round is open already, the command exits immediately").Var(&round).Required()
+	cmd.AddCommand(waitReviewCmd)
 
 	if err := cmd.Execute(os.Args); err != nil {
 		fmt.Fprintf(os.Stderr, "%+v\n", err)

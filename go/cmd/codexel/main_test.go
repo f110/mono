@@ -1,19 +1,28 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"go.f110.dev/mono/go/certutil"
+	"go.f110.dev/mono/go/codexel/api"
 	"go.f110.dev/mono/go/logger"
 	"go.f110.dev/mono/go/testing/assertion"
 )
@@ -413,4 +422,129 @@ func TestSetupAgentsFailsToRegisterMCPToOpencode(t *testing.T) {
 	t.Setenv("PATH", dir)
 
 	assertion.MustError(t, setupAgents(t.Context(), t.TempDir(), "http://localhost:7480/mcp"))
+}
+
+// fakeReviewService returns the reviews of gets in order by Get, and sends the reviews of watches[n] to the nth client of
+// Watch. The connection is closed after that except for the last one. The last review of gets is returned repeatedly.
+type fakeReviewService struct {
+	api.UnimplementedReviewServiceHandler
+
+	gets    []*api.Review
+	watches [][]*api.Review
+
+	mu       sync.Mutex
+	getCount int
+	watchers int
+}
+
+func (s *fakeReviewService) Get(_ context.Context, _ *connect.Request[api.RequestGetReview]) (*connect.Response[api.ResponseGetReview], error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.gets) == 0 {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("the review is not found"))
+	}
+	r := s.gets[min(s.getCount, len(s.gets)-1)]
+	s.getCount++
+	return connect.NewResponse(api.ResponseGetReview_builder{Review: r}.Build()), nil
+}
+
+func (s *fakeReviewService) Watch(ctx context.Context, _ *connect.Request[api.RequestWatchReviews], stream *connect.ServerStream[api.ResponseWatchReviews]) error {
+	s.mu.Lock()
+	n := s.watchers
+	s.watchers++
+	s.mu.Unlock()
+	if err := stream.Send(nil); err != nil {
+		return err
+	}
+	if n < len(s.watches) {
+		for _, r := range s.watches[n] {
+			if err := stream.Send(api.ResponseWatchReviews_builder{Review: r}.Build()); err != nil {
+				return err
+			}
+		}
+	}
+	if n < len(s.watches)-1 {
+		return nil
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func TestWaitReview(t *testing.T) {
+	newReview := func(id string, state api.ReviewState, rounds int) *api.Review {
+		r := api.Review_builder{Id: new(id), State: new(state)}
+		for i := range rounds {
+			r.Rounds = append(r.Rounds, api.ReviewRound_builder{
+				Number:  new(int32(i + 1)),
+				Commits: []*api.RoundCommit{api.RoundCommit_builder{ChangeId: new("kkkk"), CommitId: new(fmt.Sprintf("c%d", i+1))}.Build()},
+			}.Build())
+		}
+		return r.Build()
+	}
+	open1 := newReview("01", api.ReviewState_REVIEW_STATE_OPEN, 1)
+	open2 := newReview("01", api.ReviewState_REVIEW_STATE_OPEN, 2)
+	finished := newReview("01", api.ReviewState_REVIEW_STATE_FINISHED, 1)
+	finished2 := newReview("01", api.ReviewState_REVIEW_STATE_FINISHED, 2)
+	open3 := newReview("01", api.ReviewState_REVIEW_STATE_OPEN, 3)
+	approved := newReview("01", api.ReviewState_REVIEW_STATE_APPROVED, 1)
+	discarded := newReview("01", api.ReviewState_REVIEW_STATE_DISCARDED, 1)
+	other := newReview("02", api.ReviewState_REVIEW_STATE_OPEN, 2)
+	const nextRound = `{"review_id":"01","state":"REVIEW_STATE_OPEN","round":2,"commits":[{"change_id":"kkkk","commit_id":"c2"}]}` + "\n"
+
+	cases := []struct {
+		name    string
+		gets    []*api.Review
+		watches [][]*api.Review
+		round   int
+		want    string
+		wantErr bool
+	}{
+		{name: "the round is started before waiting", gets: []*api.Review{open2}, round: 1, want: nextRound},
+		{name: "the round is started while waiting", gets: []*api.Review{open1}, watches: [][]*api.Review{{other, finished, open2}}, round: 1, want: nextRound},
+		{
+			name: "approved", gets: []*api.Review{open1}, watches: [][]*api.Review{{approved}}, round: 1,
+			want: `{"review_id":"01","state":"REVIEW_STATE_APPROVED","round":1,"commits":[{"change_id":"kkkk","commit_id":"c1"}]}` + "\n",
+		},
+		{
+			name: "discarded before waiting", gets: []*api.Review{discarded}, round: 1,
+			want: `{"review_id":"01","state":"REVIEW_STATE_DISCARDED","round":1,"commits":[{"change_id":"kkkk","commit_id":"c1"}]}` + "\n",
+		},
+		{name: "the round is started while disconnected", gets: []*api.Review{open1, open2}, watches: [][]*api.Review{{finished}, {}}, round: 1, want: nextRound},
+		{
+			name: "the next round is finished already", gets: []*api.Review{finished2}, watches: [][]*api.Review{{open3}}, round: 1,
+			want: `{"review_id":"01","state":"REVIEW_STATE_OPEN","round":3,"commits":[{"change_id":"kkkk","commit_id":"c3"}]}` + "\n",
+		},
+		{name: "the round doesn't exist", gets: []*api.Review{open1}, round: 2, wantErr: true},
+		{name: "the review is not found", round: 1, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.Handle(api.NewReviewServiceHandler(&fakeReviewService{gets: tc.gets, watches: tc.watches}))
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+
+			var out bytes.Buffer
+			err := waitReview(ctx, &out, api.NewReviewServiceClient(srv.Client(), srv.URL), "01", tc.round)
+			if tc.wantErr {
+				assertion.MustError(t, err)
+				assertion.NoError(t, ctx.Err())
+				return
+			}
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, out.String(), tc.want)
+		})
+	}
+
+	t.Run("the server is not running", func(t *testing.T) {
+		srv := httptest.NewServer(http.NotFoundHandler())
+		srv.Close()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+
+		assertion.MustError(t, waitReview(ctx, io.Discard, api.NewReviewServiceClient(http.DefaultClient, srv.URL), "01", 1))
+		assertion.NoError(t, ctx.Err())
+	})
 }

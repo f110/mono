@@ -17,6 +17,7 @@ go_library(
         "//go/claudecode",
         "//go/cli",
         "//go/cli/flag",
+        "//go/codexel/api",
         "//go/codexel/config",
         "//go/codexel/database",
         "//go/codexel/pullrequest",
@@ -27,6 +28,7 @@ go_library(
         "//go/herdr",
         "//go/herdrcore",
         "//go/logger",
+        "@com_connectrpc_connect//:connect",
         "@com_github_tailscale_hujson//:hujson",
         "@dev_f110_go_xerrors//:xerrors",
     ],
@@ -56,7 +58,9 @@ go_test(
     embed = [":codexel_lib"],
     deps = [
         "//go/certutil",
+        "//go/codexel/api",
         "//go/logger",
         "//go/testing/assertion",
+        "@com_connectrpc_connect//:connect",
     ],
 )
