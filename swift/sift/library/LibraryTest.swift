@@ -416,25 +416,29 @@ final class LibraryTest: XCTestCase {
 
     // MARK: Temporary errors
 
-    private func setReadable(_ isReadable: Bool, _ path: String) throws {
-        try FileManager.default.setAttributes([.posixPermissions: isReadable ? 0o644 : 0], ofItemAtPath: fixture.disk.appendingPathComponent(path).path)
+    /// Moves the file to the disk after it becomes unreadable, so that the watcher can't read the content.
+    private func putUnreadable(_ name: String, _ write: (URL) throws -> Void) throws {
+        let url = fixture.root.appendingPathComponent(name)
+        try write(url)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        XCTAssertEqual(rename(url.path, fixture.disk.appendingPathComponent(name).path), 0)
+    }
+
+    private func makeReadable(_ name: String) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: fixture.disk.appendingPathComponent(name).path)
     }
 
     func testUnreadableSidecarIsReadAgain() async throws {
         try fixture.write("a.NEF")
         try Sidecar.write([SidecarEdit(rating: 5)], to: fixture.disk.appendingPathComponent("a.NEF.xmp"))
         try await addDisk()
-        try Sidecar.write([SidecarEdit(rating: 4)], to: fixture.disk.appendingPathComponent("a.NEF.xmp"))
+        try putUnreadable("a.NEF.xmp") { try Sidecar.write([SidecarEdit(rating: 4)], to: $0) }
+        try putUnreadable("b.NEF.xmp") { try Sidecar.write([SidecarEdit(rating: 3)], to: $0) }
         try fixture.write("b.NEF") { $0.seed = 2 }
-        try Sidecar.write([SidecarEdit(rating: 3)], to: fixture.disk.appendingPathComponent("b.NEF.xmp"))
-        for path in ["a.NEF.xmp", "b.NEF.xmp"] {
-            try setReadable(false, path)
-        }
         try await fixture.index()
         XCTAssertEqual(try fixture.photos().map(\.values.rating), [5, 0])
-        for path in ["a.NEF.xmp", "b.NEF.xmp"] {
-            try setReadable(true, path)
-        }
+        try makeReadable("a.NEF.xmp")
+        try makeReadable("b.NEF.xmp")
         try await fixture.index()
         XCTAssertEqual(try fixture.photos().map(\.values.rating), [4, 3])
     }
@@ -446,22 +450,20 @@ final class LibraryTest: XCTestCase {
         }
         try await addDisk()
         let originals = try fixture.photos()
+        var changed = PhotoFixture()
+        changed.seed = 9
+        changed.color = [0, 0, 1]
+        changed.iso = 6400
         for name in names {
-            try fixture.write(name) {
-                $0.seed = 9
-                $0.color = [0, 0, 1]
-                $0.iso = 6400
-            }
-            try fixture.write("new-" + name)
-            try setReadable(false, name)
-            try setReadable(false, "new-" + name)
+            try putUnreadable(name) { try changed.write(to: $0) }
+            try putUnreadable("new-" + name) { try PhotoFixture().write(to: $0) }
         }
         try await fixture.index()
         XCTAssertEqual(try fixture.photos().prefix(3), originals[...])
         XCTAssertEqual(try fixture.photos().map(\.name), names + names.map { "new-" + $0 })
         for name in names {
-            try setReadable(true, name)
-            try setReadable(true, "new-" + name)
+            try makeReadable(name)
+            try makeReadable("new-" + name)
         }
         try await fixture.index()
         XCTAssertEqual(try fixture.photos().map(\.metadata.iso), [6400, 6400, 6400] + originals.map(\.metadata.iso))
