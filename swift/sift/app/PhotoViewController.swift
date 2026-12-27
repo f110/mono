@@ -6,6 +6,11 @@ final class PhotoViewController: NSViewController {
     private final class ImageView: NSView {
         var onKey: ((NSEvent) -> Bool)?
         var onDoubleClick: (() -> Void)?
+        var onScroll: ((NSEvent) -> Void)?
+        /// Passes the distance of the movement of the mouse.
+        var onDrag: ((CGSize) -> Void)?
+
+        private var dragPoint = NSPoint.zero
 
         override var acceptsFirstResponder: Bool { true }
 
@@ -19,6 +24,22 @@ final class PhotoViewController: NSViewController {
             if event.clickCount == 2 {
                 onDoubleClick?()
             }
+            dragPoint = event.locationInWindow
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            let point = event.locationInWindow
+            onDrag?(CGSize(width: point.x - dragPoint.x, height: point.y - dragPoint.y))
+            dragPoint = point
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            onScroll?(event)
+        }
+
+        override func viewDidChangeBackingProperties() {
+            super.viewDidChangeBackingProperties()
+            needsLayout = true
         }
     }
 
@@ -32,6 +53,10 @@ final class PhotoViewController: NSViewController {
     private let imageLayer = CALayer()
     private let overlayField = OverlayField(labelWithString: "")
     private var shownPhoto: Photo?
+    private var originalSize: CGSize?
+    /// The position in the photo which is shown at the center of the view. The size of the photo is 1.
+    private var center = CGPoint(x: 0.5, y: 0.5)
+    private var isZoomingByScroll = false
 
     init(model: BrowserModel, loader: ImageLoader) {
         self.model = model
@@ -46,6 +71,7 @@ final class PhotoViewController: NSViewController {
     override func loadView() {
         let imageView = ImageView()
         imageView.wantsLayer = true
+        imageView.clipsToBounds = true
         imageView.layer?.backgroundColor = NSColor.black.cgColor
         imageLayer.contentsGravity = .resizeAspect
         imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
@@ -55,6 +81,8 @@ final class PhotoViewController: NSViewController {
         imageView.setAccessibilityIdentifier("viewer")
         imageView.onKey = { [weak self] in self?.handle($0) ?? false }
         imageView.onDoubleClick = { [weak self] in self?.model.openedID = nil }
+        imageView.onScroll = { [weak self] in self?.scroll($0) }
+        imageView.onDrag = { [weak self] in self?.move(by: $0) }
         view = imageView
 
         overlayField.wantsLayer = true
@@ -79,12 +107,71 @@ final class PhotoViewController: NSViewController {
             guard let self else { return }
             updateOverlay(model.infoOverlay)
         }
+        trackChanges { [weak self] in
+            guard let self else { return }
+            // The change has to be tracked even if no photo is shown yet.
+            _ = model.currentZoom
+            layoutImage()
+        }
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        imageLayer.frame = view.bounds
         imageLayer.contentsScale = view.window?.backingScaleFactor ?? 2
+        layoutImage()
+    }
+
+    private func layoutImage() {
+        // The toolbar covers the rest of the view.
+        let bounds = view.safeAreaRect
+        guard let size = originalSize, !bounds.isEmpty else {
+            imageLayer.frame = bounds
+            return
+        }
+        let pixels = view.window?.backingScaleFactor ?? 2
+        let fitZoom = min(bounds.width / size.width, bounds.height / size.height) * pixels
+        if model.fitZoom != fitZoom {
+            model.fitZoom = fitZoom
+        }
+        let width = size.width * model.currentZoom / pixels
+        let height = size.height * model.currentZoom / pixels
+        // The outside of the photo is shown only when the photo is smaller than the view.
+        let margin = CGSize(width: min(bounds.width / width / 2, 0.5), height: min(bounds.height / height / 2, 0.5))
+        center.x = min(max(center.x, margin.width), 1 - margin.width)
+        center.y = min(max(center.y, margin.height), 1 - margin.height)
+        // The photo is blurred when its pixels are between the ones of the screen.
+        imageLayer.frame = CGRect(
+            x: ((bounds.midX - width * center.x) * pixels).rounded() / pixels, y: ((bounds.midY - height * center.y) * pixels).rounded() / pixels,
+            width: width, height: height)
+    }
+
+    private func move(by distance: CGSize) {
+        center.x -= distance.width / imageLayer.frame.width
+        center.y -= distance.height / imageLayer.frame.height
+        layoutImage()
+    }
+
+    private func scroll(_ event: NSEvent) {
+        // The inertia continues after the key is released.
+        if event.momentumPhase.isEmpty {
+            isZoomingByScroll = event.modifierFlags.contains(.command)
+        }
+        // The wheel of the mouse sends the number of the lines.
+        let unit = event.hasPreciseScrollingDeltas ? 1.0 : 10
+        guard isZoomingByScroll else {
+            move(by: CGSize(width: event.scrollingDeltaX * unit, height: -event.scrollingDeltaY * unit))
+            return
+        }
+        guard event.momentumPhase.isEmpty else { return }
+        let cursor = view.convert(event.locationInWindow, from: nil)
+        let frame = imageLayer.frame
+        let previous = model.currentZoom
+        model.setZoom(previous * exp(event.scrollingDeltaY * unit * 0.01))
+        // The part of the photo under the cursor stays there.
+        let ratio = model.currentZoom / previous
+        center.x = (cursor.x - frame.minX) / frame.width + (view.safeAreaRect.midX - cursor.x) / (frame.width * ratio)
+        center.y = (cursor.y - frame.minY) / frame.height + (view.safeAreaRect.midY - cursor.y) / (frame.height * ratio)
+        layoutImage()
     }
 
     private func show(_ id: Int64?) {
@@ -92,6 +179,7 @@ final class PhotoViewController: NSViewController {
         guard let id, let index = model.ids.firstIndex(of: id) else {
             shownPhoto = nil
             imageLayer.contents = nil
+            center = CGPoint(x: 0.5, y: 0.5)
             view.setAccessibilityLabel(nil)
             return
         }
@@ -99,6 +187,8 @@ final class PhotoViewController: NSViewController {
         let neighbors = [index, index + 1, index - 1, index + 2].filter(model.ids.indices.contains).map { model.ids[$0] }
         guard let photos = try? model.library.catalog.photos(neighbors), let photo = photos.first, photo.id == id else { return }
         shownPhoto = photo
+        originalSize = ImageLoader.originalSize(of: photo, maxPixelSize: maxPixelSize)
+        layoutImage()
         updateOverlay(model.infoOverlay)
         view.setAccessibilityLabel(photo.name)
         loader.cancelPendingPreviews()

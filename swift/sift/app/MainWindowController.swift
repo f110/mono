@@ -11,6 +11,8 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
 
     /// The ratio of the width of the thumbnails which is changed by the menu at once.
     private static let thumbnailScale = 1.25
+    /// The ratio of the zoom which is changed by the menu at once.
+    private static let zoomScale = 1.25
 
     private let configuration: AppConfiguration
     private let content: ContentViewController
@@ -64,6 +66,10 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         model.infoOverlay = BrowserModel.InfoOverlay(rawValue: defaults.integer(forKey: AppConfiguration.infoOverlayKey)) ?? .none
         trackChanges {
             defaults.set(model.infoOverlay.rawValue, forKey: AppConfiguration.infoOverlayKey)
+        }
+        model.zoom = defaults.object(forKey: AppConfiguration.zoomKey) as? Double
+        trackChanges {
+            defaults.set(model.zoom, forKey: AppConfiguration.zoomKey)
         }
         model.showsUploadIcon = defaults.object(forKey: AppConfiguration.uploadIconKey) as? Bool ?? true
         trackChanges {
@@ -238,6 +244,22 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         model.thumbnailWidth = max(model.thumbnailWidth / Self.thumbnailScale, BrowserModel.thumbnailWidthRange.lowerBound)
     }
 
+    public func zoomIn(_ sender: Any?) {
+        model.setZoom(model.currentZoom * Self.zoomScale)
+    }
+
+    public func zoomOut(_ sender: Any?) {
+        model.setZoom(model.currentZoom / Self.zoomScale)
+    }
+
+    public func zoomToFit(_ sender: Any?) {
+        model.zoom = nil
+    }
+
+    public func zoomToActualSize(_ sender: Any?) {
+        model.setZoom(1)
+    }
+
     public func saveSmartAlbum(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "現在の条件をスマートアルバムとして保存"
@@ -287,6 +309,14 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             return model.thumbnailWidth < BrowserModel.thumbnailWidthRange.upperBound
         case #selector(shrinkThumbnails(_:)):
             return model.thumbnailWidth > BrowserModel.thumbnailWidthRange.lowerBound
+        case #selector(zoomIn(_:)):
+            return model.openedID != nil && model.currentZoom < model.zoomRange.upperBound
+        case #selector(zoomOut(_:)):
+            return model.openedID != nil && model.currentZoom > model.zoomRange.lowerBound
+        case #selector(zoomToFit(_:)):
+            return model.openedID != nil && model.zoom != nil
+        case #selector(zoomToActualSize(_:)):
+            return model.openedID != nil && model.currentZoom != 1
         default:
             return true
         }
@@ -510,6 +540,41 @@ final class ContentViewController: NSViewController {
     }
 }
 
+/// Changes the zoom of the opened photo.
+private struct ZoomControl: View {
+    let model: BrowserModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("フィット") { model.zoom = nil }
+                .fixedSize()
+                .disabled(model.zoom == nil)
+                .help("画面にフィット")
+                .accessibilityIdentifier("zoom-fit")
+            Button("等倍") { model.setZoom(1) }
+                .fixedSize()
+                .disabled(model.currentZoom == 1)
+                .help("等倍")
+                .accessibilityIdentifier("zoom-actual")
+            // The same distance of the slider changes the size at the same ratio.
+            Slider(
+                value: Binding(get: { log2(model.currentZoom) }, set: { model.setZoom(exp2($0)) }),
+                in: log2(model.zoomRange.lowerBound)...log2(model.zoomRange.upperBound)
+            ) {
+                Text("拡大率")
+            }
+            .labelsHidden()
+            .frame(minWidth: 40, maxWidth: 120)
+            .help("拡大率")
+            .accessibilityIdentifier("zoom")
+            Text(model.currentZoom.formatted(.percent.precision(.fractionLength(0)).grouping(.never)))
+                .frame(width: 40, alignment: .trailing)
+                .accessibilityIdentifier("zoom-percentage")
+        }
+        .controlSize(.small)
+    }
+}
+
 /// Shows the conditions of the search above the grid.
 private struct ConditionBar: View {
     let model: BrowserModel
@@ -542,8 +607,8 @@ private struct StatusBar: View {
     var body: some View {
         VStack(spacing: 2) {
             HStack(spacing: 16) {
-                Text(count).accessibilityIdentifier("count")
-                Spacer()
+                Text(count).accessibilityIdentifier("count").layoutPriority(1)
+                Spacer(minLength: 0).layoutPriority(-2)
                 if model.pendingWriteCount > 0 {
                     Text("書き込み待ち \(model.pendingWriteCount)枚").accessibilityIdentifier("pending-writes")
                 }
@@ -558,6 +623,10 @@ private struct StatusBar: View {
                     Text("フォルダを確認中").accessibilityIdentifier("progress")
                 case .working(let work, let completed, let total):
                     Text("\(title(of: work)) \(completed.formatted())/\(total.formatted())枚完了").accessibilityIdentifier("progress")
+                }
+                if model.openedID != nil {
+                    // The slider becomes shorter so that the texts aren't truncated.
+                    ZoomControl(model: model).layoutPriority(-1)
                 }
             }
             .lineLimit(1)

@@ -18,6 +18,10 @@ import SiftLibrary
     func toggleGrouping(_ sender: Any?)
     func enlargeThumbnails(_ sender: Any?)
     func shrinkThumbnails(_ sender: Any?)
+    func zoomIn(_ sender: Any?)
+    func zoomOut(_ sender: Any?)
+    func zoomToFit(_ sender: Any?)
+    func zoomToActualSize(_ sender: Any?)
     func saveSmartAlbum(_ sender: Any?)
     func focusSearch(_ sender: Any?)
 }
@@ -70,6 +74,10 @@ enum MainMenu {
             ])
         let inspector = NSMenuItem(title: "インスペクタを表示/隠す", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i")
         inspector.keyEquivalentModifierMask = [.command, .option]
+        // The plus key needs the shift key in some layouts of the keyboard.
+        let zoomInWithoutShift = NSMenuItem(title: "写真を拡大", action: #selector(PhotoActions.zoomIn(_:)), keyEquivalent: "=")
+        zoomInWithoutShift.isHidden = true
+        zoomInWithoutShift.allowsKeyEquivalentWhenHidden = true
         add(
             to: menu, title: "表示",
             BrowserModel.Mode.allCases.enumerated().map { index, mode in
@@ -81,6 +89,12 @@ enum MainMenu {
                 .separator(),
                 NSMenuItem(title: "サムネイルを拡大", action: #selector(PhotoActions.enlargeThumbnails(_:)), keyEquivalent: ""),
                 NSMenuItem(title: "サムネイルを縮小", action: #selector(PhotoActions.shrinkThumbnails(_:)), keyEquivalent: ""),
+                .separator(),
+                NSMenuItem(title: "写真を拡大", action: #selector(PhotoActions.zoomIn(_:)), keyEquivalent: "+"),
+                zoomInWithoutShift,
+                NSMenuItem(title: "写真を縮小", action: #selector(PhotoActions.zoomOut(_:)), keyEquivalent: "-"),
+                NSMenuItem(title: "画面にフィット", action: #selector(PhotoActions.zoomToFit(_:)), keyEquivalent: ""),
+                NSMenuItem(title: "等倍", action: #selector(PhotoActions.zoomToActualSize(_:)), keyEquivalent: ""),
                 .separator(),
                 NSMenuItem(title: "サイドバーを表示/隠す", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: ""),
                 inspector,

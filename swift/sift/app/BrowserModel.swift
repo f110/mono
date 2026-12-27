@@ -141,6 +141,14 @@ public final class BrowserModel {
         }
     }
     public var infoOverlay = InfoOverlay.none
+    /// The number of the pixels of the screen for a pixel of the opened photo. The photo fits in the window when it is nil.
+    public var zoom: Double?
+    /// The zoom at which the opened photo fits in the window.
+    var fitZoom = 1.0
+    /// The upper limit is the same as Lightroom Classic.
+    var zoomRange: ClosedRange<Double> { min(fitZoom, 1)...max(fitZoom, 16) }
+    /// The zoom of the previous photo may be out of the range of the opened photo.
+    var currentZoom: Double { zoom.map { min(max($0, zoomRange.lowerBound), zoomRange.upperBound) } ?? fitZoom }
     /// Whether the grid shows the icon on the photos in Google Photos.
     public var showsUploadIcon = true
 
@@ -343,6 +351,12 @@ public final class BrowserModel {
         let index = ids.firstIndex(of: openedID).map { $0 + offset } ?? (offset > 0 ? openedPosition + offset - 1 : openedPosition + offset)
         guard ids.indices.contains(index) else { return }
         open(ids[index])
+    }
+
+    func setZoom(_ value: Double) {
+        let value = min(max(value, zoomRange.lowerBound), zoomRange.upperBound)
+        // The photo which fits in the window follows the size of the window. The value from the slider has the error of the logarithm.
+        zoom = abs(value / fitZoom - 1) < 1e-6 ? nil : value
     }
 
     // MARK: Editing

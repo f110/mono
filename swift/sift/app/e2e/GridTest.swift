@@ -723,6 +723,186 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    private func percentage() -> Int? {
+        driver.element("zoom-percentage")?.value.flatMap { Int($0.dropLast()) }
+    }
+
+    private func waitForZoom(_ message: String, file: StaticString = #filePath, line: UInt = #line, until condition: (Int) -> Bool) throws {
+        try driver.wait("\(message): \(percentage() ?? -1)%", file: file, line: line) { percentage().map(condition) == true }
+    }
+
+    func testZoom() throws {
+        try launch()
+        XCTAssertFalse(try driver.isEnabled("表示", "写真を拡大"))
+        XCTAssertNil(driver.element("zoom"))
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "600x400" }
+        let viewer = try imageView().safeAreaRect
+        let pixels = driver.window.backingScaleFactor
+        let fit = Int((min(viewer.width / 600, viewer.height / 400) * pixels * 100).rounded())
+        try waitForZoom("the photo doesn't fit") { $0 == fit }
+        XCTAssertFalse(try driver.find("zoom-fit").isEnabled)
+        driver.attachScreenshot("zoom-fit")
+
+        try driver.press("zoom-actual")
+        try waitForZoom("the photo isn't shown in the actual size") { $0 == 100 }
+        XCTAssertFalse(try driver.find("zoom-actual").isEnabled)
+        try driver.wait("the slider isn't at the actual size") { driver.element("zoom")?.value.flatMap(Double.init) == 0 }
+        XCTAssertEqual(try imageFrame().size, NSSize(width: 600 / pixels, height: 400 / pixels))
+        driver.attachScreenshot("zoom-actual")
+
+        // AppKit replaces the key without the shift key according to the layout of the keyboard.
+        let menu = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.submenu?.title == "表示" }?.submenu)
+        let keys = menu.items.filter { $0.title == "写真を拡大" }.map(\.keyEquivalent)
+        XCTAssertEqual(keys.count, 2)
+        for key in keys {
+            driver.key(key, modifiers: .command)
+            try waitForZoom("the photo isn't enlarged by \(key)") { $0 == 125 }
+            driver.key("-", modifiers: .command)
+            try waitForZoom("the photo isn't shrunk") { $0 == 100 }
+        }
+        XCTAssertFalse(try driver.isEnabled("表示", "写真を縮小"))
+        for _ in 0..<20 where try driver.isEnabled("表示", "写真を拡大") {
+            try driver.menu("表示", "写真を拡大")
+        }
+        try waitForZoom("the photo isn't enlarged to the limit") { $0 == 1600 }
+
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not shown") { driver.element("viewer")?.label == "wide.NEF" }
+        XCTAssertEqual(percentage(), 1600)
+
+        try driver.press("zoom-fit")
+        try waitForZoom("the photo doesn't fit") { $0 == fit }
+        let (frame, bounds) = (try imageFrame(), try imageView().safeAreaRect)
+        XCTAssertEqual(max(frame.width / bounds.width, frame.height / bounds.height), 1, accuracy: 0.001)
+        driver.key("\u{1b}", code: 53)
+        try driver.wait("the zoom is shown over the grid") { driver.element("zoom") == nil && driver.element("zoom-percentage") == nil }
+    }
+
+    private func imageView() throws -> NSView {
+        let views: [NSView] = Driver.subviews(of: driver.window.contentView!)
+        return try XCTUnwrap(views.first { $0.accessibilityIdentifier() == "viewer" })
+    }
+
+    private func imageFrame() throws -> NSRect {
+        try XCTUnwrap(imageView().layer?.sublayers?.first).frame
+    }
+
+    func testZoomByScroll() throws {
+        try launch()
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try driver.press("zoom-actual")
+        for _ in 0..<8 {
+            driver.key("+", modifiers: .command)
+        }
+        let view = try imageView()
+        try driver.wait("the photo isn't larger than the window") { (try? imageFrame().contains(view.bounds)) == true }
+
+        // The part of the photo under the cursor stays there.
+        let cursor = NSPoint(x: view.bounds.width * 0.75, y: view.bounds.height * 0.25)
+        func ratio() throws -> NSPoint {
+            let frame = try imageFrame()
+            return NSPoint(x: (cursor.x - frame.minX) / frame.width, y: (cursor.y - frame.minY) / frame.height)
+        }
+        let (before, zoom) = (try ratio(), try XCTUnwrap(percentage()))
+        let point = view.convert(cursor, to: nil)
+        try driver.scroll(deltaY: 20, at: point, modifiers: .command)
+        try waitForZoom("the photo isn't enlarged") { $0 > zoom }
+        XCTAssertEqual(try ratio().x, before.x, accuracy: 0.002)
+        XCTAssertEqual(try ratio().y, before.y, accuracy: 0.002)
+        try driver.scroll(deltaY: -20, at: point, modifiers: .command)
+        try waitForZoom("the photo isn't shrunk") { $0 == zoom }
+
+        let frame = try imageFrame()
+        try driver.scroll(deltaY: -30, at: point)
+        XCTAssertEqual(try imageFrame().minY, frame.minY + 30, accuracy: 1)
+        XCTAssertEqual(percentage(), zoom)
+        driver.drag(from: point, to: NSPoint(x: point.x + 40, y: point.y - 30))
+        XCTAssertEqual(try imageFrame().minX, frame.minX + 40, accuracy: 1)
+        XCTAssertEqual(try imageFrame().minY, frame.minY, accuracy: 1)
+        driver.drag(from: point, to: NSPoint(x: point.x + 10000, y: point.y))
+        XCTAssertEqual(try imageFrame().minX, 0, "the outside of the photo is shown")
+        driver.attachScreenshot("zoom-edge")
+    }
+
+    func testPhotoIsNotHiddenByToolbar() throws {
+        driver = try Driver { fixture in
+            try fixture.write("a.NEF") { ($0.width, $0.height) = (400, 600) }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["a.NEF"])
+        // The bar of the conditions disappears when the photo is opened.
+        try driver.input("a", to: "search")
+        _ = try driver.find("conditions")
+        driver.click(try driver.position(of: "a.NEF"), count: 2)
+        let view = try imageView()
+        XCTAssertLessThan(view.safeAreaRect.maxY, view.bounds.maxY)
+        try driver.wait("the photo doesn't fit in the visible area") {
+            guard let frame = try? imageFrame() else { return false }
+            return abs(frame.maxY - view.safeAreaRect.maxY) < 1 && abs(frame.minY - view.safeAreaRect.minY) < 1
+        }
+        driver.attachScreenshot("zoom-portrait")
+        for _ in 0..<5 {
+            driver.key("+", modifiers: .command)
+        }
+        try driver.wait("the photo isn't enlarged") { (try? imageFrame().height > view.bounds.height * 2) == true }
+        let center = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        driver.drag(from: center, to: NSPoint(x: center.x, y: center.y - 10000))
+        XCTAssertEqual(try imageFrame().maxY, view.safeAreaRect.maxY, accuracy: 1)
+    }
+
+    func testZoomByMouseInNarrowWindow() throws {
+        try launch()
+        driver.window.setContentSize(driver.window.minSize)
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        func click(_ identifier: String, at ratio: Double = 0.5) throws {
+            let frame = driver.window.convertFromScreen(try driver.find(identifier).frame)
+            driver.click(NSPoint(x: frame.minX + frame.width * ratio, y: frame.midY))
+        }
+        for _ in 0..<2 {
+            try click("zoom-actual")
+            try waitForZoom("the photo isn't shown in the actual size") { $0 == 100 }
+            try click("zoom", at: 0.75)
+            try waitForZoom("the slider doesn't change the zoom") { (600...1000).contains($0) }
+            try click("zoom-fit")
+            try driver.wait("the photo doesn't fit") { driver.model.zoom == nil }
+        }
+        driver.attachScreenshot("zoom-narrow")
+        let count = try driver.find("count").frame
+        XCTAssertLessThanOrEqual(count.maxX, try driver.find("zoom-fit").frame.minX)
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try driver.wait("the next photo is not shown") { driver.element("viewer")?.label == "wide.NEF" }
+    }
+
+    func testStatusIsNotTruncatedByZoom() throws {
+        try launch()
+        driver.window.setContentSize(driver.window.minSize)
+        try select("tele.NEF")
+        driver.fixture.volumes.unmount("disk")
+        driver.key("3", modifiers: .command)
+        _ = try driver.find("pending-writes")
+        let identifiers = ["count", "pending-writes"]
+        let widths = try identifiers.map { try driver.find($0).frame.width }
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        _ = try driver.find("zoom")
+        driver.attachScreenshot("zoom-status")
+        XCTAssertEqual(try identifiers.map { try driver.find($0).frame.width }, widths)
+    }
+
+    func testZoomIsRestored() throws {
+        try launch()
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try driver.press("zoom-actual")
+        try waitForZoom("the photo isn't shown in the actual size") { $0 == 100 }
+        driver.relaunch()
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try waitForZoom("the zoom isn't restored") { $0 == 100 }
+        try driver.press("zoom-fit")
+        try waitForZoom("the photo doesn't fit") { $0 != 100 }
+        XCTAssertNil(driver.defaults.object(forKey: "zoom"))
+    }
+
     /// The event of the gesture can't be created by the public API.
     private final class SwipeEvent: NSEvent {
         private var delta = 0.0

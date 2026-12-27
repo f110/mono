@@ -17,6 +17,7 @@ public struct AppConfiguration {
     static let googleClientIDKey = "googleClientID"
     static let albumTemplateKey = "albumTemplate"
     static let uploadIconKey = "uploadIcon"
+    static let zoomKey = "zoom"
 
     public var libraryDirectory = URL.applicationSupportDirectory.appendingPathComponent("Sift")
     public var placesPath = Bundle.main.path(forResource: "places", ofType: "sqlite")

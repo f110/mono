@@ -108,6 +108,12 @@ final class ImageLoader {
             .first
     }
 
+    /// Returns the original size of the file which is used by `loadPreview`. It is nil when the size isn't known.
+    nonisolated static func originalSize(of photo: Photo, maxPixelSize: Int) -> CGSize? {
+        let size = photo.companion(for: maxPixelSize).map { ($0.width, $0.height) } ?? (photo.metadata.width, photo.metadata.height)
+        return size.0 > 0 && size.1 > 0 ? CGSize(width: size.0, height: size.1) : nil
+    }
+
     /// Drops the loads which haven't started because the other photo was opened.
     func cancelPendingPreviews() {
         for operation in previewQueue.operations where !operation.isExecuting {

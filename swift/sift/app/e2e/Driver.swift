@@ -385,6 +385,16 @@ final class Driver {
         pump(0.05)
     }
 
+    /// Scrolls by the points like the trackpad. The content moves down when the delta is positive.
+    func scroll(deltaY: Int32, at point: NSPoint, modifiers: NSEvent.ModifierFlags = []) throws {
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: deltaY, wheel2: 0, wheel3: 0))
+        // The position of the event without the window is the one on the screen whose origin is the upper left.
+        event.location = CGPoint(x: point.x, y: try XCTUnwrap(NSScreen.screens.first).frame.height - point.y)
+        event.flags = CGEventFlags(rawValue: UInt64(modifiers.rawValue))
+        window.sendEvent(try XCTUnwrap(NSEvent(cgEvent: event)))
+        pump(0.05)
+    }
+
     private func mouse(_ type: NSEvent.EventType, _ point: NSPoint, count: Int, modifiers: NSEvent.ModifierFlags = [], window: NSWindow? = nil) -> NSEvent {
         NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: (window ?? self.window).windowNumber,
