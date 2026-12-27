@@ -395,6 +395,28 @@ final class Driver {
         pump(0.05)
     }
 
+    /// The event of the gesture can't be created by the public API.
+    private final class MagnifyEvent: NSEvent {
+        private var amount = 0.0
+        private var point = NSPoint.zero
+
+        convenience init(magnification: Double, at point: NSPoint) {
+            self.init()
+            (amount, self.point) = (magnification, point)
+        }
+
+        override var type: NSEvent.EventType { .magnify }
+        override var magnification: CGFloat { amount }
+        override var locationInWindow: NSPoint { point }
+    }
+
+    /// Pinches out when the magnification is positive.
+    func magnify(by magnification: Double, at point: NSPoint, file: StaticString = #filePath, line: UInt = #line) throws {
+        let view = try XCTUnwrap(window.contentView?.superview?.hitTest(point), file: file, line: line)
+        view.magnify(with: MagnifyEvent(magnification: magnification, at: point))
+        pump(0.05)
+    }
+
     private func mouse(_ type: NSEvent.EventType, _ point: NSPoint, count: Int, modifiers: NSEvent.ModifierFlags = [], window: NSWindow? = nil) -> NSEvent {
         NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: (window ?? self.window).windowNumber,

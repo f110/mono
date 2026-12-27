@@ -825,6 +825,44 @@ final class GridTest: ScenarioTestCase {
         driver.attachScreenshot("zoom-edge")
     }
 
+    func testZoomByPinch() throws {
+        try launch()
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try driver.wait("the preview is not decoded") { driver.element("viewer")?.value == "600x400" }
+        let fit = try XCTUnwrap(percentage())
+        let view = try imageView()
+        let center = view.convert(NSPoint(x: view.safeAreaRect.midX, y: view.safeAreaRect.midY), to: nil)
+        for _ in 0..<2 {
+            try driver.magnify(by: 0.5, at: center)
+        }
+        try driver.wait("the photo isn't larger than the window") { (try? imageFrame().contains(view.bounds)) == true }
+
+        // The part of the photo under the cursor stays there.
+        let cursor = NSPoint(x: view.bounds.width * 0.75, y: view.bounds.height * 0.25)
+        func ratio() throws -> NSPoint {
+            let frame = try imageFrame()
+            return NSPoint(x: (cursor.x - frame.minX) / frame.width, y: (cursor.y - frame.minY) / frame.height)
+        }
+        let (before, zoom) = (try ratio(), try XCTUnwrap(driver.model.zoom))
+        let point = view.convert(cursor, to: nil)
+        try driver.magnify(by: 0.25, at: point)
+        XCTAssertEqual(try XCTUnwrap(driver.model.zoom), zoom * 1.25, accuracy: 0.001)
+        XCTAssertEqual(try ratio().x, before.x, accuracy: 0.002)
+        XCTAssertEqual(try ratio().y, before.y, accuracy: 0.002)
+        try driver.magnify(by: -0.2, at: point)
+        XCTAssertEqual(try XCTUnwrap(driver.model.zoom), zoom, accuracy: 0.001)
+
+        for _ in 0..<20 {
+            try driver.magnify(by: 0.5, at: point)
+        }
+        try waitForZoom("the photo isn't enlarged to the limit") { $0 == 1600 }
+        for _ in 0..<20 {
+            try driver.magnify(by: -0.5, at: point)
+        }
+        try waitForZoom("the photo isn't shrunk to the limit") { $0 == min(fit, 100) }
+        XCTAssertNotNil(driver.model.openedID)
+    }
+
     func testPhotoIsNotHiddenByToolbar() throws {
         driver = try Driver { fixture in
             try fixture.write("a.NEF") { ($0.width, $0.height) = (400, 600) }

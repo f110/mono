@@ -127,6 +127,10 @@ final class PhotoViewController: NSViewController {
         layoutImage()
     }
 
+    override func magnify(with event: NSEvent) {
+        zoom(by: 1 + event.magnification, at: event)
+    }
+
     private func layoutImage() {
         // The toolbar covers the rest of the view.
         let bounds = view.safeAreaRect
@@ -197,10 +201,14 @@ final class PhotoViewController: NSViewController {
             return
         }
         guard event.momentumPhase.isEmpty else { return }
+        zoom(by: exp(event.scrollingDeltaY * unit * 0.01), at: event)
+    }
+
+    private func zoom(by scale: Double, at event: NSEvent) {
         let cursor = view.convert(event.locationInWindow, from: nil)
         let frame = imageLayer.frame
         let previous = model.currentZoom
-        model.setZoom(previous * exp(event.scrollingDeltaY * unit * 0.01))
+        model.setZoom(previous * scale)
         // The part of the photo under the cursor stays there.
         let ratio = model.currentZoom / previous
         center.x = (cursor.x - frame.minX) / frame.width + (view.safeAreaRect.midX - cursor.x) / (frame.width * ratio)
