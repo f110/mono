@@ -29,6 +29,19 @@ final class EditTest: ScenarioTestCase {
         try driver.waitForNames(["wide.NEF"])
     }
 
+    func testReject() throws {
+        try launch()
+        try select("wide.NEF")
+        XCTAssertEqual(try driver.find("rating-reject").toolTip, "除外")
+        try driver.press("rating-reject")
+        try driver.wait("the sidecar is not written") { (try? sidecar("trip/wide.NEF").rating) == -1 }
+        try driver.wait("the tooltip is not updated") { driver.element("rating-reject")?.toolTip == "除外を解除" }
+        driver.attachScreenshot("reject")
+        try driver.press("rating-reject")
+        try driver.wait("the rejection is not cleared") { (try? sidecar("trip/wide.NEF").rating) == 0 }
+        try driver.wait("the tooltip is not restored") { driver.element("rating-reject")?.toolTip == "除外" }
+    }
+
     func testBatchEdit() throws {
         try launch()
         try driver.menu("編集", "すべてを選択")

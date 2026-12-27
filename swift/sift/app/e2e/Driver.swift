@@ -496,6 +496,7 @@ struct Element {
     var role: String? { attribute(kAXRoleAttribute) as? String }
     var title: String? { attribute(kAXTitleAttribute) as? String }
     var label: String? { attribute(kAXDescriptionAttribute) as? String }
+    var toolTip: String? { attribute(kAXHelpAttribute) as? String }
     /// The text or the state of the element.
     var value: String? { attribute(kAXValueAttribute).map { "\($0)" } }
     var isOn: Bool { value == "1" }

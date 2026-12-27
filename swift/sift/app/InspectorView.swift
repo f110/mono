@@ -48,9 +48,11 @@ struct InspectorView: View {
                     .accessibilityIdentifier("rating-\(value)")
                 }
                 Spacer()
-                Button("除外", systemImage: rating == -1 ? "xmark.circle.fill" : "xmark.circle") {
+                let rejectTitle = rating == -1 ? "除外を解除" : "除外"
+                Button(rejectTitle, systemImage: rating == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
                     model.edit(SidecarEdit(rating: rating == -1 ? 0 : -1))
                 }
+                .help(rejectTitle)
                 .accessibilityIdentifier("rating-reject")
             }
             .labelStyle(.iconOnly)
