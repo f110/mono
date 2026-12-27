@@ -168,7 +168,8 @@ service ReviewService {
   // StartNextRound starts the next round with the current commits of the changes after the agent addresses the
   // comments. The comments are moved to the lines of the anchors.
   rpc StartNextRound(RequestStartNextRound) returns (ResponseStartNextRound);
-  // Watch sends the review every time the next round is started. The rounds started before the call are not sent.
+  // Watch sends the review every time the next round is started, or the review is finished, approved or discarded. The
+  // changes before the call are not sent.
   rpc Watch(RequestWatchReviews) returns (stream ResponseWatchReviews);
   // RoundDiff returns the diff of the change between the rounds.
   rpc RoundDiff(RequestRoundDiff) returns (ResponseRoundDiff);

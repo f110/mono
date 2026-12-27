@@ -5544,7 +5544,8 @@ export declare const ReviewService: GenService<{
     output: typeof ResponseStartNextRoundSchema;
   },
   /**
-   * Watch sends the review every time the next round is started. The rounds started before the call are not sent.
+   * Watch sends the review every time the next round is started, or the review is finished, approved or discarded. The
+   * changes before the call are not sent.
    *
    * @generated from rpc mono.codexel.ReviewService.Watch
    */

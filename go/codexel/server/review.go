@@ -30,8 +30,8 @@ const (
 	reviewPromptPath     = ".codexel/review.md"
 	reviewPromptRevision = "trunk()"
 
-	// watchBufferSize is the number of the rounds which wait for being sent to the client of Watch. The following rounds
-	// are dropped so that the slow client doesn't block the start of the round.
+	// watchBufferSize is the number of the reviews which wait for being sent to the client of Watch. The following reviews
+	// are dropped so that the slow client doesn't block the operations of the review.
 	watchBufferSize = 16
 )
 
@@ -334,7 +334,9 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 	if err != nil {
 		return nil, toReviewError(err)
 	}
-	return connect.NewResponse(api.ResponseFinish_builder{Review: toReview(r), NotifiedAgents: agents}.Build()), nil
+	res := toReview(r)
+	h.notifyWatchers(res)
+	return connect.NewResponse(api.ResponseFinish_builder{Review: res, NotifiedAgents: agents}.Build()), nil
 }
 
 // notifyAgents prompts the agents which created the changes of the latest round. The agents are found by the Agent and
@@ -422,7 +424,9 @@ func (h *ReviewHandler) Discard(ctx context.Context, req *connect.Request[api.Re
 	if err != nil {
 		return nil, toReviewError(err)
 	}
-	return connect.NewResponse(api.ResponseDiscard_builder{Review: toReview(r)}.Build()), nil
+	res := toReview(r)
+	h.notifyWatchers(res)
+	return connect.NewResponse(api.ResponseDiscard_builder{Review: res}.Build()), nil
 }
 
 func (h *ReviewHandler) StartNextRound(ctx context.Context, req *connect.Request[api.RequestStartNextRound]) (*connect.Response[api.ResponseStartNextRound], error) {
@@ -441,18 +445,23 @@ func (h *ReviewHandler) StartNextRound(ctx context.Context, req *connect.Request
 		return nil, toReviewError(err)
 	}
 	res := toReview(r)
-	h.watchersMu.Lock()
-	for ch := range h.watchers {
-		select {
-		case ch <- res:
-		default:
-		}
-	}
-	h.watchersMu.Unlock()
+	h.notifyWatchers(res)
 	return connect.NewResponse(api.ResponseStartNextRound_builder{Review: res}.Build()), nil
 }
 
-// Watch sends the headers after subscribing so that the client can know when it starts to receive the rounds.
+// notifyWatchers sends the review to the clients of Watch.
+func (h *ReviewHandler) notifyWatchers(r *api.Review) {
+	h.watchersMu.Lock()
+	defer h.watchersMu.Unlock()
+	for ch := range h.watchers {
+		select {
+		case ch <- r:
+		default:
+		}
+	}
+}
+
+// Watch sends the headers after subscribing so that the client can know when it starts to receive the reviews.
 func (h *ReviewHandler) Watch(ctx context.Context, _ *connect.Request[api.RequestWatchReviews], stream *connect.ServerStream[api.ResponseWatchReviews]) error {
 	ch := make(chan *api.Review, watchBufferSize)
 	h.watchersMu.Lock()

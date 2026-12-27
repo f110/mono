@@ -341,7 +341,7 @@ func TestWatchReviews(t *testing.T) {
 		streams = append(streams, stream)
 	}
 
-	// Only the start of the round is sent.
+	// The comment is not sent.
 	_, err = client.AddComment(t.Context(), connect.NewRequest(api.RequestAddComment_builder{ReviewId: new(id), Body: new("fix")}.Build()))
 	assertion.MustNoError(t, err)
 	_, err = client.StartNextRound(t.Context(), connect.NewRequest(api.RequestStartNextRound_builder{ReviewId: new(id)}.Build()))
@@ -358,6 +358,16 @@ func TestWatchReviews(t *testing.T) {
 	assertion.MustNoError(t, err)
 	assertion.True(t, streams[1].Receive())
 	assertion.Len(t, streams[1].Msg().GetReview().GetRounds(), 3)
+
+	// The end of the round and the review is also sent.
+	_, err = client.Finish(t.Context(), connect.NewRequest(api.RequestFinish_builder{ReviewId: new(id)}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.True(t, streams[1].Receive())
+	assertion.Equal(t, streams[1].Msg().GetReview().GetState(), api.ReviewState_REVIEW_STATE_FINISHED)
+	_, err = client.Discard(t.Context(), connect.NewRequest(api.RequestDiscard_builder{ReviewId: new(id)}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.True(t, streams[1].Receive())
+	assertion.Equal(t, streams[1].Msg().GetReview().GetState(), api.ReviewState_REVIEW_STATE_DISCARDED)
 	streams[1].Close()
 }
 

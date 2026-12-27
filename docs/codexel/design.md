@@ -501,7 +501,7 @@ change・コメント・返信・既読の並び順は位置の列で保つ。�
   commit ID を記録し、コメントの位置を合わせ直して、状態を open に戻す
     - finished の間はエージェントを待っていることをモーダルで表示する (crit と同じ)。閉じることもでき、次のラウンドが始まると閉じる (#140)
     - 次のラウンドが始まったら、ほかのタブやアプリを見ていても気が付けるようにブラウザの通知 (Notification API) を出す。クリックするとレビューを開く
-        - ラウンドの開始は `ReviewService.Watch` ですべての画面に伝える。通知を受け取るには Codexel のタブを 1 つ開いておく必要がある
+        - ラウンドの開始は `ReviewService.Watch` ですべての画面に伝える。`Watch` は Finish と Discard も伝えるので、状態が open のものだけを通知する。通知を受け取るには Codexel のタブを 1 つ開いておく必要がある
         - サーバーから OS の通知を出さないのは、Codexel を動かしているホストと別の端末のブラウザで見ていることがあり、クリックでレビューを開けないため
         - 通知の許可は、未 resolve のコメントを残して Finish した時に求める。ブラウザはユーザーの操作を起点にしないと許可を求められず、次のラウンドを待つのはこの時からのため
         - 複数のタブを開いていても通知が 1 つになるように、レビューとラウンドを通知の `tag` にする
@@ -760,7 +760,7 @@ UI から作成した PR の URL を保存し、リビジョングラフの PR �
 |---|---|
 | `AgentService` | `List`, `Watch` (stream), `ReadOutput`, `SendPrompt`, `SendKeys`, `Focus`, `ListWorkspaces`, `Start`, `Stop`, `WatchTranscript` (stream) |
 | `RepositoryService` | `List`, `Open`, `Close`, `SetLocalMerge`, `Watch` (stream, op ID の変化), `Log`, `GetRevision`, `Diff`, `DiffRange`, `Files`, `FileTree`, `FileHistory`, `FindLocations`, `GetSemanticTokens`, ... と §4.2 の各操作 (リビジョン、ブックマーク、Git、オペレーション、ファイル、ワークスペース、エイリアス) |
-| `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `Watch` (stream, ラウンドの開始), `RoundDiff`, `SetViewed` |
+| `ReviewService` | `List`, `ListApprovedCommits`, `ListUnreviewedCommits`, `Merge`, `Get`, `Start`, `AddComment`, `EditComment`, `DeleteComment`, `Reply`, `ResolveComment`, `Finish`, `Discard`, `StartNextRound`, `Watch` (stream, ラウンドの開始・Finish・Discard), `RoundDiff`, `SetViewed` |
 | `PullRequestService` | `List`, `Refresh`, `ListTemplates`, `Validate`, `Submit` |
 | `SystemService` | `GetStatus` (起動時に PATH に見つからなかった `herdr` と `jj`、起動時に見つかった `codexel setup` の不足 (§9.3)、`--issue-url`) |
 

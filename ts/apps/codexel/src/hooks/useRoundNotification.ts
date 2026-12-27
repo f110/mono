@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { createClient } from '@connectrpc/connect'
 import { useRouter } from '@tanstack/react-router'
-import { ReviewService } from '../connect/codexel_pb.js'
+import { ReviewService, ReviewState } from '../connect/codexel_pb.js'
 import { transport } from '../providers/AppProvider.tsx'
 
 const retryInterval = 3000
@@ -18,7 +18,7 @@ export const useRoundNotification = () => {
       while (!abort.signal.aborted) {
         try {
           for await (const { review } of client.watch({}, { signal: abort.signal })) {
-            if (!review || !('Notification' in window) || Notification.permission !== 'granted') {
+            if (review?.state !== ReviewState.OPEN || !('Notification' in window) || Notification.permission !== 'granted') {
               continue
             }
             const notification = new Notification(`Round ${review.rounds.length} of the review is started`, {
