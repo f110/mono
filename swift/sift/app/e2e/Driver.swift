@@ -318,14 +318,20 @@ final class Driver {
 
     func click(_ point: NSPoint, count: Int = 1, modifiers: NSEvent.ModifierFlags = [], window: NSWindow? = nil) {
         let window = window ?? self.window
-        // The first click is ignored unless the window is the key window.
-        if !window.isKeyWindow {
-            window.makeKey()
-        }
         for number in 1...count {
             // The view tracks the mouse until the button is released.
-            NSApp.postEvent(mouse(.leftMouseUp, point, count: number, modifiers: modifiers, window: window), atStart: false)
-            window.sendEvent(mouse(.leftMouseDown, point, count: number, modifiers: modifiers, window: window))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSApp.postEvent(mouse(type, point, count: number, modifiers: modifiers, window: window), atStart: false)
+            }
+            // The press is sent through the queue too. AppKit finds the pressed button there, and would cancel the click by the timer which
+            // was started by the previous release.
+            while let event = NSApp.nextEvent(matching: [.leftMouseDown, .leftMouseUp], until: nil, inMode: .default, dequeue: true) {
+                // The first click is ignored unless the window is the key window. The window may resign it while the event is taken from the queue.
+                if event.type == .leftMouseDown, !window.isKeyWindow {
+                    window.makeKey()
+                }
+                NSApp.sendEvent(event)
+            }
         }
         pump(0.05)
     }
