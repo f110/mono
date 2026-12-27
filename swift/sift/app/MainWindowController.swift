@@ -329,34 +329,18 @@ private struct OrderPicker: View {
     var body: some View {
         Menu {
             Picker("項目", selection: $model.order.key) {
-                ForEach(PhotoOrder.Key.allCases, id: \.self) { Text(title(of: $0)).tag($0) }
+                ForEach(PhotoOrder.Key.allCases, id: \.self) { Text(Format.title(of: $0)).tag($0) }
             }
             .pickerStyle(.inline)
             Picker("順序", selection: $model.order.ascending) {
-                Text("昇順").tag(true)
-                Text("降順").tag(false)
+                ForEach([true, false], id: \.self) { Text(Format.title(ofAscending: $0)).tag($0) }
             }
             .pickerStyle(.inline)
         } label: {
-            Label("\(title(of: model.order.key)) \(model.order.ascending ? "↑" : "↓")", systemImage: "arrow.up.arrow.down").labelStyle(.titleAndIcon)
+            Label("\(Format.title(of: model.order.key)) \(model.order.ascending ? "↑" : "↓")", systemImage: "arrow.up.arrow.down").labelStyle(.titleAndIcon)
         }
         .fixedSize()
         .accessibilityIdentifier("order")
-    }
-
-    private func title(of key: PhotoOrder.Key) -> String {
-        switch key {
-        case .capturedAt: "撮影日時"
-        case .fileName: "ファイル名"
-        case .focalLength: "焦点距離"
-        case .aperture: "絞り"
-        case .shutterSpeed: "シャッター速度"
-        case .iso: "ISO"
-        case .rating: "レーティング"
-        case .body: "ボディ"
-        case .lens: "レンズ"
-        case .sunAltitude: "太陽の高度"
-        }
     }
 }
 

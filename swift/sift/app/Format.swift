@@ -63,6 +63,25 @@ enum Format {
         }
     }
 
+    static func title(of key: PhotoOrder.Key) -> String {
+        switch key {
+        case .capturedAt: "撮影日時"
+        case .fileName: "ファイル名"
+        case .focalLength: "焦点距離"
+        case .aperture: "絞り"
+        case .shutterSpeed: "シャッター速度"
+        case .iso: "ISO"
+        case .rating: "レーティング"
+        case .body: "ボディ"
+        case .lens: "レンズ"
+        case .sunAltitude: "太陽の高度"
+        }
+    }
+
+    static func title(ofAscending ascending: Bool) -> String {
+        ascending ? "昇順" : "降順"
+    }
+
     static func title(of value: String, in facet: Facet) -> String {
         switch facet {
         case .rating: title(ofRating: Int(value) ?? 0)
