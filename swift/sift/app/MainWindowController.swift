@@ -27,7 +27,18 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         super.init(window: window)
-        window.title = "Sift"
+        trackChanges { [weak window] in
+            let conditions = Format.conditions(of: model.query)
+            let fileName = model.selectedPhotos.count == 1 ? model.selectedPhotos[0].name : nil
+            window?.title =
+                if model.openedID != nil {
+                    fileName ?? "Sift"
+                } else if conditions.isEmpty {
+                    "Sift"
+                } else {
+                    [conditions.joined(separator: "  ·  "), fileName].compactMap { $0 }.joined(separator: " - ")
+                }
+        }
         window.isReleasedWhenClosed = false
         window.delegate = self
 

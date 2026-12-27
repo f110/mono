@@ -104,6 +104,48 @@ final class SearchTest: ScenarioTestCase {
         XCTAssertLessThanOrEqual(first.convert(first.bounds, to: nil).maxY, driver.window.contentLayoutRect.maxY, "the photo is under the toolbar")
     }
 
+    /// The folder isn't the condition of the search, so that it doesn't change the title.
+    func testWindowTitle() throws {
+        func waitForTitle(_ title: String, line: UInt = #line) throws {
+            try driver.wait("the title is not \(title)", timeout: 5, line: line) { driver.window.title == title }
+        }
+        try launch()
+        XCTAssertEqual(driver.window.title, "Sift")
+        try driver.press("folder-trip")
+        try driver.waitForNames(["tele.NEF", "wide.NEF"])
+        try select("tele.NEF")
+        driver.pump(0.3)
+        XCTAssertEqual(driver.window.title, "Sift")
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try waitForTitle("tele.NEF")
+        driver.key("\u{1b}", code: 53)
+        try waitForTitle("Sift")
+
+        driver.model.selection = []
+        try driver.input("24", to: "focalLength-min")
+        try driver.input("NEF", to: "search")
+        try waitForTitle("「NEF」  ·  焦点距離: 24 mm–")
+        try driver.waitForNames(["tele.NEF", "wide.NEF"])
+        try select("tele.NEF")
+        try waitForTitle("「NEF」  ·  焦点距離: 24 mm– - tele.NEF")
+        driver.pump(0.3)
+        driver.attachScreenshot("title-search")
+        driver.click(try driver.position(of: "wide.NEF"), modifiers: .command)
+        try waitForTitle("「NEF」  ·  焦点距離: 24 mm–")
+
+        driver.click(try driver.position(of: "tele.NEF"), count: 2)
+        try waitForTitle("tele.NEF")
+        driver.pump(0.3)
+        driver.attachScreenshot("title-viewer")
+        driver.arrow(NSRightArrowFunctionKey, code: 124)
+        try waitForTitle("wide.NEF")
+        driver.key("\u{1b}", code: 53)
+        try waitForTitle("「NEF」  ·  焦点距離: 24 mm– - wide.NEF")
+
+        try driver.press("clear-conditions")
+        try waitForTitle("Sift")
+    }
+
     /// The text which isn't applied yet would become the condition when the field loses the focus.
     func testUnfinishedInputIsDiscardedWithConditions() throws {
         try launch()
