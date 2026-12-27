@@ -325,6 +325,21 @@ final class EditTest: ScenarioTestCase {
         }
     }
 
+    func testSuccessiveFailures() throws {
+        try launch()
+        let model = driver.model
+        model.saveAlbum(name: "旅行")
+        _ = try driver.find("album-旅行")
+        let album = try XCTUnwrap(model.albums.first)
+        let users = try Database(path: driver.fixture.libraryDirectory.appendingPathComponent("user.sqlite").path)
+        try users.execute("ALTER TABLE smart_albums RENAME TO broken_smart_albums")
+
+        model.renameAlbum(album, name: "新名")
+        model.removeAlbum(album)
+        try driver.wait("the errors are not shown") { driver.errors.count >= 3 }
+        XCTAssertEqual(driver.errors.map(\.title), ["スマートアルバムの名前を変更できません", "スマートアルバムを削除できません", "サイドバーの項目を読み込めません"])
+    }
+
     func testAlertOfError() throws {
         try launch()
         AppConfiguration().showError(BrowserModel.ErrorMessage(title: "写真を検索できません", details: "disk I/O error"), driver.window)

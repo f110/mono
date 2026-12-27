@@ -129,9 +129,12 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             }
         }
         trackChanges { [weak self] in
-            guard let self, let message = model.errorMessage else { return }
-            model.errorMessage = nil
-            configuration.showError(message, self.window)
+            guard let self, !model.errorMessages.isEmpty else { return }
+            let messages = model.errorMessages
+            model.errorMessages = []
+            for message in messages {
+                configuration.showError(message, self.window)
+            }
         }
     }
 
@@ -293,7 +296,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         do {
             return try model.library.urls(of: Array(model.selection))
         } catch {
-            model.errorMessage = BrowserModel.ErrorMessage(title: "選択した写真のファイルを取得できません", details: error.localizedDescription)
+            model.errorMessages.append(BrowserModel.ErrorMessage(title: "選択した写真のファイルを取得できません", details: error.localizedDescription))
             return []
         }
     }

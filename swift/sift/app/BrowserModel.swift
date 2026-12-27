@@ -121,7 +121,8 @@ public final class BrowserModel {
     public private(set) var keywords: [String] = []
     public private(set) var progress = Library.Progress.idle
     public private(set) var pendingWriteCount = 0
-    public var errorMessage: ErrorMessage?
+    /// The errors which are not shown yet in the order of the occurrence. The next one may occur before the previous one is shown.
+    public var errorMessages: [ErrorMessage] = []
 
     public var selection: Set<Int64> = [] {
         didSet { if selection != oldValue { loadSelection() } }
@@ -221,7 +222,7 @@ public final class BrowserModel {
                 (self.facets, self.months) = (facets, newMonths)
             } catch {
                 guard !Task.isCancelled else { return }
-                errorMessage = ErrorMessage(title: "写真を検索できません", details: error.localizedDescription)
+                errorMessages.append(ErrorMessage(title: "写真を検索できません", details: error.localizedDescription))
             }
         }
     }
@@ -280,7 +281,7 @@ public final class BrowserModel {
         case .progress(let progress):
             self.progress = progress
         case .failed(let title, let details):
-            errorMessage = ErrorMessage(title: title, details: details)
+            errorMessages.append(ErrorMessage(title: title, details: details))
         }
     }
 
@@ -302,7 +303,7 @@ public final class BrowserModel {
                 hasLoadedFolders = true
             } catch {
                 guard !Task.isCancelled else { return }
-                errorMessage = ErrorMessage(title: "サイドバーの項目を読み込めません", details: error.localizedDescription)
+                errorMessages.append(ErrorMessage(title: "サイドバーの項目を読み込めません", details: error.localizedDescription))
             }
         }
     }
@@ -325,7 +326,7 @@ public final class BrowserModel {
                 (selectedPhotos, commonValues, selectedTags) = result
             } catch {
                 guard !Task.isCancelled else { return }
-                errorMessage = ErrorMessage(title: "選択した写真の情報を読み込めません", details: error.localizedDescription)
+                errorMessages.append(ErrorMessage(title: "選択した写真の情報を読み込めません", details: error.localizedDescription))
             }
         }
     }
@@ -371,7 +372,7 @@ public final class BrowserModel {
             do {
                 record.change = try change().map(library.apply)
             } catch {
-                Task { @MainActor in self?.errorMessage = ErrorMessage(title: "\(name)を変更できません", details: error.localizedDescription) }
+                Task { @MainActor in self?.errorMessages.append(ErrorMessage(title: "\(name)を変更できません", details: error.localizedDescription)) }
             }
             if record.change?.isEmpty != false {
                 Task { @MainActor in self?.undoManager.removeAllActions(withTarget: record) }
@@ -428,7 +429,7 @@ public final class BrowserModel {
         do {
             try body()
         } catch {
-            errorMessage = ErrorMessage(title: title, details: error.localizedDescription)
+            errorMessages.append(ErrorMessage(title: title, details: error.localizedDescription))
         }
     }
 
