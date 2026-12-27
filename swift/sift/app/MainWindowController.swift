@@ -223,6 +223,10 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         model.order.ascending = ascending
     }
 
+    public func toggleGrouping(_ sender: Any?) {
+        model.isGrouped.toggle()
+    }
+
     public func enlargeThumbnails(_ sender: Any?) {
         model.thumbnailWidth = min(model.thumbnailWidth * Self.thumbnailScale, BrowserModel.thumbnailWidthRange.upperBound)
     }
@@ -273,6 +277,9 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         case #selector(setOrderDirection(_:)):
             menuItem.state = menuItem.representedObject as? Bool == model.order.ascending ? .on : .off
             return true
+        case #selector(toggleGrouping(_:)):
+            menuItem.state = model.isGrouped ? .on : .off
+            return model.order.key.isGroupable
         case #selector(enlargeThumbnails(_:)):
             return model.thumbnailWidth < BrowserModel.thumbnailWidthRange.upperBound
         case #selector(shrinkThumbnails(_:)):

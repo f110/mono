@@ -15,6 +15,7 @@ import SiftLibrary
     func showNextInfoOverlay(_ sender: Any?)
     func setOrderKey(_ sender: NSMenuItem)
     func setOrderDirection(_ sender: NSMenuItem)
+    func toggleGrouping(_ sender: Any?)
     func enlargeThumbnails(_ sender: Any?)
     func shrinkThumbnails(_ sender: Any?)
     func saveSmartAlbum(_ sender: Any?)
@@ -105,6 +106,9 @@ enum MainMenu {
                     item.representedObject = ascending
                     return item
                 })
+        let grouping = NSMenuItem(title: "グループに分ける", action: #selector(PhotoActions.toggleGrouping(_:)), keyEquivalent: "0")
+        grouping.keyEquivalentModifierMask = [.command, .control]
+        menu.items.last!.submenu!.addItem(grouping)
         let photo = photoMenu()
         photo.title = "写真"
         let photoItem = NSMenuItem()

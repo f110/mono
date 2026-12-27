@@ -614,6 +614,30 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(try driver.checkedTitles("表示", "並べ替え"), ["撮影日時", "降順"])
     }
 
+    func testGroupFromMenuBar() throws {
+        try launch()
+        let title = "グループに分ける"
+        XCTAssertFalse(try driver.checkedTitles("表示").contains(title))
+        try driver.menu("表示", title)
+        try driver.wait("the photos are not grouped") { visibleGroups.first == "[2026年6月]" }
+        XCTAssertTrue(try driver.checkedTitles("表示").contains(title))
+        try driver.wait("the button isn't on") { driver.element("group")?.isOn == true }
+        driver.key("0", code: 29, modifiers: [.command, .control])
+        try waitForGroups(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        XCTAssertFalse(try driver.checkedTitles("表示").contains(title))
+        try driver.wait("the button isn't off") { driver.element("group")?.isOn == false }
+
+        try driver.press("group")
+        try driver.wait("the photos are not grouped by the button") { visibleGroups.first == "[2026年6月]" }
+        XCTAssertTrue(try driver.checkedTitles("表示").contains(title))
+        for key in ["ファイル名", "太陽の高度"] {
+            try driver.menu("表示", "並べ替え", key)
+            XCTAssertFalse(try driver.isEnabled("表示", title), key)
+        }
+        try driver.menu("表示", "並べ替え", "撮影日時")
+        XCTAssertTrue(try driver.isEnabled("表示", title))
+    }
+
     func testThumbnailWidthFromMenuBar() throws {
         try launch()
         func waitForSlider(_ width: Double) throws {
