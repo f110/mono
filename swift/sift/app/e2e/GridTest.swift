@@ -349,6 +349,20 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    func testThumbnailWidthSliderIsSeparated() throws {
+        try launch()
+        let slider = try driver.find("thumbnail-width").frame
+        let small = try driver.find("thumbnail-width-small").frame
+        let large = try driver.find("thumbnail-width-large").frame
+        driver.attachScreenshot("thumbnail-width-slider")
+        XCTAssertLessThanOrEqual(small.maxX, slider.minX)
+        XCTAssertGreaterThanOrEqual(large.minX, slider.maxX)
+        XCTAssertLessThan(small.width, large.width)
+        let items = try XCTUnwrap(driver.window.toolbar).items.map(\.itemIdentifier)
+        let index = try XCTUnwrap(items.firstIndex { $0.rawValue == "thumbnailWidth" })
+        XCTAssertEqual(items[index - 1], .space, "the slider is in the group of the other items")
+    }
+
     func testThumbnailWidthIsRestored() throws {
         try launch()
         XCTAssertEqual(driver.model.thumbnailWidth, 180)

@@ -279,7 +279,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     // MARK: NSToolbarDelegate
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .order, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
+        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .order, .space, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
     }
 
     public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -379,10 +379,19 @@ private struct ThumbnailWidthSlider: View {
     @Bindable var model: BrowserModel
 
     var body: some View {
-        Slider(value: $model.thumbnailWidth, in: BrowserModel.thumbnailWidthRange)
-            .frame(width: 110)
-            .controlSize(.small)
-            .accessibilityIdentifier("thumbnail-width")
+        Slider(value: $model.thumbnailWidth, in: BrowserModel.thumbnailWidthRange) {
+            Text("サムネイルの大きさ")
+        } minimumValueLabel: {
+            Image(systemName: "photo").imageScale(.small).accessibilityIdentifier("thumbnail-width-small")
+        } maximumValueLabel: {
+            Image(systemName: "photo").imageScale(.large).accessibilityIdentifier("thumbnail-width-large")
+        }
+        .labelsHidden()
+        .frame(width: 148)
+        .controlSize(.small)
+        .padding(.horizontal, 8)
+        .help("サムネイルの大きさ")
+        .accessibilityIdentifier("thumbnail-width")
     }
 }
 
