@@ -138,15 +138,18 @@ final class Driver {
         }
     }
 
+    /// Processes the events for the duration. The updates of the views which are already in the main queue are finished even if an event takes longer.
     func pump(_ duration: TimeInterval) {
         let deadline = Date().addingTimeInterval(duration)
+        var isUpdated = false
+        DispatchQueue.main.async { isUpdated = true }
         repeat {
             autoreleasepool {
                 if let event = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.005), inMode: .default, dequeue: true) {
                     NSApp.sendEvent(event)
                 }
             }
-        } while Date() < deadline
+        } while !isUpdated || Date() < deadline
     }
 
     // MARK: Elements
