@@ -80,6 +80,7 @@ public final class BrowserModel {
     public var mode = Mode.grid
     /// Width of the cell of the grid.
     public var thumbnailWidth = 180.0
+    static let thumbnailWidthRange = 100.0...480
     /// The visible area of the map. It is nil until the map is opened for the first time.
     public var mapRect: MKMapRect?
 

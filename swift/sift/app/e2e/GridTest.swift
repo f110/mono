@@ -387,6 +387,49 @@ final class GridTest: ScenarioTestCase {
         try driver.waitForNames(["night.JPG", "old.JPG", "tele.NEF", "wide.NEF"])
     }
 
+    func testOrderFromMenuBar() throws {
+        try launch()
+        XCTAssertEqual(try driver.checkedTitles("表示", "並べ替え"), ["撮影日時", "降順"])
+        try driver.menu("表示", "並べ替え", "ファイル名")
+        try driver.waitForNames(["wide.NEF", "tele.NEF", "old.JPG", "night.JPG"])
+        XCTAssertEqual(try driver.checkedTitles("表示", "並べ替え"), ["ファイル名", "降順"])
+        try driver.wait("the key isn't shown in the toolbar") { driver.element("order")?.title == "ファイル名 ↓" }
+        try driver.menu("表示", "並べ替え", "昇順")
+        try driver.waitForNames(["night.JPG", "old.JPG", "tele.NEF", "wide.NEF"])
+        try driver.wait("the direction isn't shown in the toolbar") { driver.element("order")?.title == "ファイル名 ↑" }
+        driver.attachScreenshot("order-menu-bar")
+
+        try driver.choose("撮影日時", from: "order")
+        try driver.choose("降順", from: "order")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
+        XCTAssertEqual(try driver.checkedTitles("表示", "並べ替え"), ["撮影日時", "降順"])
+    }
+
+    func testThumbnailWidthFromMenuBar() throws {
+        try launch()
+        func waitForSlider(_ width: Double) throws {
+            try driver.wait("the slider isn't at \(width)") { driver.element("thumbnail-width")?.value.flatMap(Double.init) == width }
+        }
+        let width = driver.model.thumbnailWidth
+        try waitForSlider(width)
+        try driver.menu("表示", "サムネイルを拡大")
+        XCTAssertGreaterThan(driver.model.thumbnailWidth, width)
+        try waitForSlider(driver.model.thumbnailWidth)
+        try driver.menu("表示", "サムネイルを縮小")
+        XCTAssertEqual(driver.model.thumbnailWidth, width)
+        try waitForSlider(width)
+
+        for (title, opposite, limit) in [("サムネイルを拡大", "サムネイルを縮小", 480.0), ("サムネイルを縮小", "サムネイルを拡大", 100)] {
+            for _ in 0..<20 where try driver.isEnabled("表示", title) {
+                try driver.menu("表示", title)
+            }
+            XCTAssertEqual(driver.model.thumbnailWidth, limit)
+            XCTAssertFalse(try driver.isEnabled("表示", title))
+            XCTAssertTrue(try driver.isEnabled("表示", opposite))
+            try waitForSlider(limit)
+        }
+    }
+
     /// The photo in the viewer is the only one to edit.
     func testOpenPhotoFromMenu() throws {
         try launch()

@@ -379,17 +379,42 @@ final class Driver {
 
     /// Selects the item of the main menu.
     func menu(_ path: String..., file: StaticString = #filePath, line: UInt = #line) throws {
-        var menu = try XCTUnwrap(NSApp.mainMenu, file: file, line: line)
-        for title in path.dropLast() {
-            menu = try XCTUnwrap(menu.items.first { $0.submenu?.title == title }?.submenu, title, file: file, line: line)
-        }
-        let item = try XCTUnwrap(menu.items.first { $0.title == path.last }, path.joined(separator: "/"), file: file, line: line)
+        let item = try menuItem(path, file: file, line: line)
         XCTAssertTrue(perform(item), "\(item.title) is disabled", file: file, line: line)
         pump(0.05)
     }
 
-    /// Sends the action to the responders of the window. NSApplication finds them only when the window is the key window.
+    /// The titles of the checked items in the submenu of the main menu.
+    func checkedTitles(_ path: String..., file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
+        let submenu = try XCTUnwrap(try menuItem(path, file: file, line: line).submenu, file: file, line: line)
+        return submenu.items.filter { validate($0) && $0.state == .on }.map(\.title)
+    }
+
+    func isEnabled(_ path: String..., file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
+        validate(try menuItem(path, file: file, line: line))
+    }
+
+    private func menuItem(_ path: [String], file: StaticString, line: UInt) throws -> NSMenuItem {
+        var menu = try XCTUnwrap(NSApp.mainMenu, file: file, line: line)
+        for title in path.dropLast() {
+            menu = try XCTUnwrap(menu.items.first { $0.submenu?.title == title }?.submenu, title, file: file, line: line)
+        }
+        return try XCTUnwrap(menu.items.first { $0.title == path.last }, path.joined(separator: "/"), file: file, line: line)
+    }
+
     private func perform(_ item: NSMenuItem) -> Bool {
+        guard validate(item), let target = target(of: item) else { return false }
+        return NSApp.sendAction(item.action!, to: target, from: item)
+    }
+
+    /// Updates the state of the item and returns whether it is enabled.
+    private func validate(_ item: NSMenuItem) -> Bool {
+        guard let target = target(of: item) else { return false }
+        return (target as? NSMenuItemValidation)?.validateMenuItem(item) ?? true
+    }
+
+    /// Finds the target from the responders of the window. NSApplication finds them only when the window is the key window.
+    private func target(of item: NSMenuItem) -> NSObject? {
         var responders: [NSResponder] = []
         var next = window.firstResponder
         while let responder = next {
@@ -397,9 +422,7 @@ final class Driver {
             next = responder.nextResponder
         }
         let targets: [NSObject] = responders + [NSApp, delegate]
-        guard let target = targets.first(where: { $0.responds(to: item.action) }) else { return false }
-        if let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) { return false }
-        return NSApp.sendAction(item.action!, to: target, from: item)
+        return targets.first { $0.responds(to: item.action) }
     }
 
     private func item(for characters: String, modifiers: NSEvent.ModifierFlags, in menu: NSMenu) -> NSMenuItem? {

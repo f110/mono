@@ -1,4 +1,5 @@
 import AppKit
+import SiftLibrary
 
 /// The actions are implemented by the responders.
 @MainActor
@@ -12,6 +13,10 @@ import AppKit
     func showMode(_ sender: NSMenuItem)
     func setInfoOverlay(_ sender: NSMenuItem)
     func showNextInfoOverlay(_ sender: Any?)
+    func setOrderKey(_ sender: NSMenuItem)
+    func setOrderDirection(_ sender: NSMenuItem)
+    func enlargeThumbnails(_ sender: Any?)
+    func shrinkThumbnails(_ sender: Any?)
     func saveSmartAlbum(_ sender: Any?)
     func focusSearch(_ sender: Any?)
 }
@@ -71,6 +76,9 @@ enum MainMenu {
                 return item
             } + [
                 .separator(),
+                NSMenuItem(title: "サムネイルを拡大", action: #selector(PhotoActions.enlargeThumbnails(_:)), keyEquivalent: ""),
+                NSMenuItem(title: "サムネイルを縮小", action: #selector(PhotoActions.shrinkThumbnails(_:)), keyEquivalent: ""),
+                .separator(),
                 NSMenuItem(title: "サイドバーを表示/隠す", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: ""),
                 NSMenuItem(title: "インスペクタを表示/隠す", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i"),
             ])
@@ -83,6 +91,18 @@ enum MainMenu {
                 item.tag = overlay.rawValue
                 return item
             } + [.separator(), next])
+        add(
+            to: menu.items.last!.submenu!, title: "並べ替え",
+            PhotoOrder.Key.allCases.map { key in
+                let item = NSMenuItem(title: Format.title(of: key), action: #selector(PhotoActions.setOrderKey(_:)), keyEquivalent: "")
+                item.representedObject = key
+                return item
+            } + [.separator()]
+                + [true, false].map { ascending in
+                    let item = NSMenuItem(title: Format.title(ofAscending: ascending), action: #selector(PhotoActions.setOrderDirection(_:)), keyEquivalent: "")
+                    item.representedObject = ascending
+                    return item
+                })
         let photo = photoMenu()
         photo.title = "写真"
         let photoItem = NSMenuItem()

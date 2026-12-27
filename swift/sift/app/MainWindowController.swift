@@ -9,6 +9,9 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     public let model: BrowserModel
     public let uploads: UploadModel
 
+    /// The ratio of the width of the thumbnails which is changed by the menu at once.
+    private static let thumbnailScale = 1.25
+
     private let configuration: AppConfiguration
     private let content: ContentViewController
     private let searchItem = NSSearchToolbarItem(itemIdentifier: .search)
@@ -195,6 +198,24 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         model.infoOverlay = model.infoOverlay.next
     }
 
+    public func setOrderKey(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? PhotoOrder.Key else { return }
+        model.order.key = key
+    }
+
+    public func setOrderDirection(_ sender: NSMenuItem) {
+        guard let ascending = sender.representedObject as? Bool else { return }
+        model.order.ascending = ascending
+    }
+
+    public func enlargeThumbnails(_ sender: Any?) {
+        model.thumbnailWidth = min(model.thumbnailWidth * Self.thumbnailScale, BrowserModel.thumbnailWidthRange.upperBound)
+    }
+
+    public func shrinkThumbnails(_ sender: Any?) {
+        model.thumbnailWidth = max(model.thumbnailWidth / Self.thumbnailScale, BrowserModel.thumbnailWidthRange.lowerBound)
+    }
+
     public func saveSmartAlbum(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "現在の条件をスマートアルバムとして保存"
@@ -231,6 +252,16 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             return model.openedID != nil
         case #selector(showNextInfoOverlay(_:)):
             return model.openedID != nil
+        case #selector(setOrderKey(_:)):
+            menuItem.state = menuItem.representedObject as? PhotoOrder.Key == model.order.key ? .on : .off
+            return true
+        case #selector(setOrderDirection(_:)):
+            menuItem.state = menuItem.representedObject as? Bool == model.order.ascending ? .on : .off
+            return true
+        case #selector(enlargeThumbnails(_:)):
+            return model.thumbnailWidth < BrowserModel.thumbnailWidthRange.upperBound
+        case #selector(shrinkThumbnails(_:)):
+            return model.thumbnailWidth > BrowserModel.thumbnailWidthRange.lowerBound
         default:
             return true
         }
@@ -348,7 +379,7 @@ private struct ThumbnailWidthSlider: View {
     @Bindable var model: BrowserModel
 
     var body: some View {
-        Slider(value: $model.thumbnailWidth, in: 100...480)
+        Slider(value: $model.thumbnailWidth, in: BrowserModel.thumbnailWidthRange)
             .frame(width: 110)
             .controlSize(.small)
             .accessibilityIdentifier("thumbnail-width")
