@@ -47,6 +47,9 @@ struct InspectorView: View {
                     }
                     .accessibilityIdentifier("rating-\(value)")
                 }
+                if model.commonValues.hasDifferentRatings {
+                    Text("複数の値").foregroundStyle(.secondary).accessibilityIdentifier("rating-different")
+                }
                 Spacer()
                 let rejectTitle = rating == -1 ? "除外を解除" : "除外"
                 Button(rejectTitle, systemImage: rating == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown") {
@@ -58,10 +61,13 @@ struct InspectorView: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             Picker("ラベル", selection: label) {
-                Text("なし").tag("")
-                ForEach(Format.labels, id: \.value) { Text($0.title).tag($0.value) }
+                if model.commonValues.hasDifferentLabels {
+                    Text("複数の値").tag(SidecarEdit.Label?.none).selectionDisabled()
+                }
+                Text("なし").tag(SidecarEdit.Label.clear)
+                ForEach(Format.labels, id: \.value) { Text($0.title).tag(SidecarEdit.Label.set($0.value)) }
                 if let label = model.commonValues.label, !Format.labels.contains(where: { $0.value == label }) {
-                    Text(label).tag(label)
+                    Text(label).tag(SidecarEdit.Label.set(label))
                 }
             }
             .accessibilityIdentifier("label")
@@ -102,10 +108,14 @@ struct InspectorView: View {
         }
     }
 
-    private var label: Binding<String> {
+    /// It is nil when the photos have the different labels.
+    private var label: Binding<SidecarEdit.Label?> {
         Binding(
-            get: { model.commonValues.label ?? "" },
-            set: { model.edit(SidecarEdit(label: $0.isEmpty ? .clear : .set($0))) })
+            get: { model.commonValues.hasDifferentLabels ? nil : model.commonValues.label.map(SidecarEdit.Label.set) ?? .clear },
+            set: { label in
+                guard let label else { return }
+                model.edit(SidecarEdit(label: label))
+            })
     }
 
     // MARK: Tags

@@ -58,6 +58,35 @@ final class EditTest: ScenarioTestCase {
         try driver.wait("the keyword is not removed") { (try? sidecar("home/old.JPG").keywords) == [] }
     }
 
+    func testDifferentValues() throws {
+        try launch()
+        try driver.menu("編集", "すべてを選択")
+        try driver.wait("all photos are not selected") { driver.model.selectedPhotos.count == 4 }
+        XCTAssertEqual(try driver.find("label").value, "なし")
+        XCTAssertNil(driver.element("rating-different"))
+        XCTAssertFalse(try driver.menuTitles(of: "label").contains("複数の値"))
+
+        driver.model.selection = []
+        try select("wide.NEF")
+        try driver.press("rating-4")
+        try driver.choose("ブルー", from: "label")
+        try driver.wait("the label is not shown") { driver.element("label")?.value == "ブルー" }
+        XCTAssertNil(driver.element("rating-different"))
+        try driver.menu("編集", "すべてを選択")
+        try driver.wait("the different labels are not shown") { driver.element("label")?.value == "複数の値" }
+        XCTAssertEqual(try driver.find("rating-different").value, "複数の値")
+        driver.pump(0.3)
+        driver.attachScreenshot("different")
+
+        try driver.choose("なし", from: "label")
+        try driver.wait("the label is not cleared") { (try? sidecar("trip/wide.NEF").label) == .some(nil) }
+        try driver.wait("the cleared label is not shown") { driver.element("label")?.value == "なし" }
+        XCTAssertEqual(try driver.find("rating-different").value, "複数の値")
+        try driver.press("rating-3")
+        try driver.wait("the same rating is not shown") { driver.element("rating-different") == nil }
+        try driver.wait("the sidecar is not written") { (try? sidecar("home/old.JPG").rating) == 3 }
+    }
+
     func testKeywordIsChosenFromLibrary() throws {
         try launch()
         try select("wide.NEF")
@@ -106,7 +135,7 @@ final class EditTest: ScenarioTestCase {
         try driver.menu("編集", "すべてを選択")
         _ = try driver.find("remove-keyword-共通")
         XCTAssertNil(driver.element("remove-keyword-一部"))
-        XCTAssertEqual(driver.element("label")?.value, "なし")
+        XCTAssertEqual(driver.element("label")?.value, "複数の値")
         try driver.press("rating-3")
         var query = SearchQuery()
         query.facets[.rating] = ["3"]
