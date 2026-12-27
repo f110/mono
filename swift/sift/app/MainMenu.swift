@@ -67,6 +67,8 @@ enum MainMenu {
                 .separator(),
                 NSMenuItem(title: "検索", action: #selector(PhotoActions.focusSearch(_:)), keyEquivalent: "f"),
             ])
+        let inspector = NSMenuItem(title: "インスペクタを表示/隠す", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i")
+        inspector.keyEquivalentModifierMask = [.command, .option]
         add(
             to: menu, title: "表示",
             BrowserModel.Mode.allCases.enumerated().map { index, mode in
@@ -80,7 +82,7 @@ enum MainMenu {
                 NSMenuItem(title: "サムネイルを縮小", action: #selector(PhotoActions.shrinkThumbnails(_:)), keyEquivalent: ""),
                 .separator(),
                 NSMenuItem(title: "サイドバーを表示/隠す", action: #selector(NSSplitViewController.toggleSidebar(_:)), keyEquivalent: ""),
-                NSMenuItem(title: "インスペクタを表示/隠す", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i"),
+                inspector,
             ])
         let next = NSMenuItem(title: "切り替える", action: #selector(PhotoActions.showNextInfoOverlay(_:)), keyEquivalent: "i")
         next.keyEquivalentModifierMask = []

@@ -171,7 +171,7 @@ final class PhotoViewController: NSViewController {
         case .carriageReturn, .enter:
             model.openedID = nil
         default:
-            if event.charactersIgnoringModifiers?.lowercased() == "i" {
+            if event.charactersIgnoringModifiers?.lowercased() == "i", !event.modifierFlags.contains(.command) {
                 model.infoOverlay = model.infoOverlay.next
                 return true
             }

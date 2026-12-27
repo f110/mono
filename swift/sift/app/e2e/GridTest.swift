@@ -379,6 +379,25 @@ final class GridTest: ScenarioTestCase {
         XCTAssertEqual(try split().splitViewItems.map(\.isCollapsed), [false, false, true])
     }
 
+    func testToggleInspectorByShortcut() throws {
+        try launch()
+        try select("wide.NEF")
+        let split = try XCTUnwrap(driver.window.contentViewController as? NSSplitViewController)
+        let inspector = split.splitViewItems[2]
+        XCTAssertFalse(inspector.isCollapsed)
+        driver.key("i", code: 34, modifiers: [.command, .option])
+        try driver.wait("the inspector is not hidden") { inspector.isCollapsed }
+        driver.key("i", code: 34, modifiers: [.command, .option])
+        try driver.wait("the inspector is not shown") { !inspector.isCollapsed }
+
+        driver.click(try driver.position(of: "wide.NEF"), count: 2)
+        _ = try driver.find("viewer")
+        driver.key("i", code: 34, modifiers: .command)
+        driver.pump(0.5)
+        XCTAssertFalse(inspector.isCollapsed)
+        XCTAssertEqual(driver.model.infoOverlay.rawValue, 0)
+    }
+
     func testOrder() throws {
         try launch()
         try driver.choose("ファイル名", from: "order")
