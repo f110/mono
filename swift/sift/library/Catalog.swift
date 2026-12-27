@@ -67,6 +67,13 @@ public struct MapCell: Hashable, Sendable {
     public let direction: Double?
 }
 
+/// The photos which have the same value of the order.
+public struct PhotoGroup: Hashable, Sendable {
+    /// The month such as "2026/03" when the photos are in the order of the date. It is nil when the photos don't have the value.
+    public let value: String?
+    public var ids: [Int64]
+}
+
 public struct HistogramBin: Hashable, Sendable {
     public let label: String
     public let count: Int
@@ -207,6 +214,23 @@ public final class Catalog: @unchecked Sendable {
     public func search(_ query: SearchQuery, order: PhotoOrder = PhotoOrder()) throws -> [Int64] {
         let (condition, parameters) = query.condition()
         return try read { try $0.query("SELECT photos.id FROM photos WHERE \(condition) ORDER BY \(order.clause)", parameters) { $0.int64(0) } }
+    }
+
+    /// Returns IDs of the photos in the order. All photos are in one group when the order isn't groupable.
+    public func groups(_ query: SearchQuery, order: PhotoOrder) throws -> [PhotoGroup] {
+        let (condition, parameters) = query.condition()
+        let sql = "SELECT photos.id, \(order.key.groupExpression ?? "NULL") FROM photos WHERE \(condition) ORDER BY \(order.clause)"
+        var groups: [PhotoGroup] = []
+        try read {
+            try $0.forEach(sql, parameters) { row in
+                let (id, value) = (row.int64(0), row.optionalString(1))
+                if groups.isEmpty || groups[groups.count - 1].value != value {
+                    groups.append(PhotoGroup(value: value, ids: []))
+                }
+                groups[groups.count - 1].ids.append(id)
+            }
+        }
+        return groups
     }
 
     public func count(_ query: SearchQuery) throws -> Int {

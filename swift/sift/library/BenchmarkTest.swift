@@ -57,6 +57,13 @@ final class BenchmarkTest: XCTestCase {
         try measureMedian("tag and ISO") { try catalog.search(tag).count }
     }
 
+    func testGroups() throws {
+        let catalog = Self.catalog!
+        for key in PhotoOrder.Key.allCases where key.isGroupable {
+            try measureMedian("groups by \(key.rawValue)") { try catalog.groups(SearchQuery(), order: PhotoOrder(key: key)).count }
+        }
+    }
+
     func testMap() throws {
         let catalog = Self.catalog!
         let japan = Region(south: 28, north: 46, west: 128, east: 146)

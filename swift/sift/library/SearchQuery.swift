@@ -324,6 +324,17 @@ public struct PhotoOrder: Hashable, Codable, Sendable {
             case .sunAltitude: "sun_altitude"
             }
         }
+
+        /// Whether the photos can be grouped by the value. It isn't useful when almost every photo has the different value.
+        public var isGroupable: Bool { groupExpression != nil }
+
+        var groupExpression: String? {
+            switch self {
+            case .capturedAt: "strftime('%Y/%m', photos.captured_at, 'unixepoch')"
+            case .fileName, .sunAltitude: nil
+            case .focalLength, .aperture, .shutterSpeed, .iso, .rating, .body, .lens: "photos.\(expression)"
+            }
+        }
     }
 
     public var key: Key

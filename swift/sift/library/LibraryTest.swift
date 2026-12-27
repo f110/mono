@@ -982,6 +982,45 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(try names(.lens, ascending: false).prefix(2), ["tele.NEF", "wide.NEF"])
     }
 
+    func testGroups() async throws {
+        try await indexForSearch()
+        try fixture.write("undated.JPG") {
+            $0.color = [0, 1, 1]
+            $0.dateTime = nil
+        }
+        try fixture.write("month-end.JPG") {
+            $0.color = [0, 0, 1]
+            $0.dateTime = "2026:01:31 23:59:59"
+        }
+        try await fixture.index()
+        func groups(_ key: PhotoOrder.Key, ascending: Bool) throws -> [String] {
+            try library.catalog.groups(SearchQuery(), order: PhotoOrder(key: key, ascending: ascending)).map { group in
+                "\(group.value ?? "nil"): \(try library.catalog.photos(group.ids).map(\.name).joined(separator: " "))"
+            }
+        }
+        XCTAssertEqual(
+            try groups(.capturedAt, ascending: false),
+            ["2026/06: tele.NEF", "2026/01: month-end.JPG wide.NEF", "2025/06: night.JPG", "2024/06: nowhere.JPG", "nil: undated.JPG"])
+        XCTAssertEqual(
+            try groups(.capturedAt, ascending: true),
+            ["2024/06: nowhere.JPG", "2025/06: night.JPG", "2026/01: wide.NEF month-end.JPG", "2026/06: tele.NEF", "nil: undated.JPG"])
+        XCTAssertEqual(try groups(.body, ascending: true).map { $0.prefix(11) }, ["NIKON Z 8: ", "NIKON Z 9: "])
+        XCTAssertEqual(try groups(.lens, ascending: true).prefix(2), ["NIKKOR Z 24-70mm f/2.8 S: wide.NEF", "NIKKOR Z 600mm f/4 TC VR S: tele.NEF"])
+        for key in PhotoOrder.Key.allCases {
+            for ascending in [true, false] {
+                let order = PhotoOrder(key: key, ascending: ascending)
+                let groups = try library.catalog.groups(SearchQuery(), order: order)
+                XCTAssertEqual(groups.flatMap(\.ids), try library.catalog.search(SearchQuery(), order: order), key.rawValue)
+                XCTAssertEqual(Set(groups.map(\.value)).count, groups.count, key.rawValue)
+            }
+        }
+        // Almost every photo has the different value.
+        XCTAssertEqual(PhotoOrder.Key.allCases.filter { !$0.isGroupable }, [.fileName, .sunAltitude])
+        var query = SearchQuery()
+        query.text = "nothing"
+        XCTAssertEqual(try library.catalog.groups(query, order: PhotoOrder()), [])
+    }
+
     func testHistogram() async throws {
         try await indexForSearch()
         XCTAssertEqual(
