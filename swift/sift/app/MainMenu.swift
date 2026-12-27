@@ -122,7 +122,17 @@ enum MainMenu {
         return menu
     }
 
-    /// The menu for the selected photos. It is also used as the context menu.
+    /// The context menu for the selected photos. It has only the items which the validator accepts and doesn't show the shortcuts.
+    static func photoContextMenu(validator: any NSMenuItemValidation) -> NSMenu {
+        let menu = photoMenu()
+        menu.items = menu.items.filter { $0.action == nil || validator.validateMenuItem($0) }
+        for item in menu.items + menu.items.flatMap({ $0.submenu?.items ?? [] }) {
+            item.keyEquivalent = ""
+        }
+        return menu
+    }
+
+    /// The menu for the selected photos.
     static func photoMenu() -> NSMenu {
         let menu = NSMenu()
         menu.items = [

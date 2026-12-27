@@ -642,8 +642,7 @@ final class GridTest: ScenarioTestCase {
         try driver.menu("写真", "Finderで表示")
         XCTAssertEqual(Set(driver.revealedFiles.map(\.lastPathComponent)), Set((0..<230).map { "DSC_\($0).NEF" }))
         driver.fixture.volumes.unmount("disk")
-        let item = try XCTUnwrap(try contextMenu(of: "DSC_229.NEF").items.first { $0.title == "Finderで表示" })
-        XCTAssertFalse(try XCTUnwrap(driver.delegate.windowController).validateMenuItem(item), "the photos in the offline volume are revealed")
+        XCTAssertFalse(try contextMenu(of: "DSC_229.NEF").items.contains { $0.title == "Finderで表示" }, "the photos in the offline volume are revealed")
     }
 
     // MARK: Menu
@@ -706,7 +705,22 @@ final class GridTest: ScenarioTestCase {
         try select("tele.NEF")
         let menu = try contextMenu(of: "old.JPG")
         XCTAssertEqual(menu.items.map(\.title).filter { !$0.isEmpty }, ["写真を開く", "外部エディタで開く", "Finderで表示", "Google Photosにアップロード…", "レーティング", "ラベル"])
+        let items = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
+        XCTAssertEqual(items.filter { !$0.keyEquivalent.isEmpty }.map(\.title), [], "the shortcuts are shown")
         try driver.wait("the photo under the cursor is not selected") { driver.model.selectedPhotos.map(\.name) == ["old.JPG"] }
+    }
+
+    func testContextMenuOfOfflinePhoto() throws {
+        try launch()
+        driver.fixture.volumes.unmount("disk")
+        let menu = try contextMenu(of: "old.JPG")
+        XCTAssertEqual(menu.items.map(\.title).filter { !$0.isEmpty }, ["写真を開く", "Google Photosにアップロード…", "レーティング", "ラベル"])
+
+        let photoMenu = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.submenu?.title == "写真" }?.submenu)
+        for title in ["外部エディタで開く", "Finderで表示"] {
+            let item = try XCTUnwrap(photoMenu.items.first { $0.title == title })
+            XCTAssertFalse(try XCTUnwrap(driver.delegate.windowController).validateMenuItem(item), "\(title) is enabled")
+        }
     }
 
     func testQuickLook() throws {

@@ -461,7 +461,8 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
             collectionView.selectionIndexPaths = [indexPath]
             selectionDidChange()
         }
-        return MainMenu.photoMenu()
+        guard let validator = view.window?.windowController as? NSMenuItemValidation else { return nil }
+        return MainMenu.photoContextMenu(validator: validator)
     }
 
     // MARK: NSCollectionViewDataSource
