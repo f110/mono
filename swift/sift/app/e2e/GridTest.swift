@@ -831,6 +831,42 @@ final class GridTest: ScenarioTestCase {
         driver.attachScreenshot("info-overlay-bright")
     }
 
+    func testKeysOfUserAreIgnored() throws {
+        try launch()
+        try select("wide.NEF")
+        let number = driver.window.windowNumber
+        let postReturn = { @MainActor in
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: number,
+                    context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        postReturn()
+        driver.pump(0.1)
+        XCTAssertNil(driver.model.openedID)
+
+        // The menu takes the events from the queue by itself while it is open.
+        var isPosted = false
+        let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
+            RunLoop.main.perform(inModes: [.eventTracking]) {
+                MainActor.assumeIsolated {
+                    guard !isPosted else { return }
+                    isPosted = true
+                    postReturn()
+                }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for title in ["ファイル名", "焦点距離", "レーティング", "撮影日時", "ファイル名", "焦点距離"] {
+            isPosted = false
+            try driver.choose(title, from: "order")
+            XCTAssertTrue(isPosted)
+            XCTAssertNil(driver.model.openedID, title)
+        }
+    }
+
     func testOpenInOtherApplications() throws {
         try launch()
         try select("wide.NEF")

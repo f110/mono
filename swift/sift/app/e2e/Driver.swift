@@ -46,6 +46,7 @@ final class Driver {
     private let recorder = Recorder()
     private let windowLayoutName = "dev.f110.sift.e2e.\(UUID().uuidString)"
     private let configuration: AppConfiguration
+    private var keyMonitor: Any?
 
     private static func swap(_ type: AnyClass, _ original: Selector, _ replacement: Selector) {
         method_exchangeImplementations(class_getInstanceMethod(type, original)!, class_getInstanceMethod(type, replacement)!)
@@ -81,6 +82,9 @@ final class Driver {
         configuration.authenticate = { [googlePhotos] in try googlePhotos.authenticate($0, scheme: $1) }
         self.configuration = configuration
         _ = Self.application
+        // The menu takes the focus of the keyboard while it is open even if the application isn't active, so that the keys which the user typed for the other
+        // application come to the queue. key() isn't affected because it sends the event to the window directly.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { _ in nil }
         delegate = AppDelegate(configuration: configuration)
         launch()
     }
@@ -107,6 +111,7 @@ final class Driver {
 
     func quit() {
         terminate()
+        keyMonitor.map(NSEvent.removeMonitor)
         // The standard defaults are shared with the tests which run in parallel.
         for key in UserDefaults.standard.dictionaryRepresentation().keys where key.contains(windowLayoutName) {
             UserDefaults.standard.removeObject(forKey: key)
