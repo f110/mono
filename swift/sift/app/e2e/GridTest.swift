@@ -664,6 +664,30 @@ final class GridTest: ScenarioTestCase {
         }
     }
 
+    func testThumbnailWidthByPinch() throws {
+        try launch()
+        let grid = try driver.grid
+        let photo = try driver.position(of: "tele.NEF")
+        let clipView = try XCTUnwrap(grid.enclosingScrollView).contentView
+        let blank = clipView.convert(NSPoint(x: clipView.bounds.midX, y: clipView.bounds.maxY - 20), to: nil)
+        for point in [photo, blank] {
+            driver.model.thumbnailWidth = 200
+            driver.pump(0.1)
+            try driver.magnify(by: 0.25, at: point)
+            XCTAssertEqual(driver.model.thumbnailWidth, 250, accuracy: 0.001)
+            try driver.magnify(by: -0.2, at: point)
+            XCTAssertEqual(driver.model.thumbnailWidth, 200, accuracy: 0.001)
+        }
+        for (magnification, limit) in [(0.5, 480.0), (-0.5, 100)] {
+            for _ in 0..<5 {
+                try driver.magnify(by: magnification, at: blank)
+            }
+            XCTAssertEqual(driver.model.thumbnailWidth, limit)
+        }
+        XCTAssertNil(driver.model.openedID)
+        XCTAssertNil(driver.model.zoom)
+    }
+
     func testOrderIsSeparatedInToolbar() throws {
         try launch()
         let glasses: [NSGlassEffectView] = Driver.subviews(of: try XCTUnwrap(driver.window.contentView?.superview))

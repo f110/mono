@@ -237,11 +237,11 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     }
 
     public func enlargeThumbnails(_ sender: Any?) {
-        model.thumbnailWidth = min(model.thumbnailWidth * Self.thumbnailScale, BrowserModel.thumbnailWidthRange.upperBound)
+        model.setThumbnailWidth(model.thumbnailWidth * Self.thumbnailScale)
     }
 
     public func shrinkThumbnails(_ sender: Any?) {
-        model.thumbnailWidth = max(model.thumbnailWidth / Self.thumbnailScale, BrowserModel.thumbnailWidthRange.lowerBound)
+        model.setThumbnailWidth(model.thumbnailWidth / Self.thumbnailScale)
     }
 
     public func zoomIn(_ sender: Any?) {

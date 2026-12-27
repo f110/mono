@@ -459,6 +459,10 @@ final class GridViewController: NSViewController, NSCollectionViewDataSource, NS
         }
     }
 
+    override func magnify(with event: NSEvent) {
+        model.setThumbnailWidth(model.thumbnailWidth * (1 + event.magnification))
+    }
+
     private func update(_ newIDs: [Int64], _ newGroups: [BrowserModel.Group], of newQuery: SearchQuery) {
         loader.invalidateThumbnails()
         if newQuery != query {

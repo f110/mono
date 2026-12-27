@@ -359,6 +359,10 @@ public final class BrowserModel {
         zoom = abs(value / fitZoom - 1) < 1e-6 ? nil : value
     }
 
+    func setThumbnailWidth(_ value: Double) {
+        thumbnailWidth = min(max(value, Self.thumbnailWidthRange.lowerBound), Self.thumbnailWidthRange.upperBound)
+    }
+
     // MARK: Editing
 
     public func edit(_ edit: SidecarEdit) {
