@@ -321,6 +321,7 @@ final class GridTest: ScenarioTestCase {
         try launch()
         try select("wide.NEF")
         XCTAssertEqual(try driver.find("detail-レンズ").value, "Nikkor Z 24-70mm f/2.8 S")
+        XCTAssertNil(driver.element("detail-レンズID"))
         driver.attachScreenshot("inspector")
 
         driver.arrow(NSRightArrowFunctionKey, code: 124)

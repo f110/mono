@@ -218,7 +218,6 @@ struct InspectorView: View {
                 condition: metadata.capturedAt.map(Format.date))
             row("ボディ", metadata.model, filter: metadata.model.map { .facet(.body, $0) })
             row("レンズ", photo.lens, filter: photo.lens.map { .facet(.lens, $0) })
-            row("レンズID", photo.lensID)
             row(
                 "焦点距離", Format.focalLength(metadata), filter: metadata.focalLength.map { equal(.focalLength, $0) },
                 condition: metadata.focalLength.map { "\(Format.number($0)) mm" })
