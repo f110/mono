@@ -5,6 +5,7 @@ load("//build/rules/artifact:def.bzl", "cd_artifact")
 pkg_tar(
     name = "bin",
     files = {
+        "//go/cmd/binary-tag-gc:linux_amd64": "/usr/local/bin/binary-tag-gc",
         "//go/cmd/image-tag-gc:linux_amd64": "/usr/local/bin/image-tag-gc",
     },
     mode = "0755",
