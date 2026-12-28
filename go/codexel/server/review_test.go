@@ -69,6 +69,16 @@ func TestReviewHandler(t *testing.T) {
 	_, err = h.SetViewed(t.Context(), connect.NewRequest(api.RequestSetViewed_builder{ReviewId: new("01"), ChangeId: new("mmmm"), Path: new("a.go"), Viewed: new(true)}.Build()))
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 
+	replied, err := h.Reply(t.Context(), connect.NewRequest(api.RequestReply_builder{ReviewId: new("01"), CommentId: new("a"), Body: new("reply")}.Build()))
+	assertion.MustNoError(t, err)
+	replyID := replied.Msg.GetComment().GetReplies()[0].GetId()
+	edited, err := h.EditReply(t.Context(), connect.NewRequest(api.RequestEditReply_builder{ReviewId: new("01"), CommentId: new("a"), ReplyId: new(replyID), Body: new("edited")}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, edited.Msg.GetComment().GetBody(), "open")
+	assertion.Equal(t, edited.Msg.GetComment().GetReplies()[0].GetBody(), "edited")
+	_, err = h.EditReply(t.Context(), connect.NewRequest(api.RequestEditReply_builder{ReviewId: new("01"), CommentId: new("a"), ReplyId: new("unknown"), Body: new("edited")}.Build()))
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
+
 	// The agents to notify are found by the commits of the repository which must be opened.
 	for _, id := range []string{"a", added.Msg.GetComment().GetId()} {
 		_, err = h.ResolveComment(t.Context(), connect.NewRequest(api.RequestResolveComment_builder{ReviewId: new("01"), CommentId: new(id), Resolved: new(true)}.Build()))

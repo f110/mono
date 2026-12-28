@@ -3849,6 +3849,53 @@ export declare type ResponseReply = Message<"mono.codexel.ResponseReply"> & {
 export declare const ResponseReplySchema: GenMessage<ResponseReply>;
 
 /**
+ * @generated from message mono.codexel.RequestEditReply
+ */
+export declare type RequestEditReply = Message<"mono.codexel.RequestEditReply"> & {
+  /**
+   * @generated from field: string review_id = 1;
+   */
+  reviewId: string;
+
+  /**
+   * @generated from field: string comment_id = 2;
+   */
+  commentId: string;
+
+  /**
+   * @generated from field: string reply_id = 3;
+   */
+  replyId: string;
+
+  /**
+   * @generated from field: string body = 4;
+   */
+  body: string;
+};
+
+/**
+ * Describes the message mono.codexel.RequestEditReply.
+ * Use `create(RequestEditReplySchema)` to create a new message.
+ */
+export declare const RequestEditReplySchema: GenMessage<RequestEditReply>;
+
+/**
+ * @generated from message mono.codexel.ResponseEditReply
+ */
+export declare type ResponseEditReply = Message<"mono.codexel.ResponseEditReply"> & {
+  /**
+   * @generated from field: mono.codexel.ReviewComment comment = 1;
+   */
+  comment?: ReviewComment;
+};
+
+/**
+ * Describes the message mono.codexel.ResponseEditReply.
+ * Use `create(ResponseEditReplySchema)` to create a new message.
+ */
+export declare const ResponseEditReplySchema: GenMessage<ResponseEditReply>;
+
+/**
  * @generated from message mono.codexel.RequestResolveComment
  */
 export declare type RequestResolveComment = Message<"mono.codexel.RequestResolveComment"> & {
@@ -5501,6 +5548,14 @@ export declare const ReviewService: GenService<{
     methodKind: "unary";
     input: typeof RequestReplySchema;
     output: typeof ResponseReplySchema;
+  },
+  /**
+   * @generated from rpc mono.codexel.ReviewService.EditReply
+   */
+  editReply: {
+    methodKind: "unary";
+    input: typeof RequestEditReplySchema;
+    output: typeof ResponseEditReplySchema;
   },
   /**
    * @generated from rpc mono.codexel.ReviewService.ResolveComment

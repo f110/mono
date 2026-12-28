@@ -463,6 +463,24 @@ func (r *Review) Reply(commentID, body, author string, now time.Time) (*Comment,
 	return c, nil
 }
 
+func (r *Review) EditReply(commentID, replyID, body string, now time.Time) (*Comment, error) {
+	if body == "" {
+		return nil, xerrors.WithMessage(ErrInvalidArgument, "body is required")
+	}
+	c, err := r.Comment(commentID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(c.Replies, func(v *Reply) bool { return v.ID == replyID })
+	if i == -1 {
+		return nil, xerrors.WithMessagef(ErrNotFound, "reply %s", replyID)
+	}
+	c.Replies[i].Body = body
+	c.UpdatedAt = now
+	r.UpdatedAt = now
+	return c, nil
+}
+
 func (r *Review) Resolve(commentID string, resolved bool, now time.Time) (*Comment, error) {
 	c, err := r.Comment(commentID)
 	if err != nil {

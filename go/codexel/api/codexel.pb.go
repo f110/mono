@@ -18704,6 +18704,251 @@ func (b0 ResponseReply_builder) Build() *ResponseReply {
 	return m0
 }
 
+type RequestEditReply struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ReviewId    *string                `protobuf:"bytes,1,opt,name=review_id,json=reviewId"`
+	xxx_hidden_CommentId   *string                `protobuf:"bytes,2,opt,name=comment_id,json=commentId"`
+	xxx_hidden_ReplyId     *string                `protobuf:"bytes,3,opt,name=reply_id,json=replyId"`
+	xxx_hidden_Body        *string                `protobuf:"bytes,4,opt,name=body"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *RequestEditReply) Reset() {
+	*x = RequestEditReply{}
+	mi := &file_proto_codexel_codexel_proto_msgTypes[162]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestEditReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestEditReply) ProtoMessage() {}
+
+func (x *RequestEditReply) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_codexel_codexel_proto_msgTypes[162]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *RequestEditReply) GetReviewId() string {
+	if x != nil {
+		if x.xxx_hidden_ReviewId != nil {
+			return *x.xxx_hidden_ReviewId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RequestEditReply) GetCommentId() string {
+	if x != nil {
+		if x.xxx_hidden_CommentId != nil {
+			return *x.xxx_hidden_CommentId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RequestEditReply) GetReplyId() string {
+	if x != nil {
+		if x.xxx_hidden_ReplyId != nil {
+			return *x.xxx_hidden_ReplyId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RequestEditReply) GetBody() string {
+	if x != nil {
+		if x.xxx_hidden_Body != nil {
+			return *x.xxx_hidden_Body
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RequestEditReply) SetReviewId(v string) {
+	x.xxx_hidden_ReviewId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *RequestEditReply) SetCommentId(v string) {
+	x.xxx_hidden_CommentId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *RequestEditReply) SetReplyId(v string) {
+	x.xxx_hidden_ReplyId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *RequestEditReply) SetBody(v string) {
+	x.xxx_hidden_Body = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *RequestEditReply) HasReviewId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RequestEditReply) HasCommentId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RequestEditReply) HasReplyId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RequestEditReply) HasBody() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RequestEditReply) ClearReviewId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ReviewId = nil
+}
+
+func (x *RequestEditReply) ClearCommentId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CommentId = nil
+}
+
+func (x *RequestEditReply) ClearReplyId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ReplyId = nil
+}
+
+func (x *RequestEditReply) ClearBody() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Body = nil
+}
+
+type RequestEditReply_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ReviewId  *string
+	CommentId *string
+	ReplyId   *string
+	Body      *string
+}
+
+func (b0 RequestEditReply_builder) Build() *RequestEditReply {
+	m0 := &RequestEditReply{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ReviewId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ReviewId = b.ReviewId
+	}
+	if b.CommentId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_CommentId = b.CommentId
+	}
+	if b.ReplyId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ReplyId = b.ReplyId
+	}
+	if b.Body != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Body = b.Body
+	}
+	return m0
+}
+
+type ResponseEditReply struct {
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Comment *ReviewComment         `protobuf:"bytes,1,opt,name=comment"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ResponseEditReply) Reset() {
+	*x = ResponseEditReply{}
+	mi := &file_proto_codexel_codexel_proto_msgTypes[163]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResponseEditReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResponseEditReply) ProtoMessage() {}
+
+func (x *ResponseEditReply) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_codexel_codexel_proto_msgTypes[163]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ResponseEditReply) GetComment() *ReviewComment {
+	if x != nil {
+		return x.xxx_hidden_Comment
+	}
+	return nil
+}
+
+func (x *ResponseEditReply) SetComment(v *ReviewComment) {
+	x.xxx_hidden_Comment = v
+}
+
+func (x *ResponseEditReply) HasComment() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Comment != nil
+}
+
+func (x *ResponseEditReply) ClearComment() {
+	x.xxx_hidden_Comment = nil
+}
+
+type ResponseEditReply_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Comment *ReviewComment
+}
+
+func (b0 ResponseEditReply_builder) Build() *ResponseEditReply {
+	m0 := &ResponseEditReply{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Comment = b.Comment
+	return m0
+}
+
 type RequestResolveComment struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_ReviewId    *string                `protobuf:"bytes,1,opt,name=review_id,json=reviewId"`
@@ -18717,7 +18962,7 @@ type RequestResolveComment struct {
 
 func (x *RequestResolveComment) Reset() {
 	*x = RequestResolveComment{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[162]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18729,7 +18974,7 @@ func (x *RequestResolveComment) String() string {
 func (*RequestResolveComment) ProtoMessage() {}
 
 func (x *RequestResolveComment) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[162]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18854,7 +19099,7 @@ type ResponseResolveComment struct {
 
 func (x *ResponseResolveComment) Reset() {
 	*x = ResponseResolveComment{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[163]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18866,7 +19111,7 @@ func (x *ResponseResolveComment) String() string {
 func (*ResponseResolveComment) ProtoMessage() {}
 
 func (x *ResponseResolveComment) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[163]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18924,7 +19169,7 @@ type RequestFinish struct {
 
 func (x *RequestFinish) Reset() {
 	*x = RequestFinish{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[164]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18936,7 +19181,7 @@ func (x *RequestFinish) String() string {
 func (*RequestFinish) ProtoMessage() {}
 
 func (x *RequestFinish) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[164]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19001,7 +19246,7 @@ type ResponseFinish struct {
 
 func (x *ResponseFinish) Reset() {
 	*x = ResponseFinish{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[165]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19013,7 +19258,7 @@ func (x *ResponseFinish) String() string {
 func (*ResponseFinish) ProtoMessage() {}
 
 func (x *ResponseFinish) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[165]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19086,7 +19331,7 @@ type RequestDiscard struct {
 
 func (x *RequestDiscard) Reset() {
 	*x = RequestDiscard{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[166]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19098,7 +19343,7 @@ func (x *RequestDiscard) String() string {
 func (*RequestDiscard) ProtoMessage() {}
 
 func (x *RequestDiscard) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[166]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19162,7 +19407,7 @@ type ResponseDiscard struct {
 
 func (x *ResponseDiscard) Reset() {
 	*x = ResponseDiscard{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[167]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19174,7 +19419,7 @@ func (x *ResponseDiscard) String() string {
 func (*ResponseDiscard) ProtoMessage() {}
 
 func (x *ResponseDiscard) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[167]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19232,7 +19477,7 @@ type RequestStartNextRound struct {
 
 func (x *RequestStartNextRound) Reset() {
 	*x = RequestStartNextRound{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[168]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19244,7 +19489,7 @@ func (x *RequestStartNextRound) String() string {
 func (*RequestStartNextRound) ProtoMessage() {}
 
 func (x *RequestStartNextRound) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[168]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19308,7 +19553,7 @@ type ResponseStartNextRound struct {
 
 func (x *ResponseStartNextRound) Reset() {
 	*x = ResponseStartNextRound{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[169]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19320,7 +19565,7 @@ func (x *ResponseStartNextRound) String() string {
 func (*ResponseStartNextRound) ProtoMessage() {}
 
 func (x *ResponseStartNextRound) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[169]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19375,7 +19620,7 @@ type RequestWatchReviews struct {
 
 func (x *RequestWatchReviews) Reset() {
 	*x = RequestWatchReviews{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[170]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19387,7 +19632,7 @@ func (x *RequestWatchReviews) String() string {
 func (*RequestWatchReviews) ProtoMessage() {}
 
 func (x *RequestWatchReviews) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[170]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19419,7 +19664,7 @@ type ResponseWatchReviews struct {
 
 func (x *ResponseWatchReviews) Reset() {
 	*x = ResponseWatchReviews{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[171]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19431,7 +19676,7 @@ func (x *ResponseWatchReviews) String() string {
 func (*ResponseWatchReviews) ProtoMessage() {}
 
 func (x *ResponseWatchReviews) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[171]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19492,7 +19737,7 @@ type RequestRoundDiff struct {
 
 func (x *RequestRoundDiff) Reset() {
 	*x = RequestRoundDiff{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[172]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19504,7 +19749,7 @@ func (x *RequestRoundDiff) String() string {
 func (*RequestRoundDiff) ProtoMessage() {}
 
 func (x *RequestRoundDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[172]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19661,7 +19906,7 @@ type ResponseRoundDiff struct {
 
 func (x *ResponseRoundDiff) Reset() {
 	*x = ResponseRoundDiff{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[173]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19673,7 +19918,7 @@ func (x *ResponseRoundDiff) String() string {
 func (*ResponseRoundDiff) ProtoMessage() {}
 
 func (x *ResponseRoundDiff) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[173]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19786,7 +20031,7 @@ type RequestSetViewed struct {
 
 func (x *RequestSetViewed) Reset() {
 	*x = RequestSetViewed{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[174]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19798,7 +20043,7 @@ func (x *RequestSetViewed) String() string {
 func (*RequestSetViewed) ProtoMessage() {}
 
 func (x *RequestSetViewed) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[174]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19955,7 +20200,7 @@ type ResponseSetViewed struct {
 
 func (x *ResponseSetViewed) Reset() {
 	*x = ResponseSetViewed{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[175]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19967,7 +20212,7 @@ func (x *ResponseSetViewed) String() string {
 func (*ResponseSetViewed) ProtoMessage() {}
 
 func (x *ResponseSetViewed) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[175]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20022,7 +20267,7 @@ type RequestGetStatus struct {
 
 func (x *RequestGetStatus) Reset() {
 	*x = RequestGetStatus{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[176]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20034,7 +20279,7 @@ func (x *RequestGetStatus) String() string {
 func (*RequestGetStatus) ProtoMessage() {}
 
 func (x *RequestGetStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[176]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20070,7 +20315,7 @@ type ResponseGetStatus struct {
 
 func (x *ResponseGetStatus) Reset() {
 	*x = ResponseGetStatus{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[177]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20082,7 +20327,7 @@ func (x *ResponseGetStatus) String() string {
 func (*ResponseGetStatus) ProtoMessage() {}
 
 func (x *ResponseGetStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[177]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20174,7 +20419,7 @@ type RequestListPullRequestTemplates struct {
 
 func (x *RequestListPullRequestTemplates) Reset() {
 	*x = RequestListPullRequestTemplates{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[178]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20186,7 +20431,7 @@ func (x *RequestListPullRequestTemplates) String() string {
 func (*RequestListPullRequestTemplates) ProtoMessage() {}
 
 func (x *RequestListPullRequestTemplates) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[178]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20250,7 +20495,7 @@ type ResponseListPullRequestTemplates struct {
 
 func (x *ResponseListPullRequestTemplates) Reset() {
 	*x = ResponseListPullRequestTemplates{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[179]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20262,7 +20507,7 @@ func (x *ResponseListPullRequestTemplates) String() string {
 func (*ResponseListPullRequestTemplates) ProtoMessage() {}
 
 func (x *ResponseListPullRequestTemplates) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[179]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20310,7 +20555,7 @@ type RequestValidatePullRequest struct {
 
 func (x *RequestValidatePullRequest) Reset() {
 	*x = RequestValidatePullRequest{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[180]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20322,7 +20567,7 @@ func (x *RequestValidatePullRequest) String() string {
 func (*RequestValidatePullRequest) ProtoMessage() {}
 
 func (x *RequestValidatePullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[180]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20402,7 +20647,7 @@ type ResponseValidatePullRequest struct {
 
 func (x *ResponseValidatePullRequest) Reset() {
 	*x = ResponseValidatePullRequest{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[181]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20414,7 +20659,7 @@ func (x *ResponseValidatePullRequest) String() string {
 func (*ResponseValidatePullRequest) ProtoMessage() {}
 
 func (x *ResponseValidatePullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[181]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20512,7 +20757,7 @@ type RequestSubmitPullRequest struct {
 
 func (x *RequestSubmitPullRequest) Reset() {
 	*x = RequestSubmitPullRequest{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[182]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20524,7 +20769,7 @@ func (x *RequestSubmitPullRequest) String() string {
 func (*RequestSubmitPullRequest) ProtoMessage() {}
 
 func (x *RequestSubmitPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[182]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20666,7 +20911,7 @@ type SubmittedPullRequest struct {
 
 func (x *SubmittedPullRequest) Reset() {
 	*x = SubmittedPullRequest{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[183]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20678,7 +20923,7 @@ func (x *SubmittedPullRequest) String() string {
 func (*SubmittedPullRequest) ProtoMessage() {}
 
 func (x *SubmittedPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[183]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20806,7 +21051,7 @@ type ResponseSubmitPullRequest struct {
 
 func (x *ResponseSubmitPullRequest) Reset() {
 	*x = ResponseSubmitPullRequest{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[184]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20818,7 +21063,7 @@ func (x *ResponseSubmitPullRequest) String() string {
 func (*ResponseSubmitPullRequest) ProtoMessage() {}
 
 func (x *ResponseSubmitPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[184]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20880,7 +21125,7 @@ type RequestListPullRequests struct {
 
 func (x *RequestListPullRequests) Reset() {
 	*x = RequestListPullRequests{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[185]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20892,7 +21137,7 @@ func (x *RequestListPullRequests) String() string {
 func (*RequestListPullRequests) ProtoMessage() {}
 
 func (x *RequestListPullRequests) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[185]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20962,7 +21207,7 @@ type PullRequest struct {
 
 func (x *PullRequest) Reset() {
 	*x = PullRequest{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[186]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20974,7 +21219,7 @@ func (x *PullRequest) String() string {
 func (*PullRequest) ProtoMessage() {}
 
 func (x *PullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[186]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21165,7 +21410,7 @@ type ResponseListPullRequests struct {
 
 func (x *ResponseListPullRequests) Reset() {
 	*x = ResponseListPullRequests{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[187]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21177,7 +21422,7 @@ func (x *ResponseListPullRequests) String() string {
 func (*ResponseListPullRequests) ProtoMessage() {}
 
 func (x *ResponseListPullRequests) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[187]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21223,7 +21468,7 @@ type RequestRefreshPullRequests struct {
 
 func (x *RequestRefreshPullRequests) Reset() {
 	*x = RequestRefreshPullRequests{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[188]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21235,7 +21480,7 @@ func (x *RequestRefreshPullRequests) String() string {
 func (*RequestRefreshPullRequests) ProtoMessage() {}
 
 func (x *RequestRefreshPullRequests) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[188]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21267,7 +21512,7 @@ type ResponseRefreshPullRequests struct {
 
 func (x *ResponseRefreshPullRequests) Reset() {
 	*x = ResponseRefreshPullRequests{}
-	mi := &file_proto_codexel_codexel_proto_msgTypes[189]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21279,7 +21524,7 @@ func (x *ResponseRefreshPullRequests) String() string {
 func (*ResponseRefreshPullRequests) ProtoMessage() {}
 
 func (x *ResponseRefreshPullRequests) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_codexel_codexel_proto_msgTypes[189]
+	mi := &file_proto_codexel_codexel_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21896,6 +22141,14 @@ const file_proto_codexel_codexel_proto_rawDesc = "" +
 	"comment_id\x18\x02 \x01(\tR\tcommentId\x12\x12\n" +
 	"\x04body\x18\x03 \x01(\tR\x04body\"F\n" +
 	"\rResponseReply\x125\n" +
+	"\acomment\x18\x01 \x01(\v2\x1b.mono.codexel.ReviewCommentR\acomment\"}\n" +
+	"\x10RequestEditReply\x12\x1b\n" +
+	"\treview_id\x18\x01 \x01(\tR\breviewId\x12\x1d\n" +
+	"\n" +
+	"comment_id\x18\x02 \x01(\tR\tcommentId\x12\x19\n" +
+	"\breply_id\x18\x03 \x01(\tR\areplyId\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\"J\n" +
+	"\x11ResponseEditReply\x125\n" +
 	"\acomment\x18\x01 \x01(\v2\x1b.mono.codexel.ReviewCommentR\acomment\"o\n" +
 	"\x15RequestResolveComment\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\tR\breviewId\x12\x1d\n" +
@@ -22101,7 +22354,7 @@ const file_proto_codexel_codexel_proto_rawDesc = "" +
 	"\x0fRenameWorkspace\x12..mono.codexel.RequestRenameRepositoryWorkspace\x1a/.mono.codexel.ResponseRenameRepositoryWorkspace\x12R\n" +
 	"\vUpdateStale\x12 .mono.codexel.RequestUpdateStale\x1a!.mono.codexel.ResponseUpdateStale\x12R\n" +
 	"\vListAliases\x12 .mono.codexel.RequestListAliases\x1a!.mono.codexel.ResponseListAliases\x12I\n" +
-	"\bRunAlias\x12\x1d.mono.codexel.RequestRunAlias\x1a\x1e.mono.codexel.ResponseRunAlias2\x88\v\n" +
+	"\bRunAlias\x12\x1d.mono.codexel.RequestRunAlias\x1a\x1e.mono.codexel.ResponseRunAlias2\xd6\v\n" +
 	"\rReviewService\x12K\n" +
 	"\x04List\x12 .mono.codexel.RequestListReviews\x1a!.mono.codexel.ResponseListReviews\x12j\n" +
 	"\x13ListApprovedCommits\x12(.mono.codexel.RequestListApprovedCommits\x1a).mono.codexel.ResponseListApprovedCommits\x12p\n" +
@@ -22113,7 +22366,8 @@ const file_proto_codexel_codexel_proto_rawDesc = "" +
 	"AddComment\x12\x1f.mono.codexel.RequestAddComment\x1a .mono.codexel.ResponseAddComment\x12R\n" +
 	"\vEditComment\x12 .mono.codexel.RequestEditComment\x1a!.mono.codexel.ResponseEditComment\x12X\n" +
 	"\rDeleteComment\x12\".mono.codexel.RequestDeleteComment\x1a#.mono.codexel.ResponseDeleteComment\x12@\n" +
-	"\x05Reply\x12\x1a.mono.codexel.RequestReply\x1a\x1b.mono.codexel.ResponseReply\x12[\n" +
+	"\x05Reply\x12\x1a.mono.codexel.RequestReply\x1a\x1b.mono.codexel.ResponseReply\x12L\n" +
+	"\tEditReply\x12\x1e.mono.codexel.RequestEditReply\x1a\x1f.mono.codexel.ResponseEditReply\x12[\n" +
 	"\x0eResolveComment\x12#.mono.codexel.RequestResolveComment\x1a$.mono.codexel.ResponseResolveComment\x12C\n" +
 	"\x06Finish\x12\x1b.mono.codexel.RequestFinish\x1a\x1c.mono.codexel.ResponseFinish\x12F\n" +
 	"\aDiscard\x12\x1c.mono.codexel.RequestDiscard\x1a\x1d.mono.codexel.ResponseDiscard\x12[\n" +
@@ -22131,7 +22385,7 @@ const file_proto_codexel_codexel_proto_rawDesc = "" +
 	"\tGetStatus\x12\x1e.mono.codexel.RequestGetStatus\x1a\x1f.mono.codexel.ResponseGetStatusB)Z\x1fgo.f110.dev/mono/go/codexel/api\x92\x03\x05\xd2>\x02\x10\x03b\beditionsp\xe8\a"
 
 var file_proto_codexel_codexel_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_proto_codexel_codexel_proto_msgTypes = make([]protoimpl.MessageInfo, 190)
+var file_proto_codexel_codexel_proto_msgTypes = make([]protoimpl.MessageInfo, 192)
 var file_proto_codexel_codexel_proto_goTypes = []any{
 	(AgentStatus)(0),                          // 0: mono.codexel.AgentStatus
 	(FileStatus)(0),                           // 1: mono.codexel.FileStatus
@@ -22306,34 +22560,36 @@ var file_proto_codexel_codexel_proto_goTypes = []any{
 	(*ResponseDeleteComment)(nil),             // 170: mono.codexel.ResponseDeleteComment
 	(*RequestReply)(nil),                      // 171: mono.codexel.RequestReply
 	(*ResponseReply)(nil),                     // 172: mono.codexel.ResponseReply
-	(*RequestResolveComment)(nil),             // 173: mono.codexel.RequestResolveComment
-	(*ResponseResolveComment)(nil),            // 174: mono.codexel.ResponseResolveComment
-	(*RequestFinish)(nil),                     // 175: mono.codexel.RequestFinish
-	(*ResponseFinish)(nil),                    // 176: mono.codexel.ResponseFinish
-	(*RequestDiscard)(nil),                    // 177: mono.codexel.RequestDiscard
-	(*ResponseDiscard)(nil),                   // 178: mono.codexel.ResponseDiscard
-	(*RequestStartNextRound)(nil),             // 179: mono.codexel.RequestStartNextRound
-	(*ResponseStartNextRound)(nil),            // 180: mono.codexel.ResponseStartNextRound
-	(*RequestWatchReviews)(nil),               // 181: mono.codexel.RequestWatchReviews
-	(*ResponseWatchReviews)(nil),              // 182: mono.codexel.ResponseWatchReviews
-	(*RequestRoundDiff)(nil),                  // 183: mono.codexel.RequestRoundDiff
-	(*ResponseRoundDiff)(nil),                 // 184: mono.codexel.ResponseRoundDiff
-	(*RequestSetViewed)(nil),                  // 185: mono.codexel.RequestSetViewed
-	(*ResponseSetViewed)(nil),                 // 186: mono.codexel.ResponseSetViewed
-	(*RequestGetStatus)(nil),                  // 187: mono.codexel.RequestGetStatus
-	(*ResponseGetStatus)(nil),                 // 188: mono.codexel.ResponseGetStatus
-	(*RequestListPullRequestTemplates)(nil),   // 189: mono.codexel.RequestListPullRequestTemplates
-	(*ResponseListPullRequestTemplates)(nil),  // 190: mono.codexel.ResponseListPullRequestTemplates
-	(*RequestValidatePullRequest)(nil),        // 191: mono.codexel.RequestValidatePullRequest
-	(*ResponseValidatePullRequest)(nil),       // 192: mono.codexel.ResponseValidatePullRequest
-	(*RequestSubmitPullRequest)(nil),          // 193: mono.codexel.RequestSubmitPullRequest
-	(*SubmittedPullRequest)(nil),              // 194: mono.codexel.SubmittedPullRequest
-	(*ResponseSubmitPullRequest)(nil),         // 195: mono.codexel.ResponseSubmitPullRequest
-	(*RequestListPullRequests)(nil),           // 196: mono.codexel.RequestListPullRequests
-	(*PullRequest)(nil),                       // 197: mono.codexel.PullRequest
-	(*ResponseListPullRequests)(nil),          // 198: mono.codexel.ResponseListPullRequests
-	(*RequestRefreshPullRequests)(nil),        // 199: mono.codexel.RequestRefreshPullRequests
-	(*ResponseRefreshPullRequests)(nil),       // 200: mono.codexel.ResponseRefreshPullRequests
+	(*RequestEditReply)(nil),                  // 173: mono.codexel.RequestEditReply
+	(*ResponseEditReply)(nil),                 // 174: mono.codexel.ResponseEditReply
+	(*RequestResolveComment)(nil),             // 175: mono.codexel.RequestResolveComment
+	(*ResponseResolveComment)(nil),            // 176: mono.codexel.ResponseResolveComment
+	(*RequestFinish)(nil),                     // 177: mono.codexel.RequestFinish
+	(*ResponseFinish)(nil),                    // 178: mono.codexel.ResponseFinish
+	(*RequestDiscard)(nil),                    // 179: mono.codexel.RequestDiscard
+	(*ResponseDiscard)(nil),                   // 180: mono.codexel.ResponseDiscard
+	(*RequestStartNextRound)(nil),             // 181: mono.codexel.RequestStartNextRound
+	(*ResponseStartNextRound)(nil),            // 182: mono.codexel.ResponseStartNextRound
+	(*RequestWatchReviews)(nil),               // 183: mono.codexel.RequestWatchReviews
+	(*ResponseWatchReviews)(nil),              // 184: mono.codexel.ResponseWatchReviews
+	(*RequestRoundDiff)(nil),                  // 185: mono.codexel.RequestRoundDiff
+	(*ResponseRoundDiff)(nil),                 // 186: mono.codexel.ResponseRoundDiff
+	(*RequestSetViewed)(nil),                  // 187: mono.codexel.RequestSetViewed
+	(*ResponseSetViewed)(nil),                 // 188: mono.codexel.ResponseSetViewed
+	(*RequestGetStatus)(nil),                  // 189: mono.codexel.RequestGetStatus
+	(*ResponseGetStatus)(nil),                 // 190: mono.codexel.ResponseGetStatus
+	(*RequestListPullRequestTemplates)(nil),   // 191: mono.codexel.RequestListPullRequestTemplates
+	(*ResponseListPullRequestTemplates)(nil),  // 192: mono.codexel.ResponseListPullRequestTemplates
+	(*RequestValidatePullRequest)(nil),        // 193: mono.codexel.RequestValidatePullRequest
+	(*ResponseValidatePullRequest)(nil),       // 194: mono.codexel.ResponseValidatePullRequest
+	(*RequestSubmitPullRequest)(nil),          // 195: mono.codexel.RequestSubmitPullRequest
+	(*SubmittedPullRequest)(nil),              // 196: mono.codexel.SubmittedPullRequest
+	(*ResponseSubmitPullRequest)(nil),         // 197: mono.codexel.ResponseSubmitPullRequest
+	(*RequestListPullRequests)(nil),           // 198: mono.codexel.RequestListPullRequests
+	(*PullRequest)(nil),                       // 199: mono.codexel.PullRequest
+	(*ResponseListPullRequests)(nil),          // 200: mono.codexel.ResponseListPullRequests
+	(*RequestRefreshPullRequests)(nil),        // 201: mono.codexel.RequestRefreshPullRequests
+	(*ResponseRefreshPullRequests)(nil),       // 202: mono.codexel.ResponseRefreshPullRequests
 }
 var file_proto_codexel_codexel_proto_depIdxs = []int32{
 	0,   // 0: mono.codexel.Agent.status:type_name -> mono.codexel.AgentStatus
@@ -22392,184 +22648,187 @@ var file_proto_codexel_codexel_proto_depIdxs = []int32{
 	151, // 53: mono.codexel.ResponseAddComment.comment:type_name -> mono.codexel.ReviewComment
 	151, // 54: mono.codexel.ResponseEditComment.comment:type_name -> mono.codexel.ReviewComment
 	151, // 55: mono.codexel.ResponseReply.comment:type_name -> mono.codexel.ReviewComment
-	151, // 56: mono.codexel.ResponseResolveComment.comment:type_name -> mono.codexel.ReviewComment
-	147, // 57: mono.codexel.ResponseFinish.review:type_name -> mono.codexel.Review
-	11,  // 58: mono.codexel.ResponseFinish.notified_agents:type_name -> mono.codexel.Agent
-	147, // 59: mono.codexel.ResponseDiscard.review:type_name -> mono.codexel.Review
-	147, // 60: mono.codexel.ResponseStartNextRound.review:type_name -> mono.codexel.Review
-	147, // 61: mono.codexel.ResponseWatchReviews.review:type_name -> mono.codexel.Review
-	34,  // 62: mono.codexel.ResponseRoundDiff.commit:type_name -> mono.codexel.Commit
-	51,  // 63: mono.codexel.ResponseRoundDiff.files:type_name -> mono.codexel.FileDiff
-	51,  // 64: mono.codexel.ResponseRoundDiff.message:type_name -> mono.codexel.FileDiff
-	147, // 65: mono.codexel.ResponseSetViewed.review:type_name -> mono.codexel.Review
-	9,   // 66: mono.codexel.SubmittedPullRequest.action:type_name -> mono.codexel.PullRequestAction
-	194, // 67: mono.codexel.ResponseSubmitPullRequest.pull_requests:type_name -> mono.codexel.SubmittedPullRequest
-	10,  // 68: mono.codexel.PullRequest.state:type_name -> mono.codexel.PullRequestState
-	197, // 69: mono.codexel.ResponseListPullRequests.pull_requests:type_name -> mono.codexel.PullRequest
-	197, // 70: mono.codexel.ResponseRefreshPullRequests.pull_requests:type_name -> mono.codexel.PullRequest
-	13,  // 71: mono.codexel.AgentService.List:input_type -> mono.codexel.RequestListAgents
-	15,  // 72: mono.codexel.AgentService.Watch:input_type -> mono.codexel.RequestWatchAgents
-	17,  // 73: mono.codexel.AgentService.ReadOutput:input_type -> mono.codexel.RequestReadOutput
-	19,  // 74: mono.codexel.AgentService.SendPrompt:input_type -> mono.codexel.RequestSendPrompt
-	21,  // 75: mono.codexel.AgentService.SendKeys:input_type -> mono.codexel.RequestSendKeys
-	23,  // 76: mono.codexel.AgentService.Focus:input_type -> mono.codexel.RequestFocusAgent
-	25,  // 77: mono.codexel.AgentService.ListWorkspaces:input_type -> mono.codexel.RequestListWorkspaces
-	27,  // 78: mono.codexel.AgentService.Start:input_type -> mono.codexel.RequestStartAgent
-	29,  // 79: mono.codexel.AgentService.Stop:input_type -> mono.codexel.RequestStopAgent
-	145, // 80: mono.codexel.AgentService.WatchTranscript:input_type -> mono.codexel.RequestWatchTranscript
-	37,  // 81: mono.codexel.RepositoryService.List:input_type -> mono.codexel.RequestListRepositories
-	39,  // 82: mono.codexel.RepositoryService.Open:input_type -> mono.codexel.RequestOpenRepository
-	41,  // 83: mono.codexel.RepositoryService.Close:input_type -> mono.codexel.RequestCloseRepository
-	43,  // 84: mono.codexel.RepositoryService.SetLocalMerge:input_type -> mono.codexel.RequestSetLocalMerge
-	45,  // 85: mono.codexel.RepositoryService.Watch:input_type -> mono.codexel.RequestWatchRepository
-	47,  // 86: mono.codexel.RepositoryService.Log:input_type -> mono.codexel.RequestLog
-	52,  // 87: mono.codexel.RepositoryService.GetRevision:input_type -> mono.codexel.RequestGetRevision
-	54,  // 88: mono.codexel.RepositoryService.New:input_type -> mono.codexel.RequestNew
-	56,  // 89: mono.codexel.RepositoryService.Edit:input_type -> mono.codexel.RequestEdit
-	58,  // 90: mono.codexel.RepositoryService.Abandon:input_type -> mono.codexel.RequestAbandon
-	60,  // 91: mono.codexel.RepositoryService.Describe:input_type -> mono.codexel.RequestDescribe
-	62,  // 92: mono.codexel.RepositoryService.Commit:input_type -> mono.codexel.RequestCommit
-	64,  // 93: mono.codexel.RepositoryService.Undo:input_type -> mono.codexel.RequestUndo
-	66,  // 94: mono.codexel.RepositoryService.Rebase:input_type -> mono.codexel.RequestRebase
-	68,  // 95: mono.codexel.RepositoryService.Squash:input_type -> mono.codexel.RequestSquash
-	97,  // 96: mono.codexel.RepositoryService.Evolog:input_type -> mono.codexel.RequestEvolog
-	116, // 97: mono.codexel.RepositoryService.Split:input_type -> mono.codexel.RequestSplit
-	118, // 98: mono.codexel.RepositoryService.Restore:input_type -> mono.codexel.RequestRestore
-	133, // 99: mono.codexel.RepositoryService.DiffRange:input_type -> mono.codexel.RequestDiffRange
-	135, // 100: mono.codexel.RepositoryService.ListAgentCommits:input_type -> mono.codexel.RequestListAgentCommits
-	71,  // 101: mono.codexel.RepositoryService.ListBookmarks:input_type -> mono.codexel.RequestListBookmarks
-	73,  // 102: mono.codexel.RepositoryService.SetBookmark:input_type -> mono.codexel.RequestSetBookmark
-	75,  // 103: mono.codexel.RepositoryService.MoveBookmark:input_type -> mono.codexel.RequestMoveBookmark
-	77,  // 104: mono.codexel.RepositoryService.DeleteBookmark:input_type -> mono.codexel.RequestDeleteBookmark
-	79,  // 105: mono.codexel.RepositoryService.ForgetBookmark:input_type -> mono.codexel.RequestForgetBookmark
-	81,  // 106: mono.codexel.RepositoryService.TrackBookmark:input_type -> mono.codexel.RequestTrackBookmark
-	83,  // 107: mono.codexel.RepositoryService.UntrackBookmark:input_type -> mono.codexel.RequestUntrackBookmark
-	85,  // 108: mono.codexel.RepositoryService.Fetch:input_type -> mono.codexel.RequestFetch
-	87,  // 109: mono.codexel.RepositoryService.Push:input_type -> mono.codexel.RequestPush
-	90,  // 110: mono.codexel.RepositoryService.ListOperations:input_type -> mono.codexel.RequestListOperations
-	92,  // 111: mono.codexel.RepositoryService.RevertOperation:input_type -> mono.codexel.RequestRevertOperation
-	94,  // 112: mono.codexel.RepositoryService.RestoreOperation:input_type -> mono.codexel.RequestRestoreOperation
-	99,  // 113: mono.codexel.RepositoryService.GetFile:input_type -> mono.codexel.RequestGetFile
-	101, // 114: mono.codexel.RepositoryService.ListFiles:input_type -> mono.codexel.RequestListFiles
-	103, // 115: mono.codexel.RepositoryService.SearchFiles:input_type -> mono.codexel.RequestSearchFiles
-	106, // 116: mono.codexel.RepositoryService.FindLocations:input_type -> mono.codexel.RequestFindLocations
-	109, // 117: mono.codexel.RepositoryService.GetSemanticTokens:input_type -> mono.codexel.RequestGetSemanticTokens
-	112, // 118: mono.codexel.RepositoryService.GetDocumentSymbols:input_type -> mono.codexel.RequestGetDocumentSymbols
-	121, // 119: mono.codexel.RepositoryService.ListWorkspaces:input_type -> mono.codexel.RequestListRepositoryWorkspaces
-	123, // 120: mono.codexel.RepositoryService.AddWorkspace:input_type -> mono.codexel.RequestAddRepositoryWorkspace
-	125, // 121: mono.codexel.RepositoryService.ForgetWorkspace:input_type -> mono.codexel.RequestForgetRepositoryWorkspace
-	127, // 122: mono.codexel.RepositoryService.RemoveWorkspace:input_type -> mono.codexel.RequestRemoveRepositoryWorkspace
-	129, // 123: mono.codexel.RepositoryService.RenameWorkspace:input_type -> mono.codexel.RequestRenameRepositoryWorkspace
-	131, // 124: mono.codexel.RepositoryService.UpdateStale:input_type -> mono.codexel.RequestUpdateStale
-	139, // 125: mono.codexel.RepositoryService.ListAliases:input_type -> mono.codexel.RequestListAliases
-	141, // 126: mono.codexel.RepositoryService.RunAlias:input_type -> mono.codexel.RequestRunAlias
-	153, // 127: mono.codexel.ReviewService.List:input_type -> mono.codexel.RequestListReviews
-	155, // 128: mono.codexel.ReviewService.ListApprovedCommits:input_type -> mono.codexel.RequestListApprovedCommits
-	157, // 129: mono.codexel.ReviewService.ListUnreviewedCommits:input_type -> mono.codexel.RequestListUnreviewedCommits
-	159, // 130: mono.codexel.ReviewService.Merge:input_type -> mono.codexel.RequestMerge
-	161, // 131: mono.codexel.ReviewService.Get:input_type -> mono.codexel.RequestGetReview
-	163, // 132: mono.codexel.ReviewService.Start:input_type -> mono.codexel.RequestStartReview
-	165, // 133: mono.codexel.ReviewService.AddComment:input_type -> mono.codexel.RequestAddComment
-	167, // 134: mono.codexel.ReviewService.EditComment:input_type -> mono.codexel.RequestEditComment
-	169, // 135: mono.codexel.ReviewService.DeleteComment:input_type -> mono.codexel.RequestDeleteComment
-	171, // 136: mono.codexel.ReviewService.Reply:input_type -> mono.codexel.RequestReply
-	173, // 137: mono.codexel.ReviewService.ResolveComment:input_type -> mono.codexel.RequestResolveComment
-	175, // 138: mono.codexel.ReviewService.Finish:input_type -> mono.codexel.RequestFinish
-	177, // 139: mono.codexel.ReviewService.Discard:input_type -> mono.codexel.RequestDiscard
-	179, // 140: mono.codexel.ReviewService.StartNextRound:input_type -> mono.codexel.RequestStartNextRound
-	181, // 141: mono.codexel.ReviewService.Watch:input_type -> mono.codexel.RequestWatchReviews
-	183, // 142: mono.codexel.ReviewService.RoundDiff:input_type -> mono.codexel.RequestRoundDiff
-	185, // 143: mono.codexel.ReviewService.SetViewed:input_type -> mono.codexel.RequestSetViewed
-	196, // 144: mono.codexel.PullRequestService.List:input_type -> mono.codexel.RequestListPullRequests
-	199, // 145: mono.codexel.PullRequestService.Refresh:input_type -> mono.codexel.RequestRefreshPullRequests
-	189, // 146: mono.codexel.PullRequestService.ListTemplates:input_type -> mono.codexel.RequestListPullRequestTemplates
-	191, // 147: mono.codexel.PullRequestService.Validate:input_type -> mono.codexel.RequestValidatePullRequest
-	193, // 148: mono.codexel.PullRequestService.Submit:input_type -> mono.codexel.RequestSubmitPullRequest
-	187, // 149: mono.codexel.SystemService.GetStatus:input_type -> mono.codexel.RequestGetStatus
-	14,  // 150: mono.codexel.AgentService.List:output_type -> mono.codexel.ResponseListAgents
-	16,  // 151: mono.codexel.AgentService.Watch:output_type -> mono.codexel.ResponseWatchAgents
-	18,  // 152: mono.codexel.AgentService.ReadOutput:output_type -> mono.codexel.ResponseReadOutput
-	20,  // 153: mono.codexel.AgentService.SendPrompt:output_type -> mono.codexel.ResponseSendPrompt
-	22,  // 154: mono.codexel.AgentService.SendKeys:output_type -> mono.codexel.ResponseSendKeys
-	24,  // 155: mono.codexel.AgentService.Focus:output_type -> mono.codexel.ResponseFocusAgent
-	26,  // 156: mono.codexel.AgentService.ListWorkspaces:output_type -> mono.codexel.ResponseListWorkspaces
-	28,  // 157: mono.codexel.AgentService.Start:output_type -> mono.codexel.ResponseStartAgent
-	30,  // 158: mono.codexel.AgentService.Stop:output_type -> mono.codexel.ResponseStopAgent
-	146, // 159: mono.codexel.AgentService.WatchTranscript:output_type -> mono.codexel.ResponseWatchTranscript
-	38,  // 160: mono.codexel.RepositoryService.List:output_type -> mono.codexel.ResponseListRepositories
-	40,  // 161: mono.codexel.RepositoryService.Open:output_type -> mono.codexel.ResponseOpenRepository
-	42,  // 162: mono.codexel.RepositoryService.Close:output_type -> mono.codexel.ResponseCloseRepository
-	44,  // 163: mono.codexel.RepositoryService.SetLocalMerge:output_type -> mono.codexel.ResponseSetLocalMerge
-	46,  // 164: mono.codexel.RepositoryService.Watch:output_type -> mono.codexel.ResponseWatchRepository
-	48,  // 165: mono.codexel.RepositoryService.Log:output_type -> mono.codexel.ResponseLog
-	53,  // 166: mono.codexel.RepositoryService.GetRevision:output_type -> mono.codexel.ResponseGetRevision
-	55,  // 167: mono.codexel.RepositoryService.New:output_type -> mono.codexel.ResponseNew
-	57,  // 168: mono.codexel.RepositoryService.Edit:output_type -> mono.codexel.ResponseEdit
-	59,  // 169: mono.codexel.RepositoryService.Abandon:output_type -> mono.codexel.ResponseAbandon
-	61,  // 170: mono.codexel.RepositoryService.Describe:output_type -> mono.codexel.ResponseDescribe
-	63,  // 171: mono.codexel.RepositoryService.Commit:output_type -> mono.codexel.ResponseCommit
-	65,  // 172: mono.codexel.RepositoryService.Undo:output_type -> mono.codexel.ResponseUndo
-	67,  // 173: mono.codexel.RepositoryService.Rebase:output_type -> mono.codexel.ResponseRebase
-	69,  // 174: mono.codexel.RepositoryService.Squash:output_type -> mono.codexel.ResponseSquash
-	98,  // 175: mono.codexel.RepositoryService.Evolog:output_type -> mono.codexel.ResponseEvolog
-	117, // 176: mono.codexel.RepositoryService.Split:output_type -> mono.codexel.ResponseSplit
-	119, // 177: mono.codexel.RepositoryService.Restore:output_type -> mono.codexel.ResponseRestore
-	134, // 178: mono.codexel.RepositoryService.DiffRange:output_type -> mono.codexel.ResponseDiffRange
-	136, // 179: mono.codexel.RepositoryService.ListAgentCommits:output_type -> mono.codexel.ResponseListAgentCommits
-	72,  // 180: mono.codexel.RepositoryService.ListBookmarks:output_type -> mono.codexel.ResponseListBookmarks
-	74,  // 181: mono.codexel.RepositoryService.SetBookmark:output_type -> mono.codexel.ResponseSetBookmark
-	76,  // 182: mono.codexel.RepositoryService.MoveBookmark:output_type -> mono.codexel.ResponseMoveBookmark
-	78,  // 183: mono.codexel.RepositoryService.DeleteBookmark:output_type -> mono.codexel.ResponseDeleteBookmark
-	80,  // 184: mono.codexel.RepositoryService.ForgetBookmark:output_type -> mono.codexel.ResponseForgetBookmark
-	82,  // 185: mono.codexel.RepositoryService.TrackBookmark:output_type -> mono.codexel.ResponseTrackBookmark
-	84,  // 186: mono.codexel.RepositoryService.UntrackBookmark:output_type -> mono.codexel.ResponseUntrackBookmark
-	86,  // 187: mono.codexel.RepositoryService.Fetch:output_type -> mono.codexel.ResponseFetch
-	88,  // 188: mono.codexel.RepositoryService.Push:output_type -> mono.codexel.ResponsePush
-	91,  // 189: mono.codexel.RepositoryService.ListOperations:output_type -> mono.codexel.ResponseListOperations
-	93,  // 190: mono.codexel.RepositoryService.RevertOperation:output_type -> mono.codexel.ResponseRevertOperation
-	95,  // 191: mono.codexel.RepositoryService.RestoreOperation:output_type -> mono.codexel.ResponseRestoreOperation
-	100, // 192: mono.codexel.RepositoryService.GetFile:output_type -> mono.codexel.ResponseGetFile
-	102, // 193: mono.codexel.RepositoryService.ListFiles:output_type -> mono.codexel.ResponseListFiles
-	104, // 194: mono.codexel.RepositoryService.SearchFiles:output_type -> mono.codexel.ResponseSearchFiles
-	107, // 195: mono.codexel.RepositoryService.FindLocations:output_type -> mono.codexel.ResponseFindLocations
-	110, // 196: mono.codexel.RepositoryService.GetSemanticTokens:output_type -> mono.codexel.ResponseGetSemanticTokens
-	113, // 197: mono.codexel.RepositoryService.GetDocumentSymbols:output_type -> mono.codexel.ResponseGetDocumentSymbols
-	122, // 198: mono.codexel.RepositoryService.ListWorkspaces:output_type -> mono.codexel.ResponseListRepositoryWorkspaces
-	124, // 199: mono.codexel.RepositoryService.AddWorkspace:output_type -> mono.codexel.ResponseAddRepositoryWorkspace
-	126, // 200: mono.codexel.RepositoryService.ForgetWorkspace:output_type -> mono.codexel.ResponseForgetRepositoryWorkspace
-	128, // 201: mono.codexel.RepositoryService.RemoveWorkspace:output_type -> mono.codexel.ResponseRemoveRepositoryWorkspace
-	130, // 202: mono.codexel.RepositoryService.RenameWorkspace:output_type -> mono.codexel.ResponseRenameRepositoryWorkspace
-	132, // 203: mono.codexel.RepositoryService.UpdateStale:output_type -> mono.codexel.ResponseUpdateStale
-	140, // 204: mono.codexel.RepositoryService.ListAliases:output_type -> mono.codexel.ResponseListAliases
-	142, // 205: mono.codexel.RepositoryService.RunAlias:output_type -> mono.codexel.ResponseRunAlias
-	154, // 206: mono.codexel.ReviewService.List:output_type -> mono.codexel.ResponseListReviews
-	156, // 207: mono.codexel.ReviewService.ListApprovedCommits:output_type -> mono.codexel.ResponseListApprovedCommits
-	158, // 208: mono.codexel.ReviewService.ListUnreviewedCommits:output_type -> mono.codexel.ResponseListUnreviewedCommits
-	160, // 209: mono.codexel.ReviewService.Merge:output_type -> mono.codexel.ResponseMerge
-	162, // 210: mono.codexel.ReviewService.Get:output_type -> mono.codexel.ResponseGetReview
-	164, // 211: mono.codexel.ReviewService.Start:output_type -> mono.codexel.ResponseStartReview
-	166, // 212: mono.codexel.ReviewService.AddComment:output_type -> mono.codexel.ResponseAddComment
-	168, // 213: mono.codexel.ReviewService.EditComment:output_type -> mono.codexel.ResponseEditComment
-	170, // 214: mono.codexel.ReviewService.DeleteComment:output_type -> mono.codexel.ResponseDeleteComment
-	172, // 215: mono.codexel.ReviewService.Reply:output_type -> mono.codexel.ResponseReply
-	174, // 216: mono.codexel.ReviewService.ResolveComment:output_type -> mono.codexel.ResponseResolveComment
-	176, // 217: mono.codexel.ReviewService.Finish:output_type -> mono.codexel.ResponseFinish
-	178, // 218: mono.codexel.ReviewService.Discard:output_type -> mono.codexel.ResponseDiscard
-	180, // 219: mono.codexel.ReviewService.StartNextRound:output_type -> mono.codexel.ResponseStartNextRound
-	182, // 220: mono.codexel.ReviewService.Watch:output_type -> mono.codexel.ResponseWatchReviews
-	184, // 221: mono.codexel.ReviewService.RoundDiff:output_type -> mono.codexel.ResponseRoundDiff
-	186, // 222: mono.codexel.ReviewService.SetViewed:output_type -> mono.codexel.ResponseSetViewed
-	198, // 223: mono.codexel.PullRequestService.List:output_type -> mono.codexel.ResponseListPullRequests
-	200, // 224: mono.codexel.PullRequestService.Refresh:output_type -> mono.codexel.ResponseRefreshPullRequests
-	190, // 225: mono.codexel.PullRequestService.ListTemplates:output_type -> mono.codexel.ResponseListPullRequestTemplates
-	192, // 226: mono.codexel.PullRequestService.Validate:output_type -> mono.codexel.ResponseValidatePullRequest
-	195, // 227: mono.codexel.PullRequestService.Submit:output_type -> mono.codexel.ResponseSubmitPullRequest
-	188, // 228: mono.codexel.SystemService.GetStatus:output_type -> mono.codexel.ResponseGetStatus
-	150, // [150:229] is the sub-list for method output_type
-	71,  // [71:150] is the sub-list for method input_type
-	71,  // [71:71] is the sub-list for extension type_name
-	71,  // [71:71] is the sub-list for extension extendee
-	0,   // [0:71] is the sub-list for field type_name
+	151, // 56: mono.codexel.ResponseEditReply.comment:type_name -> mono.codexel.ReviewComment
+	151, // 57: mono.codexel.ResponseResolveComment.comment:type_name -> mono.codexel.ReviewComment
+	147, // 58: mono.codexel.ResponseFinish.review:type_name -> mono.codexel.Review
+	11,  // 59: mono.codexel.ResponseFinish.notified_agents:type_name -> mono.codexel.Agent
+	147, // 60: mono.codexel.ResponseDiscard.review:type_name -> mono.codexel.Review
+	147, // 61: mono.codexel.ResponseStartNextRound.review:type_name -> mono.codexel.Review
+	147, // 62: mono.codexel.ResponseWatchReviews.review:type_name -> mono.codexel.Review
+	34,  // 63: mono.codexel.ResponseRoundDiff.commit:type_name -> mono.codexel.Commit
+	51,  // 64: mono.codexel.ResponseRoundDiff.files:type_name -> mono.codexel.FileDiff
+	51,  // 65: mono.codexel.ResponseRoundDiff.message:type_name -> mono.codexel.FileDiff
+	147, // 66: mono.codexel.ResponseSetViewed.review:type_name -> mono.codexel.Review
+	9,   // 67: mono.codexel.SubmittedPullRequest.action:type_name -> mono.codexel.PullRequestAction
+	196, // 68: mono.codexel.ResponseSubmitPullRequest.pull_requests:type_name -> mono.codexel.SubmittedPullRequest
+	10,  // 69: mono.codexel.PullRequest.state:type_name -> mono.codexel.PullRequestState
+	199, // 70: mono.codexel.ResponseListPullRequests.pull_requests:type_name -> mono.codexel.PullRequest
+	199, // 71: mono.codexel.ResponseRefreshPullRequests.pull_requests:type_name -> mono.codexel.PullRequest
+	13,  // 72: mono.codexel.AgentService.List:input_type -> mono.codexel.RequestListAgents
+	15,  // 73: mono.codexel.AgentService.Watch:input_type -> mono.codexel.RequestWatchAgents
+	17,  // 74: mono.codexel.AgentService.ReadOutput:input_type -> mono.codexel.RequestReadOutput
+	19,  // 75: mono.codexel.AgentService.SendPrompt:input_type -> mono.codexel.RequestSendPrompt
+	21,  // 76: mono.codexel.AgentService.SendKeys:input_type -> mono.codexel.RequestSendKeys
+	23,  // 77: mono.codexel.AgentService.Focus:input_type -> mono.codexel.RequestFocusAgent
+	25,  // 78: mono.codexel.AgentService.ListWorkspaces:input_type -> mono.codexel.RequestListWorkspaces
+	27,  // 79: mono.codexel.AgentService.Start:input_type -> mono.codexel.RequestStartAgent
+	29,  // 80: mono.codexel.AgentService.Stop:input_type -> mono.codexel.RequestStopAgent
+	145, // 81: mono.codexel.AgentService.WatchTranscript:input_type -> mono.codexel.RequestWatchTranscript
+	37,  // 82: mono.codexel.RepositoryService.List:input_type -> mono.codexel.RequestListRepositories
+	39,  // 83: mono.codexel.RepositoryService.Open:input_type -> mono.codexel.RequestOpenRepository
+	41,  // 84: mono.codexel.RepositoryService.Close:input_type -> mono.codexel.RequestCloseRepository
+	43,  // 85: mono.codexel.RepositoryService.SetLocalMerge:input_type -> mono.codexel.RequestSetLocalMerge
+	45,  // 86: mono.codexel.RepositoryService.Watch:input_type -> mono.codexel.RequestWatchRepository
+	47,  // 87: mono.codexel.RepositoryService.Log:input_type -> mono.codexel.RequestLog
+	52,  // 88: mono.codexel.RepositoryService.GetRevision:input_type -> mono.codexel.RequestGetRevision
+	54,  // 89: mono.codexel.RepositoryService.New:input_type -> mono.codexel.RequestNew
+	56,  // 90: mono.codexel.RepositoryService.Edit:input_type -> mono.codexel.RequestEdit
+	58,  // 91: mono.codexel.RepositoryService.Abandon:input_type -> mono.codexel.RequestAbandon
+	60,  // 92: mono.codexel.RepositoryService.Describe:input_type -> mono.codexel.RequestDescribe
+	62,  // 93: mono.codexel.RepositoryService.Commit:input_type -> mono.codexel.RequestCommit
+	64,  // 94: mono.codexel.RepositoryService.Undo:input_type -> mono.codexel.RequestUndo
+	66,  // 95: mono.codexel.RepositoryService.Rebase:input_type -> mono.codexel.RequestRebase
+	68,  // 96: mono.codexel.RepositoryService.Squash:input_type -> mono.codexel.RequestSquash
+	97,  // 97: mono.codexel.RepositoryService.Evolog:input_type -> mono.codexel.RequestEvolog
+	116, // 98: mono.codexel.RepositoryService.Split:input_type -> mono.codexel.RequestSplit
+	118, // 99: mono.codexel.RepositoryService.Restore:input_type -> mono.codexel.RequestRestore
+	133, // 100: mono.codexel.RepositoryService.DiffRange:input_type -> mono.codexel.RequestDiffRange
+	135, // 101: mono.codexel.RepositoryService.ListAgentCommits:input_type -> mono.codexel.RequestListAgentCommits
+	71,  // 102: mono.codexel.RepositoryService.ListBookmarks:input_type -> mono.codexel.RequestListBookmarks
+	73,  // 103: mono.codexel.RepositoryService.SetBookmark:input_type -> mono.codexel.RequestSetBookmark
+	75,  // 104: mono.codexel.RepositoryService.MoveBookmark:input_type -> mono.codexel.RequestMoveBookmark
+	77,  // 105: mono.codexel.RepositoryService.DeleteBookmark:input_type -> mono.codexel.RequestDeleteBookmark
+	79,  // 106: mono.codexel.RepositoryService.ForgetBookmark:input_type -> mono.codexel.RequestForgetBookmark
+	81,  // 107: mono.codexel.RepositoryService.TrackBookmark:input_type -> mono.codexel.RequestTrackBookmark
+	83,  // 108: mono.codexel.RepositoryService.UntrackBookmark:input_type -> mono.codexel.RequestUntrackBookmark
+	85,  // 109: mono.codexel.RepositoryService.Fetch:input_type -> mono.codexel.RequestFetch
+	87,  // 110: mono.codexel.RepositoryService.Push:input_type -> mono.codexel.RequestPush
+	90,  // 111: mono.codexel.RepositoryService.ListOperations:input_type -> mono.codexel.RequestListOperations
+	92,  // 112: mono.codexel.RepositoryService.RevertOperation:input_type -> mono.codexel.RequestRevertOperation
+	94,  // 113: mono.codexel.RepositoryService.RestoreOperation:input_type -> mono.codexel.RequestRestoreOperation
+	99,  // 114: mono.codexel.RepositoryService.GetFile:input_type -> mono.codexel.RequestGetFile
+	101, // 115: mono.codexel.RepositoryService.ListFiles:input_type -> mono.codexel.RequestListFiles
+	103, // 116: mono.codexel.RepositoryService.SearchFiles:input_type -> mono.codexel.RequestSearchFiles
+	106, // 117: mono.codexel.RepositoryService.FindLocations:input_type -> mono.codexel.RequestFindLocations
+	109, // 118: mono.codexel.RepositoryService.GetSemanticTokens:input_type -> mono.codexel.RequestGetSemanticTokens
+	112, // 119: mono.codexel.RepositoryService.GetDocumentSymbols:input_type -> mono.codexel.RequestGetDocumentSymbols
+	121, // 120: mono.codexel.RepositoryService.ListWorkspaces:input_type -> mono.codexel.RequestListRepositoryWorkspaces
+	123, // 121: mono.codexel.RepositoryService.AddWorkspace:input_type -> mono.codexel.RequestAddRepositoryWorkspace
+	125, // 122: mono.codexel.RepositoryService.ForgetWorkspace:input_type -> mono.codexel.RequestForgetRepositoryWorkspace
+	127, // 123: mono.codexel.RepositoryService.RemoveWorkspace:input_type -> mono.codexel.RequestRemoveRepositoryWorkspace
+	129, // 124: mono.codexel.RepositoryService.RenameWorkspace:input_type -> mono.codexel.RequestRenameRepositoryWorkspace
+	131, // 125: mono.codexel.RepositoryService.UpdateStale:input_type -> mono.codexel.RequestUpdateStale
+	139, // 126: mono.codexel.RepositoryService.ListAliases:input_type -> mono.codexel.RequestListAliases
+	141, // 127: mono.codexel.RepositoryService.RunAlias:input_type -> mono.codexel.RequestRunAlias
+	153, // 128: mono.codexel.ReviewService.List:input_type -> mono.codexel.RequestListReviews
+	155, // 129: mono.codexel.ReviewService.ListApprovedCommits:input_type -> mono.codexel.RequestListApprovedCommits
+	157, // 130: mono.codexel.ReviewService.ListUnreviewedCommits:input_type -> mono.codexel.RequestListUnreviewedCommits
+	159, // 131: mono.codexel.ReviewService.Merge:input_type -> mono.codexel.RequestMerge
+	161, // 132: mono.codexel.ReviewService.Get:input_type -> mono.codexel.RequestGetReview
+	163, // 133: mono.codexel.ReviewService.Start:input_type -> mono.codexel.RequestStartReview
+	165, // 134: mono.codexel.ReviewService.AddComment:input_type -> mono.codexel.RequestAddComment
+	167, // 135: mono.codexel.ReviewService.EditComment:input_type -> mono.codexel.RequestEditComment
+	169, // 136: mono.codexel.ReviewService.DeleteComment:input_type -> mono.codexel.RequestDeleteComment
+	171, // 137: mono.codexel.ReviewService.Reply:input_type -> mono.codexel.RequestReply
+	173, // 138: mono.codexel.ReviewService.EditReply:input_type -> mono.codexel.RequestEditReply
+	175, // 139: mono.codexel.ReviewService.ResolveComment:input_type -> mono.codexel.RequestResolveComment
+	177, // 140: mono.codexel.ReviewService.Finish:input_type -> mono.codexel.RequestFinish
+	179, // 141: mono.codexel.ReviewService.Discard:input_type -> mono.codexel.RequestDiscard
+	181, // 142: mono.codexel.ReviewService.StartNextRound:input_type -> mono.codexel.RequestStartNextRound
+	183, // 143: mono.codexel.ReviewService.Watch:input_type -> mono.codexel.RequestWatchReviews
+	185, // 144: mono.codexel.ReviewService.RoundDiff:input_type -> mono.codexel.RequestRoundDiff
+	187, // 145: mono.codexel.ReviewService.SetViewed:input_type -> mono.codexel.RequestSetViewed
+	198, // 146: mono.codexel.PullRequestService.List:input_type -> mono.codexel.RequestListPullRequests
+	201, // 147: mono.codexel.PullRequestService.Refresh:input_type -> mono.codexel.RequestRefreshPullRequests
+	191, // 148: mono.codexel.PullRequestService.ListTemplates:input_type -> mono.codexel.RequestListPullRequestTemplates
+	193, // 149: mono.codexel.PullRequestService.Validate:input_type -> mono.codexel.RequestValidatePullRequest
+	195, // 150: mono.codexel.PullRequestService.Submit:input_type -> mono.codexel.RequestSubmitPullRequest
+	189, // 151: mono.codexel.SystemService.GetStatus:input_type -> mono.codexel.RequestGetStatus
+	14,  // 152: mono.codexel.AgentService.List:output_type -> mono.codexel.ResponseListAgents
+	16,  // 153: mono.codexel.AgentService.Watch:output_type -> mono.codexel.ResponseWatchAgents
+	18,  // 154: mono.codexel.AgentService.ReadOutput:output_type -> mono.codexel.ResponseReadOutput
+	20,  // 155: mono.codexel.AgentService.SendPrompt:output_type -> mono.codexel.ResponseSendPrompt
+	22,  // 156: mono.codexel.AgentService.SendKeys:output_type -> mono.codexel.ResponseSendKeys
+	24,  // 157: mono.codexel.AgentService.Focus:output_type -> mono.codexel.ResponseFocusAgent
+	26,  // 158: mono.codexel.AgentService.ListWorkspaces:output_type -> mono.codexel.ResponseListWorkspaces
+	28,  // 159: mono.codexel.AgentService.Start:output_type -> mono.codexel.ResponseStartAgent
+	30,  // 160: mono.codexel.AgentService.Stop:output_type -> mono.codexel.ResponseStopAgent
+	146, // 161: mono.codexel.AgentService.WatchTranscript:output_type -> mono.codexel.ResponseWatchTranscript
+	38,  // 162: mono.codexel.RepositoryService.List:output_type -> mono.codexel.ResponseListRepositories
+	40,  // 163: mono.codexel.RepositoryService.Open:output_type -> mono.codexel.ResponseOpenRepository
+	42,  // 164: mono.codexel.RepositoryService.Close:output_type -> mono.codexel.ResponseCloseRepository
+	44,  // 165: mono.codexel.RepositoryService.SetLocalMerge:output_type -> mono.codexel.ResponseSetLocalMerge
+	46,  // 166: mono.codexel.RepositoryService.Watch:output_type -> mono.codexel.ResponseWatchRepository
+	48,  // 167: mono.codexel.RepositoryService.Log:output_type -> mono.codexel.ResponseLog
+	53,  // 168: mono.codexel.RepositoryService.GetRevision:output_type -> mono.codexel.ResponseGetRevision
+	55,  // 169: mono.codexel.RepositoryService.New:output_type -> mono.codexel.ResponseNew
+	57,  // 170: mono.codexel.RepositoryService.Edit:output_type -> mono.codexel.ResponseEdit
+	59,  // 171: mono.codexel.RepositoryService.Abandon:output_type -> mono.codexel.ResponseAbandon
+	61,  // 172: mono.codexel.RepositoryService.Describe:output_type -> mono.codexel.ResponseDescribe
+	63,  // 173: mono.codexel.RepositoryService.Commit:output_type -> mono.codexel.ResponseCommit
+	65,  // 174: mono.codexel.RepositoryService.Undo:output_type -> mono.codexel.ResponseUndo
+	67,  // 175: mono.codexel.RepositoryService.Rebase:output_type -> mono.codexel.ResponseRebase
+	69,  // 176: mono.codexel.RepositoryService.Squash:output_type -> mono.codexel.ResponseSquash
+	98,  // 177: mono.codexel.RepositoryService.Evolog:output_type -> mono.codexel.ResponseEvolog
+	117, // 178: mono.codexel.RepositoryService.Split:output_type -> mono.codexel.ResponseSplit
+	119, // 179: mono.codexel.RepositoryService.Restore:output_type -> mono.codexel.ResponseRestore
+	134, // 180: mono.codexel.RepositoryService.DiffRange:output_type -> mono.codexel.ResponseDiffRange
+	136, // 181: mono.codexel.RepositoryService.ListAgentCommits:output_type -> mono.codexel.ResponseListAgentCommits
+	72,  // 182: mono.codexel.RepositoryService.ListBookmarks:output_type -> mono.codexel.ResponseListBookmarks
+	74,  // 183: mono.codexel.RepositoryService.SetBookmark:output_type -> mono.codexel.ResponseSetBookmark
+	76,  // 184: mono.codexel.RepositoryService.MoveBookmark:output_type -> mono.codexel.ResponseMoveBookmark
+	78,  // 185: mono.codexel.RepositoryService.DeleteBookmark:output_type -> mono.codexel.ResponseDeleteBookmark
+	80,  // 186: mono.codexel.RepositoryService.ForgetBookmark:output_type -> mono.codexel.ResponseForgetBookmark
+	82,  // 187: mono.codexel.RepositoryService.TrackBookmark:output_type -> mono.codexel.ResponseTrackBookmark
+	84,  // 188: mono.codexel.RepositoryService.UntrackBookmark:output_type -> mono.codexel.ResponseUntrackBookmark
+	86,  // 189: mono.codexel.RepositoryService.Fetch:output_type -> mono.codexel.ResponseFetch
+	88,  // 190: mono.codexel.RepositoryService.Push:output_type -> mono.codexel.ResponsePush
+	91,  // 191: mono.codexel.RepositoryService.ListOperations:output_type -> mono.codexel.ResponseListOperations
+	93,  // 192: mono.codexel.RepositoryService.RevertOperation:output_type -> mono.codexel.ResponseRevertOperation
+	95,  // 193: mono.codexel.RepositoryService.RestoreOperation:output_type -> mono.codexel.ResponseRestoreOperation
+	100, // 194: mono.codexel.RepositoryService.GetFile:output_type -> mono.codexel.ResponseGetFile
+	102, // 195: mono.codexel.RepositoryService.ListFiles:output_type -> mono.codexel.ResponseListFiles
+	104, // 196: mono.codexel.RepositoryService.SearchFiles:output_type -> mono.codexel.ResponseSearchFiles
+	107, // 197: mono.codexel.RepositoryService.FindLocations:output_type -> mono.codexel.ResponseFindLocations
+	110, // 198: mono.codexel.RepositoryService.GetSemanticTokens:output_type -> mono.codexel.ResponseGetSemanticTokens
+	113, // 199: mono.codexel.RepositoryService.GetDocumentSymbols:output_type -> mono.codexel.ResponseGetDocumentSymbols
+	122, // 200: mono.codexel.RepositoryService.ListWorkspaces:output_type -> mono.codexel.ResponseListRepositoryWorkspaces
+	124, // 201: mono.codexel.RepositoryService.AddWorkspace:output_type -> mono.codexel.ResponseAddRepositoryWorkspace
+	126, // 202: mono.codexel.RepositoryService.ForgetWorkspace:output_type -> mono.codexel.ResponseForgetRepositoryWorkspace
+	128, // 203: mono.codexel.RepositoryService.RemoveWorkspace:output_type -> mono.codexel.ResponseRemoveRepositoryWorkspace
+	130, // 204: mono.codexel.RepositoryService.RenameWorkspace:output_type -> mono.codexel.ResponseRenameRepositoryWorkspace
+	132, // 205: mono.codexel.RepositoryService.UpdateStale:output_type -> mono.codexel.ResponseUpdateStale
+	140, // 206: mono.codexel.RepositoryService.ListAliases:output_type -> mono.codexel.ResponseListAliases
+	142, // 207: mono.codexel.RepositoryService.RunAlias:output_type -> mono.codexel.ResponseRunAlias
+	154, // 208: mono.codexel.ReviewService.List:output_type -> mono.codexel.ResponseListReviews
+	156, // 209: mono.codexel.ReviewService.ListApprovedCommits:output_type -> mono.codexel.ResponseListApprovedCommits
+	158, // 210: mono.codexel.ReviewService.ListUnreviewedCommits:output_type -> mono.codexel.ResponseListUnreviewedCommits
+	160, // 211: mono.codexel.ReviewService.Merge:output_type -> mono.codexel.ResponseMerge
+	162, // 212: mono.codexel.ReviewService.Get:output_type -> mono.codexel.ResponseGetReview
+	164, // 213: mono.codexel.ReviewService.Start:output_type -> mono.codexel.ResponseStartReview
+	166, // 214: mono.codexel.ReviewService.AddComment:output_type -> mono.codexel.ResponseAddComment
+	168, // 215: mono.codexel.ReviewService.EditComment:output_type -> mono.codexel.ResponseEditComment
+	170, // 216: mono.codexel.ReviewService.DeleteComment:output_type -> mono.codexel.ResponseDeleteComment
+	172, // 217: mono.codexel.ReviewService.Reply:output_type -> mono.codexel.ResponseReply
+	174, // 218: mono.codexel.ReviewService.EditReply:output_type -> mono.codexel.ResponseEditReply
+	176, // 219: mono.codexel.ReviewService.ResolveComment:output_type -> mono.codexel.ResponseResolveComment
+	178, // 220: mono.codexel.ReviewService.Finish:output_type -> mono.codexel.ResponseFinish
+	180, // 221: mono.codexel.ReviewService.Discard:output_type -> mono.codexel.ResponseDiscard
+	182, // 222: mono.codexel.ReviewService.StartNextRound:output_type -> mono.codexel.ResponseStartNextRound
+	184, // 223: mono.codexel.ReviewService.Watch:output_type -> mono.codexel.ResponseWatchReviews
+	186, // 224: mono.codexel.ReviewService.RoundDiff:output_type -> mono.codexel.ResponseRoundDiff
+	188, // 225: mono.codexel.ReviewService.SetViewed:output_type -> mono.codexel.ResponseSetViewed
+	200, // 226: mono.codexel.PullRequestService.List:output_type -> mono.codexel.ResponseListPullRequests
+	202, // 227: mono.codexel.PullRequestService.Refresh:output_type -> mono.codexel.ResponseRefreshPullRequests
+	192, // 228: mono.codexel.PullRequestService.ListTemplates:output_type -> mono.codexel.ResponseListPullRequestTemplates
+	194, // 229: mono.codexel.PullRequestService.Validate:output_type -> mono.codexel.ResponseValidatePullRequest
+	197, // 230: mono.codexel.PullRequestService.Submit:output_type -> mono.codexel.ResponseSubmitPullRequest
+	190, // 231: mono.codexel.SystemService.GetStatus:output_type -> mono.codexel.ResponseGetStatus
+	152, // [152:232] is the sub-list for method output_type
+	72,  // [72:152] is the sub-list for method input_type
+	72,  // [72:72] is the sub-list for extension type_name
+	72,  // [72:72] is the sub-list for extension extendee
+	0,   // [0:72] is the sub-list for field type_name
 }
 
 func init() { file_proto_codexel_codexel_proto_init() }
@@ -22583,7 +22842,7 @@ func file_proto_codexel_codexel_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_codexel_codexel_proto_rawDesc), len(file_proto_codexel_codexel_proto_rawDesc)),
 			NumEnums:      11,
-			NumMessages:   190,
+			NumMessages:   192,
 			NumExtensions: 0,
 			NumServices:   5,
 		},

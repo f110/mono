@@ -128,6 +128,19 @@ func TestReviewRounds(t *testing.T) {
 	assertion.MustError(t, r.Finish(now))
 	_, err = r.Reply(moved.ID, "done", AuthorAgent, now)
 	assertion.MustNoError(t, err)
+	replied, err := r.Reply(moved.ID, "thank", AuthorUser, now)
+	assertion.MustNoError(t, err)
+	replyID := replied.Replies[1].ID
+	edited, err := r.EditReply(moved.ID, replyID, "thanks", now.Add(time.Minute))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, edited.Body, "rename")
+	assertion.Equal(t, edited.Replies[0].Body, "done")
+	assertion.Equal(t, edited.Replies[1], &Reply{ID: replyID, Body: "thanks", Author: AuthorUser, CreatedAt: now})
+	assertion.Equal(t, edited.UpdatedAt, now.Add(time.Minute))
+	_, err = r.EditReply(moved.ID, replyID, "", now)
+	assertion.True(t, errors.Is(err, ErrInvalidArgument))
+	_, err = r.EditReply(old.ID, replyID, "other comment", now)
+	assertion.True(t, errors.Is(err, ErrNotFound))
 
 	repo.commits = map[string]string{"kkkk": "c2"}
 	repo.files["c2:a.go"] = "package a\n\nimport \"fmt\"\n\nfunc A() {\n}\n"

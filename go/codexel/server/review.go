@@ -299,6 +299,19 @@ func (h *ReviewHandler) Reply(ctx context.Context, req *connect.Request[api.Requ
 	return connect.NewResponse(api.ResponseReply_builder{Comment: toReviewComment(c)}.Build()), nil
 }
 
+func (h *ReviewHandler) EditReply(ctx context.Context, req *connect.Request[api.RequestEditReply]) (*connect.Response[api.ResponseEditReply], error) {
+	var c *review.Comment
+	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {
+		var err error
+		c, err = r.EditReply(req.Msg.GetCommentId(), req.Msg.GetReplyId(), req.Msg.GetBody(), h.now())
+		return err
+	})
+	if err != nil {
+		return nil, toReviewError(err)
+	}
+	return connect.NewResponse(api.ResponseEditReply_builder{Comment: toReviewComment(c)}.Build()), nil
+}
+
 func (h *ReviewHandler) ResolveComment(ctx context.Context, req *connect.Request[api.RequestResolveComment]) (*connect.Response[api.ResponseResolveComment], error) {
 	var c *review.Comment
 	_, err := h.store.Update(ctx, req.Msg.GetReviewId(), func(r *review.Review) error {

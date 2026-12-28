@@ -158,6 +158,7 @@ service ReviewService {
   rpc EditComment(RequestEditComment) returns (ResponseEditComment);
   rpc DeleteComment(RequestDeleteComment) returns (ResponseDeleteComment);
   rpc Reply(RequestReply) returns (ResponseReply);
+  rpc EditReply(RequestEditReply) returns (ResponseEditReply);
   rpc ResolveComment(RequestResolveComment) returns (ResponseResolveComment);
   // Finish finishes the round. The review is approved if all comments are resolved. Otherwise the agents which created
   // the changes are told that the review is finished.
@@ -1227,6 +1228,17 @@ message RequestReply {
 }
 
 message ResponseReply {
+  ReviewComment comment = 1;
+}
+
+message RequestEditReply {
+  string review_id  = 1;
+  string comment_id = 2;
+  string reply_id   = 3;
+  string body       = 4;
+}
+
+message ResponseEditReply {
   ReviewComment comment = 1;
 }
 

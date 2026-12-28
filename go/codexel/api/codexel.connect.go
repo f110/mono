@@ -214,6 +214,8 @@ const (
 	ReviewServiceDeleteCommentProcedure = "/mono.codexel.ReviewService/DeleteComment"
 	// ReviewServiceReplyProcedure is the fully-qualified name of the ReviewService's Reply RPC.
 	ReviewServiceReplyProcedure = "/mono.codexel.ReviewService/Reply"
+	// ReviewServiceEditReplyProcedure is the fully-qualified name of the ReviewService's EditReply RPC.
+	ReviewServiceEditReplyProcedure = "/mono.codexel.ReviewService/EditReply"
 	// ReviewServiceResolveCommentProcedure is the fully-qualified name of the ReviewService's
 	// ResolveComment RPC.
 	ReviewServiceResolveCommentProcedure = "/mono.codexel.ReviewService/ResolveComment"
@@ -1804,6 +1806,7 @@ type ReviewServiceClient interface {
 	EditComment(context.Context, *connect.Request[RequestEditComment]) (*connect.Response[ResponseEditComment], error)
 	DeleteComment(context.Context, *connect.Request[RequestDeleteComment]) (*connect.Response[ResponseDeleteComment], error)
 	Reply(context.Context, *connect.Request[RequestReply]) (*connect.Response[ResponseReply], error)
+	EditReply(context.Context, *connect.Request[RequestEditReply]) (*connect.Response[ResponseEditReply], error)
 	ResolveComment(context.Context, *connect.Request[RequestResolveComment]) (*connect.Response[ResponseResolveComment], error)
 	Finish(context.Context, *connect.Request[RequestFinish]) (*connect.Response[ResponseFinish], error)
 	Discard(context.Context, *connect.Request[RequestDiscard]) (*connect.Response[ResponseDiscard], error)
@@ -1884,6 +1887,12 @@ func NewReviewServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(reviewServiceMethods.ByName("Reply")),
 			connect.WithClientOptions(opts...),
 		),
+		editReply: connect.NewClient[RequestEditReply, ResponseEditReply](
+			httpClient,
+			baseURL+ReviewServiceEditReplyProcedure,
+			connect.WithSchema(reviewServiceMethods.ByName("EditReply")),
+			connect.WithClientOptions(opts...),
+		),
 		resolveComment: connect.NewClient[RequestResolveComment, ResponseResolveComment](
 			httpClient,
 			baseURL+ReviewServiceResolveCommentProcedure,
@@ -1941,6 +1950,7 @@ type reviewServiceClient struct {
 	editComment           *connect.Client[RequestEditComment, ResponseEditComment]
 	deleteComment         *connect.Client[RequestDeleteComment, ResponseDeleteComment]
 	reply                 *connect.Client[RequestReply, ResponseReply]
+	editReply             *connect.Client[RequestEditReply, ResponseEditReply]
 	resolveComment        *connect.Client[RequestResolveComment, ResponseResolveComment]
 	finish                *connect.Client[RequestFinish, ResponseFinish]
 	discard               *connect.Client[RequestDiscard, ResponseDiscard]
@@ -2000,6 +2010,11 @@ func (c *reviewServiceClient) Reply(ctx context.Context, req *connect.Request[Re
 	return c.reply.CallUnary(ctx, req)
 }
 
+// EditReply calls mono.codexel.ReviewService.EditReply.
+func (c *reviewServiceClient) EditReply(ctx context.Context, req *connect.Request[RequestEditReply]) (*connect.Response[ResponseEditReply], error) {
+	return c.editReply.CallUnary(ctx, req)
+}
+
 // ResolveComment calls mono.codexel.ReviewService.ResolveComment.
 func (c *reviewServiceClient) ResolveComment(ctx context.Context, req *connect.Request[RequestResolveComment]) (*connect.Response[ResponseResolveComment], error) {
 	return c.resolveComment.CallUnary(ctx, req)
@@ -2047,6 +2062,7 @@ type ReviewServiceHandler interface {
 	EditComment(context.Context, *connect.Request[RequestEditComment]) (*connect.Response[ResponseEditComment], error)
 	DeleteComment(context.Context, *connect.Request[RequestDeleteComment]) (*connect.Response[ResponseDeleteComment], error)
 	Reply(context.Context, *connect.Request[RequestReply]) (*connect.Response[ResponseReply], error)
+	EditReply(context.Context, *connect.Request[RequestEditReply]) (*connect.Response[ResponseEditReply], error)
 	ResolveComment(context.Context, *connect.Request[RequestResolveComment]) (*connect.Response[ResponseResolveComment], error)
 	Finish(context.Context, *connect.Request[RequestFinish]) (*connect.Response[ResponseFinish], error)
 	Discard(context.Context, *connect.Request[RequestDiscard]) (*connect.Response[ResponseDiscard], error)
@@ -2123,6 +2139,12 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(reviewServiceMethods.ByName("Reply")),
 		connect.WithHandlerOptions(opts...),
 	)
+	reviewServiceEditReplyHandler := connect.NewUnaryHandler(
+		ReviewServiceEditReplyProcedure,
+		svc.EditReply,
+		connect.WithSchema(reviewServiceMethods.ByName("EditReply")),
+		connect.WithHandlerOptions(opts...),
+	)
 	reviewServiceResolveCommentHandler := connect.NewUnaryHandler(
 		ReviewServiceResolveCommentProcedure,
 		svc.ResolveComment,
@@ -2187,6 +2209,8 @@ func NewReviewServiceHandler(svc ReviewServiceHandler, opts ...connect.HandlerOp
 			reviewServiceDeleteCommentHandler.ServeHTTP(w, r)
 		case ReviewServiceReplyProcedure:
 			reviewServiceReplyHandler.ServeHTTP(w, r)
+		case ReviewServiceEditReplyProcedure:
+			reviewServiceEditReplyHandler.ServeHTTP(w, r)
 		case ReviewServiceResolveCommentProcedure:
 			reviewServiceResolveCommentHandler.ServeHTTP(w, r)
 		case ReviewServiceFinishProcedure:
@@ -2248,6 +2272,10 @@ func (UnimplementedReviewServiceHandler) DeleteComment(context.Context, *connect
 
 func (UnimplementedReviewServiceHandler) Reply(context.Context, *connect.Request[RequestReply]) (*connect.Response[ResponseReply], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.ReviewService.Reply is not implemented"))
+}
+
+func (UnimplementedReviewServiceHandler) EditReply(context.Context, *connect.Request[RequestEditReply]) (*connect.Response[ResponseEditReply], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mono.codexel.ReviewService.EditReply is not implemented"))
 }
 
 func (UnimplementedReviewServiceHandler) ResolveComment(context.Context, *connect.Request[RequestResolveComment]) (*connect.Response[ResponseResolveComment], error) {
