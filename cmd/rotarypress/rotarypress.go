@@ -105,6 +105,7 @@ func (r *RotaryPress) fetchBazel(ctx context.Context) (fsm.State, error) {
 	}
 	env := []string{"linux-x86_64", "darwin-arm64"}
 	minimumVer := semver.MustParse("7.0.0")
+Releases:
 	for _, release := range releases {
 		if release.GetPrerelease() {
 			continue
@@ -127,20 +128,22 @@ func (r *RotaryPress) fetchBazel(ctx context.Context) (fsm.State, error) {
 			releasePair = append(releasePair, b)
 		}
 
-		a, _, err := r.githubClientFactory.REST.Repositories.ListReleaseAssets(ctx, "bazelbuild", "bazel", release.GetID(), &github.ListOptions{PerPage: 30})
-		if err != nil {
-			logger.Log.Warn("Failed to fetch the list of asset", logger.E(err))
-			continue
-		}
 		assets := make(map[string]*github.ReleaseAsset)
-		for _, asset := range a {
+		for asset, err := range r.githubClientFactory.REST.Repositories.ListReleaseAssetsIter(ctx, "bazelbuild", "bazel", release.GetID(), &github.ListOptions{PerPage: 100}) {
+			if err != nil {
+				logger.Log.Warn("Failed to fetch the list of asset", logger.E(err))
+				continue Releases
+			}
 			assets[asset.GetName()] = asset
 		}
 		for _, v := range releasePair {
-			if asset, ok := assets[v.filename()]; ok {
-				v.URL = asset.GetBrowserDownloadURL()
-				r.bazelRelease = append(r.bazelRelease, v)
+			asset, ok := assets[v.filename()]
+			if !ok {
+				logger.Log.Warn("The asset is not found in the release", slog.String("Version", v.Version), slog.String("Env", v.Env))
+				continue
 			}
+			v.URL = asset.GetBrowserDownloadURL()
+			r.bazelRelease = append(r.bazelRelease, v)
 		}
 	}
 
