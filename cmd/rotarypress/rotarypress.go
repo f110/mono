@@ -74,6 +74,7 @@ func (r *RotaryPress) SetFlags(fs *flag.FlagSet) {
 	fs.String("secret-access-key-file", "").Var(&r.secretAccessKeyFile)
 	fs.String("ca-file", "File path that contains CA certificate").Var(&r.caFile)
 	fs.String("prefix", "").Var(&r.prefix)
+	r.githubClientFactory.Flags(fs)
 }
 
 func (r *RotaryPress) init(_ context.Context) (fsm.State, error) {
