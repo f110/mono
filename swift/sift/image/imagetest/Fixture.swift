@@ -22,6 +22,11 @@ public struct PhotoFixture: Sendable {
     public var shutterSpeed = 1.0 / 250
     /// The sensitivity which doesn't fit in 16 bits is recorded in another tag like the cameras.
     public var iso = 400
+    /// The value of EXIF such as 1, which is the manual exposure.
+    public var exposureProgram: Int?
+    /// The value of EXIF such as 5, which is the pattern metering.
+    public var meteringMode: Int?
+    public var exposureBias: Double?
     public var coordinate: Coordinate?
     public var direction: Double?
     /// "T" is the true north and "M" is the magnetic north.
@@ -81,6 +86,9 @@ public struct PhotoFixture: Sendable {
         exif[kCGImagePropertyExifSubsecTimeOriginal] = fraction
         exif[kCGImagePropertyExifLensModel] = lensModel
         exif[kCGImagePropertyExifFocalLenIn35mmFilm] = focalLength35mm
+        exif[kCGImagePropertyExifExposureProgram] = exposureProgram
+        exif[kCGImagePropertyExifMeteringMode] = meteringMode
+        exif[kCGImagePropertyExifExposureBiasValue] = exposureBias
         var gps: [CFString: Any] = [:]
         if let coordinate {
             gps[kCGImagePropertyGPSLatitude] = abs(coordinate.latitude)
@@ -143,9 +151,12 @@ public struct PhotoFixture: Sendable {
             .init(0x829a, rational: [shutterSpeed]), .init(0x829d, rational: [aperture]), .init(0x8827, short: [min(iso, 65535)]),
             .init(0x920a, rational: [focalLength]), .init(0x927c, undefined: makerNote()),
         ]
+        if let exposureProgram { exif.append(.init(0x8822, short: [exposureProgram])) }
         if iso > 65535 { exif.append(.init(0x8832, long: [iso])) }
         if let dateTime { exif.append(.init(0x9003, ascii: dateTime)) }
         if let offset { exif.append(.init(0x9011, ascii: offset)) }
+        if let exposureBias { exif.append(.init(0x9204, signedRational: [exposureBias])) }
+        if let meteringMode { exif.append(.init(0x9207, short: [meteringMode])) }
         if let fraction { exif.append(.init(0x9291, ascii: fraction)) }
         if let focalLength35mm { exif.append(.init(0xa405, short: [focalLength35mm])) }
         if let lensModel { exif.append(.init(0xa434, ascii: lensModel)) }
@@ -241,6 +252,14 @@ struct TIFFWriter {
                 data.append(uint32: denominator)
             }
             self.init(tag, type: 5, count: values.count, data: data)
+        }
+
+        init(_ tag: UInt16, signedRational values: [Double]) {
+            let data = values.reduce(into: Data()) { data, value in
+                data.append(uint32: Int((value * 1_000_000).rounded()))
+                data.append(uint32: 1_000_000)
+            }
+            self.init(tag, type: 10, count: values.count, data: data)
         }
 
         init(_ tag: UInt16, ascii value: String) {

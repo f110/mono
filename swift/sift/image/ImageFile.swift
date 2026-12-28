@@ -36,6 +36,24 @@ public struct Coordinate: Equatable, Sendable {
     }
 }
 
+/// The values are the same as EXIF.
+public enum ExposureProgram: Int, Sendable {
+    case manual = 1
+    case program = 2
+    case aperturePriority = 3
+    case shutterPriority = 4
+}
+
+/// The values are the same as EXIF.
+public enum MeteringMode: Int, Sendable {
+    case average = 1
+    case centerWeighted = 2
+    case spot = 3
+    case multiSpot = 4
+    case pattern = 5
+    case partial = 6
+}
+
 /// The metadata of the standard EXIF.
 public struct BasicMetadata: Equatable, Sendable {
     /// Size after the orientation is applied.
@@ -54,6 +72,10 @@ public struct BasicMetadata: Equatable, Sendable {
     /// Exposure time in seconds.
     public var shutterSpeed: Double?
     public var iso: Int?
+    public var exposureProgram: ExposureProgram?
+    public var meteringMode: MeteringMode?
+    /// The compensation of the exposure in EV.
+    public var exposureBias: Double?
     public var coordinate: Coordinate?
     public var altitude: Double?
     /// Direction of the camera in degrees from the true north. It is nil when the direction is recorded from the magnetic north
@@ -106,6 +128,9 @@ public struct ImageFile: Sendable {
         result.shutterSpeed = Self.positive(exif[kCGImagePropertyExifExposureTime])
         result.iso = Self.iso(
             (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first, sensitivity: exif[kCGImagePropertyExifRecommendedExposureIndex] as? Int)
+        result.exposureProgram = (exif[kCGImagePropertyExifExposureProgram] as? Int).flatMap(ExposureProgram.init)
+        result.meteringMode = (exif[kCGImagePropertyExifMeteringMode] as? Int).flatMap(MeteringMode.init)
+        result.exposureBias = Self.finite(exif[kCGImagePropertyExifExposureBiasValue])
 
         if let latitude = gps[kCGImagePropertyGPSLatitude] as? Double, let longitude = gps[kCGImagePropertyGPSLongitude] as? Double {
             result.coordinate = Self.coordinate(
@@ -221,6 +246,9 @@ public struct ImageFile: Sendable {
         result.aperture = Self.positive(exif[0x829d]?.rationals.first)
         result.shutterSpeed = Self.positive(exif[0x829a]?.rationals.first)
         result.iso = Self.iso(exif[0x8827]?.integer, sensitivity: exif[0x8832]?.integer)
+        result.exposureProgram = exif[0x8822]?.integer.flatMap(ExposureProgram.init)
+        result.meteringMode = exif[0x9207]?.integer.flatMap(MeteringMode.init)
+        result.exposureBias = Self.finite(exif[0x9204]?.rationals.first)
 
         func sexagesimal(_ tag: UInt16) -> Double? {
             guard let values = gps[tag]?.rationals, values.count == 3, values.allSatisfy(\.isFinite) else { return nil }
@@ -344,8 +372,13 @@ public struct ImageFile: Sendable {
         return text
     }
 
+    private static func finite(_ value: Any?) -> Double? {
+        guard let value = value as? Double, value.isFinite else { return nil }
+        return value
+    }
+
     private static func positive(_ value: Any?) -> Double? {
-        guard let value = value as? Double, value.isFinite, value > 0 else { return nil }
+        guard let value = finite(value), value > 0 else { return nil }
         return value
     }
 

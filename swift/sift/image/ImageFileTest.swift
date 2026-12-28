@@ -33,6 +33,9 @@ final class ImageFileTest: XCTestCase {
         var fixture = PhotoFixture()
         fixture.lensModel = "NIKKOR Z 50mm f/1.8 S"
         fixture.fraction = "25"
+        fixture.exposureProgram = 3
+        fixture.meteringMode = 5
+        fixture.exposureBias = -0.7
         fixture.coordinate = Coordinate(latitude: -35.5, longitude: 139.75)
         fixture.direction = 260.5
         fixture.gpsDate = "2026:03:03"
@@ -50,6 +53,9 @@ final class ImageFileTest: XCTestCase {
             XCTAssertEqual(metadata.aperture ?? 0, 2.8, accuracy: 0.001, name)
             XCTAssertEqual(metadata.shutterSpeed ?? 0, 0.004, accuracy: 0.00001, name)
             XCTAssertEqual(metadata.iso, 400, name)
+            XCTAssertEqual(metadata.exposureProgram, .aperturePriority, name)
+            XCTAssertEqual(metadata.meteringMode, .pattern, name)
+            XCTAssertEqual(metadata.exposureBias ?? 0, -0.7, accuracy: 0.0001, name)
             XCTAssertEqual(metadata.coordinate?.latitude ?? 0, -35.5, accuracy: 0.0001, name)
             XCTAssertEqual(metadata.coordinate?.longitude ?? 0, 139.75, accuracy: 0.0001, name)
             XCTAssertEqual(metadata.direction ?? 0, 260.5, accuracy: 0.001, name)
@@ -65,6 +71,9 @@ final class ImageFileTest: XCTestCase {
             let metadata = try write(fixture, name).basicMetadata()
             XCTAssertNil(metadata.capturedAt, name)
             XCTAssertNil(metadata.utcOffset, name)
+            XCTAssertNil(metadata.exposureProgram, name)
+            XCTAssertNil(metadata.meteringMode, name)
+            XCTAssertNil(metadata.exposureBias, name)
             XCTAssertNil(metadata.coordinate, name)
             XCTAssertNil(metadata.direction, name)
         }
