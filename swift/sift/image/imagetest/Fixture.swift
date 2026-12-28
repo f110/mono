@@ -4,6 +4,12 @@ import ImageIO
 import SiftImage
 import UniformTypeIdentifiers
 
+public enum MakerNoteValue: Sendable {
+    case ascii(String)
+    case short(Int)
+    case undefined([UInt8])
+}
+
 /// Describes the photo which is generated for the tests.
 public struct PhotoFixture: Sendable {
     public var width = 600
@@ -43,6 +49,8 @@ public struct PhotoFixture: Sendable {
     /// The 2 bytes which identify the lens of GR. The maker note is the format of GR when it is set.
     public var grLensID: [UInt8] = []
     public var nikonColorSpace: UInt16 = 1
+    /// The other tags of the maker note.
+    public var makerNoteValues: [UInt16: MakerNoteValue] = [:]
     /// The content of the raw data. The photos which have the same seed are the same image.
     public var seed: UInt8 = 1
 
@@ -197,10 +205,17 @@ public struct PhotoFixture: Sendable {
     }
 
     private func makerNote() -> Data {
+        let entries = makerNoteValues.map { tag, value -> TIFFWriter.Entry in
+            switch value {
+            case .ascii(let text): .init(tag, ascii: text)
+            case .short(let number): .init(tag, short: [number])
+            case .undefined(let bytes): .init(tag, undefined: Data(bytes))
+            }
+        }
         if !grLensID.isEmpty {
-            // The value is inline, so that the directory begins just after the header.
+            // The values have to be inline, so that the directory begins just after the header.
             var tiff = TIFFWriter()
-            let directory = tiff.directory([.init(0x003f, byte: grLensID + [0, 0])])
+            let directory = tiff.directory([.init(0x003f, byte: grLensID + [0, 0])] + entries)
             return Data("RICOH\0II".utf8) + tiff.finish(first: directory).dropFirst(8)
         }
         var lensData = Data("0800".utf8) + Data(count: 0x60)
@@ -215,7 +230,7 @@ public struct PhotoFixture: Sendable {
             .init(0x001d, ascii: serialNumber), .init(0x001e, short: [Int(nikonColorSpace)]), .init(0x0045, short: [12, 8, width, height]),
             .init(0x0083, byte: [lensType]),
             .init(0x0098, undefined: lensData), .init(0x00a7, long: [shutterCount]),
-        ])
+        ] + entries)
         return Data("Nikon\0".utf8) + Data([2, 0x11, 0, 0]) + tiff.finish(first: directory)
     }
 

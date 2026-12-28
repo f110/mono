@@ -180,6 +180,90 @@ final class ImageFileTest: XCTestCase {
         }
     }
 
+    func testSettingsOfNikon() throws {
+        func settings(_ model: String, _ values: [UInt16: MakerNoteValue]) throws -> CameraSettings {
+            var fixture = PhotoFixture()
+            fixture.model = model
+            fixture.makerNoteValues = values
+            return try XCTUnwrap(try write(fixture, "a.nef").makerNote()).settings
+        }
+        func name(_ text: String) -> [UInt8] {
+            Array(text.utf8) + [UInt8](repeating: 0, count: 20 - text.utf8.count)
+        }
+
+        XCTAssertEqual(try settings("NIKON Z 9", [:]), CameraSettings())
+
+        var z9 = CameraSettings()
+        (z9.quality, z9.whiteBalance, z9.colorTemperature, z9.focusMode, z9.afAreaMode) = ("RAW", "NATURAL AUTO", 5260, "AF-C", "Wide (S)")
+        (z9.vibrationReduction, z9.vibrationReductionType, z9.pictureControl) = (.sport, .bodyAndLens, "AUTO")
+        (z9.isContinuous, z9.isAutoISO, z9.bracketing) = (true, true, .off)
+        XCTAssertEqual(
+            try settings(
+                "NIKON Z 9",
+                [
+                    0x0004: .ascii("RAW    "), 0x0005: .ascii("NATURAL AUTO"), 0x0007: .ascii("AF-C  "), 0x004f: .short(5260), 0x0089: .short(33),
+                    0x001f: .undefined(Array("0200".utf8) + [1, 0, 3, 0, 3]), 0x00b7: .undefined(Array("0400".utf8) + [2, 195]),
+                    0x0023: .undefined(Array("0310".utf8) + [0, 0, 0, 0] + name("AUTO") + name("AUTO")),
+                ]), z9)
+
+        var d800 = CameraSettings()
+        (d800.quality, d800.whiteBalance, d800.focusMode, d800.afAreaMode) = ("FINE", "AUTO1", "AF-S", "Single")
+        (d800.vibrationReduction, d800.pictureControl) = (.on, "STANDARD")
+        (d800.isContinuous, d800.isAutoISO, d800.bracketing) = (false, false, .off)
+        XCTAssertEqual(
+            try settings(
+                "NIKON D800",
+                [
+                    0x0004: .ascii("FINE   "), 0x0005: .ascii("AUTO1       "), 0x0007: .ascii("AF-S  "), 0x0089: .short(0),
+                    0x001f: .undefined(Array("0100".utf8) + [1, 1, 0, 0]), 0x00b7: .undefined(Array("0100".utf8) + [0, 0]),
+                    0x0023: .undefined(Array("0100".utf8) + name("STANDARD") + name("STANDARD")),
+                ]), d800)
+
+        for (bytes, reduction, type) in [
+            ([1, 0, 1, 0, 2], .normal, .body), ([2, 0, 0, 0, 3], .off, .bodyAndLens), ([0, 0, 0, 0, 0], nil, nil), ([1], .on, nil), ([], nil, nil),
+        ] as [([UInt8], CameraSettings.VibrationReduction?, CameraSettings.VibrationReductionType?)] {
+            let result = try settings("NIKON Z 9", [0x001f: .undefined(Array("0200".utf8) + bytes)])
+            XCTAssertEqual(result.vibrationReduction, reduction, "\(bytes)")
+            XCTAssertEqual(result.vibrationReductionType, type, "\(bytes)")
+        }
+        for (method, mode, name) in [
+            // The same number has the different meaning in the live view.
+            (0, 1, "Dynamic"), (1, 1, "Normal"), (0, 8, "Auto"), (2, 197, "Auto"), (2, 207, "3D-tracking"), (2, 255, nil),
+        ] as [(UInt8, UInt8, String?)] {
+            let result = try settings("NIKON D800", [0x00b7: .undefined(Array("0100".utf8) + [method, mode])])
+            XCTAssertEqual(result.afAreaMode, name, "\(method) \(mode)")
+        }
+        XCTAssertNil(try settings("NIKON 1 V1", [0x00b7: .undefined(Array("0200".utf8) + [0, 8])]).afAreaMode)
+        for (mode, bracketing) in [(0x10, .exposure), (0x50, .whiteBalance), (0x110, .activeDLighting), (0x01, .off)] as [(Int, CameraSettings.Bracketing)] {
+            XCTAssertEqual(try settings("NIKON D800", [0x0089: .short(mode)]).bracketing, bracketing, "\(mode)")
+        }
+        XCTAssertNil(try settings("NIKON Z 9", [0x0023: .undefined(Array("0310".utf8))]).pictureControl)
+    }
+
+    func testSettingsOfGR() throws {
+        func settings(_ values: [UInt16: MakerNoteValue]) throws -> CameraSettings {
+            var fixture = PhotoFixture()
+            fixture.grLensID = [31, 4]
+            fixture.makerNoteValues = values
+            return try XCTUnwrap(try write(fixture, "a.jpg").makerNote()).settings
+        }
+
+        XCTAssertEqual(try settings([:]), CameraSettings())
+
+        var macro = CameraSettings()
+        (macro.focusMode, macro.isMacro, macro.afAreaMode) = ("Auto-area", true, "Auto")
+        (macro.whiteBalance, macro.imageControl) = ("Multi Auto", "Positive Film")
+        XCTAssertEqual(
+            try settings([0x000d: .short(0x8006), 0x0019: .short(14), 0x004f: .short(262), 0x040c: .undefined([2, 0, 0x01, 0x20])]), macro)
+
+        var manual = CameraSettings()
+        (manual.focusMode, manual.whiteBalance, manual.imageControl) = ("Manual", "Daylight", "Standard")
+        XCTAssertEqual(try settings([0x000d: .short(3), 0x0019: .short(1), 0x004f: .short(256), 0x040c: .undefined([255, 0, 0, 0])]), manual)
+
+        XCTAssertEqual(
+            try settings([0x000d: .short(99), 0x0019: .short(99), 0x004f: .short(99), 0x040c: .undefined([2, 0, 0x0c, 0x20])]), CameraSettings())
+    }
+
     func testMakerNoteIsAbsent() throws {
         XCTAssertNil(try write(PhotoFixture(), "a.jpg").makerNote())
         XCTAssertNil(try write(PhotoFixture(), "a.heic").makerNote())

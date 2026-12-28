@@ -22,19 +22,32 @@ public struct MakerNote: Equatable, Sendable {
     public var colorSpace: ColorSpace?
     /// Size of the image without the margin of the sensor.
     public var cropSize: Size?
+    public var settings = CameraSettings()
 
-    private enum NikonTag {
+    fileprivate enum NikonTag {
+        static let quality: UInt16 = 0x0004
+        static let whiteBalance: UInt16 = 0x0005
+        static let focusMode: UInt16 = 0x0007
         static let serialNumber: UInt16 = 0x001d
         static let colorSpace: UInt16 = 0x001e
+        static let vibrationReduction: UInt16 = 0x001f
+        static let pictureControl: UInt16 = 0x0023
         static let cropArea: UInt16 = 0x0045
+        static let colorTemperature: UInt16 = 0x004f
         static let lensType: UInt16 = 0x0083
+        static let shootingMode: UInt16 = 0x0089
         static let lensData: UInt16 = 0x0098
         static let shutterCount: UInt16 = 0x00a7
+        static let afInfo: UInt16 = 0x00b7
     }
 
     /// The tags of GR are common to Pentax.
-    private enum PentaxTag {
+    fileprivate enum PentaxTag {
+        static let focusMode: UInt16 = 0x000d
+        static let whiteBalance: UInt16 = 0x0019
         static let lens: UInt16 = 0x003f
+        static let imageControl: UInt16 = 0x004f
+        static let afInfo: UInt16 = 0x040c
     }
 
     /// Parses the maker note which begins at the offset. Returns nil when it is not the format of Nikon or GR.
@@ -56,6 +69,7 @@ public struct MakerNote: Equatable, Sendable {
     }
 
     private init(nikon directory: TIFF.Directory, model: String) {
+        settings = CameraSettings(nikon: directory, model: model)
         serialNumber = directory[NikonTag.serialNumber]?.string
         shutterCount = directory[NikonTag.shutterCount]?.integer
         colorSpace = directory[NikonTag.colorSpace]?.integer.flatMap(ColorSpace.init)
@@ -69,6 +83,7 @@ public struct MakerNote: Equatable, Sendable {
     }
 
     private init(gr directory: TIFF.Directory) {
+        settings = CameraSettings(gr: directory)
         guard let lens = directory[PentaxTag.lens]?.data, lens.count >= 2 else { return }
         lensID = "\(lens.uint8(0)) \(lens.uint8(1))"
         lensName = lensID.flatMap(LensTable.name)
@@ -128,6 +143,140 @@ public struct MakerNote: Equatable, Sendable {
         }
         return result
     }
+}
+
+/// The settings of the camera when the photo was taken. The names are the strings which Nikon records, or the names of ExifTool when the
+/// camera records the numbers.
+public struct CameraSettings: Codable, Equatable, Sendable {
+    public enum VibrationReduction: String, Codable, Sendable {
+        case off
+        /// The mode isn't recorded.
+        case on
+        case normal
+        case sport
+    }
+
+    public enum VibrationReductionType: String, Codable, Sendable {
+        case body
+        case bodyAndLens
+    }
+
+    public enum Bracketing: String, Codable, Sendable {
+        case off
+        case exposure
+        case whiteBalance
+        case activeDLighting
+    }
+
+    public var focusMode: String?
+    public var isMacro = false
+    public var afAreaMode: String?
+    public var whiteBalance: String?
+    /// The color temperature in kelvin.
+    public var colorTemperature: Int?
+    public var pictureControl: String?
+    /// The equivalent of the picture control in GR.
+    public var imageControl: String?
+    public var vibrationReduction: VibrationReduction?
+    public var vibrationReductionType: VibrationReductionType?
+    public var isContinuous: Bool?
+    public var bracketing: Bracketing?
+    public var isAutoISO: Bool?
+    public var quality: String?
+
+    public init() {}
+
+    init(nikon directory: TIFF.Directory, model: String) {
+        typealias Tag = MakerNote.NikonTag
+        quality = directory[Tag.quality].flatMap(Self.text)
+        whiteBalance = directory[Tag.whiteBalance].flatMap(Self.text)
+        focusMode = directory[Tag.focusMode].flatMap(Self.text)
+        colorTemperature = directory[Tag.colorTemperature]?.integer.flatMap { $0 > 0 ? $0 : nil }
+        if let data = directory[Tag.vibrationReduction]?.data, data.count > 4 {
+            switch (data.uint8(4), data.count > 6 && model.hasPrefix("NIKON Z") ? data.uint8(6) : 0) {
+            case (1, 1): vibrationReduction = .normal
+            case (1, 3): vibrationReduction = .sport
+            case (1, _): vibrationReduction = .on
+            case (2, _): vibrationReduction = .off
+            default: break
+            }
+            if data.count > 8 {
+                vibrationReductionType = [2: .body, 3: .bodyAndLens][data.uint8(8)]
+            }
+        }
+        if let data = directory[Tag.pictureControl]?.data, data.count >= 4 {
+            let offset = data.ascii(0, 2) == "03" ? 8 : 4
+            if ["01", "02", "03"].contains(data.ascii(0, 2)), data.count >= offset + 20 {
+                let name = data.ascii(offset, 20).prefix { $0 != "\0" }.trimmingCharacters(in: .whitespaces)
+                pictureControl = name.isEmpty ? nil : name
+            }
+        }
+        if let mode = directory[Tag.shootingMode]?.integer {
+            isContinuous = mode & 1 << 0 != 0
+            // The bit has another meaning in D70.
+            isAutoISO = model.hasSuffix("D70") ? nil : mode & 1 << 5 != 0
+            // The bit of the exposure is also set in the other bracketing.
+            if mode & 1 << 6 != 0 {
+                bracketing = .whiteBalance
+            } else if mode & 1 << 8 != 0 {
+                bracketing = .activeDLighting
+            } else {
+                bracketing = mode & 1 << 4 != 0 ? .exposure : .off
+            }
+        }
+        if let data = directory[Tag.afInfo]?.data, data.count > 5, ["0100", "0101", "0300", "0301", "0400", "0401", "0402"].contains(data.ascii(0, 4)) {
+            let mode = data.uint8(5)
+            // The meaning of the smaller numbers depends on whether the phase detection of the viewfinder is used.
+            afAreaMode = (data.uint8(4) == 0 && mode < 192 ? Self.nikonViewfinderAreaModes : Self.nikonAreaModes)[mode]
+        }
+    }
+
+    init(gr directory: TIFF.Directory) {
+        typealias Tag = MakerNote.PentaxTag
+        if let mode = directory[Tag.focusMode]?.integer, let name = Self.grFocusModes[mode & 0x7fff] {
+            focusMode = name
+            isMacro = mode & 0x8000 != 0
+        }
+        if let info = directory[Tag.afInfo], info.data.count >= 4 {
+            afAreaMode = Self.grAreaModes[info.data.uint16(2, bigEndian: info.bigEndian)]
+        }
+        whiteBalance = directory[Tag.whiteBalance]?.integer.flatMap { Self.grWhiteBalances[$0] }
+        imageControl = directory[Tag.imageControl]?.integer.flatMap { Self.grImageControls[$0] }
+    }
+
+    private static func text(_ entry: TIFF.Entry) -> String? {
+        entry.string.isEmpty ? nil : entry.string
+    }
+
+    private static let nikonViewfinderAreaModes: [UInt8: String] = [
+        0: "Single", 1: "Dynamic", 4: "Dynamic (9 points)", 5: "Dynamic (21 points)", 6: "Dynamic (51 points)",
+        7: "Dynamic (51 points, 3D-tracking)", 8: "Auto", 9: "3D-tracking", 13: "Group", 14: "Dynamic (25 points)", 15: "Dynamic (72 points)",
+        16: "Group (HL)", 17: "Group (VL)", 18: "Dynamic (49 points)",
+    ]
+
+    private static let nikonAreaModes: [UInt8: String] = [
+        1: "Normal", 2: "Wide", 3: "Face", 4: "Subject tracking", 192: "Pinpoint", 193: "Single", 194: "Dynamic", 195: "Wide (S)", 196: "Wide (L)",
+        197: "Auto", 198: "Auto (People)", 199: "Auto (Animal)", 200: "Normal", 201: "Wide", 202: "Face", 203: "Subject tracking",
+        204: "Dynamic (S)", 205: "Dynamic (M)", 206: "Dynamic (L)", 207: "3D-tracking", 208: "Wide (C1/C2)",
+    ]
+
+    private static let grFocusModes: [Int: String] = [
+        2: "Infinity", 3: "Manual", 6: "Auto-area", 7: "Zone Select", 8: "Select", 9: "Pinpoint", 10: "Tracking", 11: "Continuous", 12: "Snap",
+    ]
+
+    private static let grAreaModes: [UInt16: String] = [
+        0x2001: "Auto", 0x2002: "Select", 0x2003: "Pinpoint", 0x2004: "Tracking", 0x2005: "Continuous", 0x2006: "Face", 0x200a: "Zone Select",
+    ]
+
+    private static let grWhiteBalances: [Int: String] = [
+        0: "Auto", 1: "Daylight", 2: "Shade", 4: "Tungsten", 5: "Manual", 6: "Daylight Fluorescent", 7: "Day White Fluorescent",
+        8: "White Fluorescent", 10: "Cloudy", 11: "Warm White Fluorescent", 14: "Multi Auto", 15: "Color Temperature Enhancement", 17: "Kelvin",
+    ]
+
+    private static let grImageControls: [Int: String] = [
+        256: "Standard", 257: "Vivid", 258: "Monotone", 259: "Soft Monotone", 260: "Hard Monotone", 261: "Hi-contrast B&W", 262: "Positive Film",
+        263: "Bleach Bypass", 264: "Retro", 265: "HDR Tone", 266: "Cross Processing", 267: "Negative Film",
+    ]
 }
 
 enum LensTable {
