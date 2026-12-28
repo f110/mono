@@ -823,7 +823,7 @@ func (s *apiService) GetLogs(ctx context.Context, req *api.RequestGetLogs) (*api
 		logger.Log.Warn("Failed to read the log", logger.E(err), slog.Int("task_id", int(task.Id)))
 		return nil, status.Error(codes.Internal, "failed to read the log")
 	}
-	return api.ResponseGetLogs_builder{Body: new(body)}.Build(), nil
+	return api.ResponseGetLogs_builder{Body: new(strings.ToValidUTF8(body, "\uFFFD"))}.Build(), nil
 }
 
 func dbArtifactToAPIArtifact(a *database.Artifact) *model.Artifact {

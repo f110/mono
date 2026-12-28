@@ -299,8 +299,10 @@ func TestGetLogs(t *testing.T) {
 	taskDAO := daotest.NewTask()
 	taskDAO.RegisterSelect(1, &database.Task{Id: 1, LogFile: "task/1.log"})
 	taskDAO.RegisterSelect(2, &database.Task{Id: 2})
+	taskDAO.RegisterSelect(3, &database.Task{Id: 3, LogFile: "task/3.log"})
 	logStorage := storage.NewMock()
 	logStorage.AddTree("task/1.log", []byte("INFO: start\nERROR: failed\nINFO: done\n"))
+	logStorage.AddTree("task/3.log", []byte("INFO: start\nERROR: \xfffoo.go\n"))
 	s := &apiService{dao: dao.Options{Task: taskDAO}, logStorage: logStorage}
 
 	cases := []struct {
@@ -312,6 +314,8 @@ func TestGetLogs(t *testing.T) {
 	}{
 		{Name: "without the filter", TaskID: 1, Want: "INFO: start\nERROR: failed\nINFO: done\n"},
 		{Name: "with the filter", TaskID: 1, Filter: "^ERROR", Want: "ERROR: failed\n"},
+		{Name: "the log contains invalid UTF-8", TaskID: 3, Want: "INFO: start\nERROR: \uFFFDfoo.go\n"},
+		{Name: "the matched line contains invalid UTF-8", TaskID: 3, Filter: "^ERROR", Want: "ERROR: \uFFFDfoo.go\n"},
 		{Name: "invalid filter", TaskID: 1, Filter: "(", Code: codes.InvalidArgument},
 		{Name: "the task has no log", TaskID: 2, Code: codes.NotFound},
 	}
