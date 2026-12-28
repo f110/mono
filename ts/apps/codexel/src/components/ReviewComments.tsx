@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Box, Button, Chip, Stack, TextField, Typography } from '@mui/material'
-import { DiffSide, type ReviewComment } from '../connect/codexel_pb.js'
+import { DiffSide, type ReviewComment, type ReviewReply } from '../connect/codexel_pb.js'
 import { isSubmitKey } from '../lib/keys.ts'
 import { Markdown } from './Markdown.tsx'
 
@@ -70,6 +70,42 @@ export const CommentComposer = ({
 const lineLabel = (c: ReviewComment) =>
   c.startLine === 0 ? '' : `${c.side === DiffSide.OLD ? 'old ' : ''}L${c.startLine}${c.endLine > c.startLine ? `-${c.endLine}` : ''}`
 
+const Reply = ({ reply, onEdit }: { reply: ReviewReply; onEdit?: (body: string) => Promise<void> }) => {
+  const [editing, setEditing] = useState(false)
+
+  return (
+    <Box sx={{ px: 1.5, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
+          {reply.author}{' '}
+          <Typography component="span" variant="caption" color="text.secondary" sx={{ fontWeight: 'normal' }}>
+            {new Date(Number(reply.createdAt) * 1000).toLocaleString()}
+          </Typography>
+        </Typography>
+        <Box sx={{ flex: 1 }} />
+        {onEdit && !editing && (
+          <Button size="small" sx={{ minWidth: 0, py: 0 }} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        )}
+      </Stack>
+      {editing && onEdit ? (
+        <CommentComposer
+          initial={reply.body}
+          label="Save"
+          onSubmit={async (body) => {
+            await onEdit(body)
+            setEditing(false)
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <CommentBody text={reply.body} />
+      )}
+    </Box>
+  )
+}
+
 // CommentThread shows the comment and the replies. The operations are hidden if the handlers are undefined.
 export const CommentThread = ({
   comment,
@@ -77,6 +113,7 @@ export const CommentThread = ({
   onReply,
   onResolve,
   onEdit,
+  onEditReply,
   onDelete,
 }: {
   comment: ReviewComment
@@ -85,6 +122,7 @@ export const CommentThread = ({
   onReply?: (body: string) => Promise<void>
   onResolve?: (resolved: boolean) => void
   onEdit?: (body: string) => Promise<void>
+  onEditReply?: (replyId: string, body: string) => Promise<void>
   onDelete?: () => void
 }) => {
   const [replying, setReplying] = useState(false)
@@ -156,15 +194,7 @@ export const CommentThread = ({
             </Box>
           )}
           {comment.replies.map((r) => (
-            <Box key={r.id} sx={{ px: 1.5, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
-              <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
-                {r.author}{' '}
-                <Typography component="span" variant="caption" color="text.secondary" sx={{ fontWeight: 'normal' }}>
-                  {new Date(Number(r.createdAt) * 1000).toLocaleString()}
-                </Typography>
-              </Typography>
-              <CommentBody text={r.body} />
-            </Box>
+            <Reply key={r.id} reply={r} onEdit={onEditReply && r.author === 'user' ? (body) => onEditReply(r.id, body) : undefined} />
           ))}
           {replying && onReply ? (
             <CommentComposer

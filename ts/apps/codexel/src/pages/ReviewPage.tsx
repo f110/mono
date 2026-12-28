@@ -58,6 +58,7 @@ type Actions = {
     onReply: (body: string) => Promise<void>
     onResolve: (resolved: boolean) => void
     onEdit?: (body: string) => Promise<void>
+    onEditReply: (replyId: string, body: string) => Promise<void>
     onDelete?: () => void
   }
 }
@@ -329,6 +330,7 @@ export const ReviewPage = () => {
       setViewed: (changeId, path, viewed) => run(() => client.setViewed({ reviewId, changeId, path, viewed })).catch(() => {}),
       thread: (c) => ({
         onReply: (body) => run(() => client.reply({ reviewId, commentId: c.id, body })),
+        onEditReply: (replyId, body) => run(() => client.editReply({ reviewId, commentId: c.id, replyId, body })),
         onResolve: (resolved) => run(() => client.resolveComment({ reviewId, commentId: c.id, resolved })).catch(() => {}),
         ...(c.author === 'user' && {
           onEdit: (body: string) => run(() => client.editComment({ reviewId, commentId: c.id, body })),
