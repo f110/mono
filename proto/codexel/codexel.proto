@@ -1131,12 +1131,20 @@ message ReviewReply {
 }
 
 message RequestListReviews {
-  // path is the repository. All reviews are returned if it is empty.
+  // path is the repository. The reviews of all repositories are returned if it is empty.
   string path = 1;
+  // page_size is the maximum number of the reviews in the response written in AIP-158. All reviews are returned if it is 0.
+  int32 page_size = 2;
+  // page_token is next_page_token of the previous response. path must be the same as the previous request.
+  string page_token = 3;
 }
 
 message ResponseListReviews {
   repeated Review reviews = 1;
+  // next_page_token is the token to get the next page. It is empty if there is no next page.
+  string next_page_token = 2;
+  // total_size is the number of the reviews in all pages.
+  int32 total_size = 3;
 }
 
 message RequestListApprovedCommits {

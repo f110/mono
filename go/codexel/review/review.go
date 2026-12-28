@@ -698,6 +698,16 @@ func (s *Store) Get(ctx context.Context, id string) (*Review, error) {
 
 // List returns the reviews of the repository. All reviews are returned if repository is empty.
 func (s *Store) List(ctx context.Context, repository string) ([]*Review, error) {
+	reviews, _, err := s.ListPage(ctx, repository, 0, 0)
+	return reviews, err
+}
+
+// ListPage returns the reviews of List from offset and the number of all reviews of List. The number of the returned
+// reviews is not limited if size is 0.
+//
+// The rows are sorted here because created_at is saved with the time zone, so the order of it in SQLite is not
+// chronological. The rows of the other tables are read only for the returned reviews.
+func (s *Store) ListPage(ctx context.Context, repository string, offset, size int) ([]*Review, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -709,14 +719,19 @@ func (s *Store) List(ctx context.Context, repository string) ([]*Review, error) 
 		rows, err = s.reviews.ListByRepository(ctx, repository)
 	}
 	if err != nil {
-		return nil, xerrors.WithStack(err)
+		return nil, 0, xerrors.WithStack(err)
+	}
+	slices.SortStableFunc(rows, func(a, b *database.Review) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	total := len(rows)
+	rows = rows[min(offset, total):]
+	if size > 0 {
+		rows = rows[:min(size, len(rows))]
 	}
 	reviews, err := s.load(ctx, rows)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	slices.SortFunc(reviews, func(a, b *Review) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	return reviews, nil
+	return reviews, total, nil
 }
 
 func (s *Store) Create(ctx context.Context, r *Review) error {

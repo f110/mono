@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -75,15 +77,39 @@ func authorFrom(ctx context.Context) string {
 }
 
 func (h *ReviewHandler) List(ctx context.Context, req *connect.Request[api.RequestListReviews]) (*connect.Response[api.ResponseListReviews], error) {
-	reviews, err := h.store.List(ctx, req.Msg.GetPath())
+	size := int(req.Msg.GetPageSize())
+	if size < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("page_size must not be negative"))
+	}
+	page := reviewPageToken{Path: req.Msg.GetPath()}
+	if req.Msg.GetPageToken() != "" {
+		var p reviewPageToken
+		b, err := base64.RawURLEncoding.DecodeString(req.Msg.GetPageToken())
+		if err == nil {
+			err = json.Unmarshal(b, &p)
+		}
+		if err != nil || p.Path != page.Path || p.Offset < 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid page_token"))
+		}
+		page = p
+	}
+
+	reviews, total, err := h.store.ListPage(ctx, page.Path, page.Offset, size)
 	if err != nil {
 		return nil, toReviewError(err)
 	}
-	res := make([]*api.Review, 0, len(reviews))
+	res := api.ResponseListReviews_builder{Reviews: make([]*api.Review, 0, len(reviews)), TotalSize: new(int32(total))}
 	for _, v := range reviews {
-		res = append(res, toReview(v))
+		res.Reviews = append(res.Reviews, toReview(v))
 	}
-	return connect.NewResponse(api.ResponseListReviews_builder{Reviews: res}.Build()), nil
+	if next := page.Offset + len(reviews); len(reviews) > 0 && next < total {
+		b, err := json.Marshal(reviewPageToken{Path: page.Path, Offset: next})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, xerrors.WithStack(err))
+		}
+		res.NextPageToken = new(base64.RawURLEncoding.EncodeToString(b))
+	}
+	return connect.NewResponse(res.Build()), nil
 }
 
 func (h *ReviewHandler) ListApprovedCommits(ctx context.Context, req *connect.Request[api.RequestListApprovedCommits]) (*connect.Response[api.ResponseListApprovedCommits], error) {
@@ -618,6 +644,12 @@ func (h *ReviewHandler) RoundDiff(ctx context.Context, req *connect.Request[api.
 		Generated: generated,
 		Message:   toFileDiff(review.MessageDiff(fromDescription, c.FullDescription)),
 	}.Build()), nil
+}
+
+// reviewPageToken is the content of page_token of List. path is kept to reject the token which is used with the other request.
+type reviewPageToken struct {
+	Path   string `json:"path"`
+	Offset int    `json:"offset"`
 }
 
 // generatedFiles returns the paths of the generated files like GitHub. linguist-generated of .gitattributes at the root

@@ -398,6 +398,54 @@ func TestStore(t *testing.T) {
 	assertion.Equal(t, reviews[0].ID, "01")
 }
 
+func TestStoreListPage(t *testing.T) {
+	ctx := t.Context()
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "codexel.db"))
+	assertion.MustNoError(t, err)
+	s := NewStore(db)
+	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC)
+	for _, r := range []*Review{
+		{ID: "01", Repository: "/a", CreatedAt: now.Add(2 * time.Hour)},
+		// 02 is older than 01 though its local time is later.
+		{ID: "02", Repository: "/a", CreatedAt: now.Add(time.Hour).In(time.FixedZone("JST", 9*60*60))},
+		{ID: "03", Repository: "/b", CreatedAt: now.Add(3 * time.Hour)},
+		{ID: "04", Repository: "/a", CreatedAt: now},
+		{ID: "05", Repository: "/a", CreatedAt: now},
+	} {
+		r.Changes = []string{"kkkk"}
+		r.State = StateOpen
+		assertion.MustNoError(t, s.Create(ctx, r))
+	}
+
+	cases := []struct {
+		name         string
+		repository   string
+		offset, size int
+		ids          []string
+		total        int
+	}{
+		{name: "FirstPage", size: 2, ids: []string{"03", "01"}, total: 5},
+		{name: "SecondPage", offset: 2, size: 2, ids: []string{"02", "04"}, total: 5},
+		{name: "LastPage", offset: 4, size: 2, ids: []string{"05"}, total: 5},
+		{name: "OutOfRange", offset: 6, size: 2, total: 5},
+		{name: "Repository", repository: "/a", offset: 1, size: 2, ids: []string{"02", "04"}, total: 4},
+		{name: "NoLimit", offset: 1, ids: []string{"01", "02", "04", "05"}, total: 5},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reviews, total, err := s.ListPage(t.Context(), tc.repository, tc.offset, tc.size)
+			assertion.MustNoError(t, err)
+			var ids []string
+			for _, r := range reviews {
+				ids = append(ids, r.ID)
+				assertion.Equal(t, r.Changes, []string{"kkkk"})
+			}
+			assertion.Equal(t, ids, tc.ids)
+			assertion.Equal(t, total, tc.total)
+		})
+	}
+}
+
 func TestStoreImportFiles(t *testing.T) {
 	ctx := t.Context()
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "codexel.db"))

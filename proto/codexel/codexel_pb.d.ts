@@ -3446,11 +3446,25 @@ export declare const ReviewReplySchema: GenMessage<ReviewReply>;
  */
 export declare type RequestListReviews = Message<"mono.codexel.RequestListReviews"> & {
   /**
-   * path is the repository. All reviews are returned if it is empty.
+   * path is the repository. The reviews of all repositories are returned if it is empty.
    *
    * @generated from field: string path = 1;
    */
   path: string;
+
+  /**
+   * page_size is the maximum number of the reviews in the response written in AIP-158. All reviews are returned if it is 0.
+   *
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * page_token is next_page_token of the previous response. path must be the same as the previous request.
+   *
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
 };
 
 /**
@@ -3467,6 +3481,20 @@ export declare type ResponseListReviews = Message<"mono.codexel.ResponseListRevi
    * @generated from field: repeated mono.codexel.Review reviews = 1;
    */
   reviews: Review[];
+
+  /**
+   * next_page_token is the token to get the next page. It is empty if there is no next page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+
+  /**
+   * total_size is the number of the reviews in all pages.
+   *
+   * @generated from field: int32 total_size = 3;
+   */
+  totalSize: number;
 };
 
 /**

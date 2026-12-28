@@ -98,6 +98,49 @@ func TestReviewHandler(t *testing.T) {
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 }
 
+func TestReviewHandlerListPagination(t *testing.T) {
+	store := newReviewStore(t)
+	for i, id := range []string{"02", "03"} {
+		createdAt := time.Date(2026, 11, 20+i, 0, 0, 0, 0, time.UTC)
+		assertion.MustNoError(t, store.Create(t.Context(), &review.Review{ID: id, Repository: "/repo", Changes: []string{"kkkk"}, State: review.StateOpen, CreatedAt: createdAt, UpdatedAt: createdAt}))
+	}
+	h := NewReviewHandler(newConfig(t), store, nil, nil)
+	list := func(path string, size int32, token string) (*api.ResponseListReviews, error) {
+		res, err := h.List(t.Context(), connect.NewRequest(api.RequestListReviews_builder{Path: new(path), PageSize: new(size), PageToken: new(token)}.Build()))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+
+	all, err := list("", 0, "")
+	assertion.MustNoError(t, err)
+	assertion.Len(t, all.GetReviews(), 3)
+	assertion.Equal(t, all.GetNextPageToken(), "")
+	assertion.Equal(t, all.GetTotalSize(), int32(3))
+
+	first, err := list("", 2, "")
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, first.GetReviews(), 2)
+	assertion.Equal(t, first.GetReviews()[0].GetId(), "03")
+	assertion.Equal(t, first.GetReviews()[1].GetId(), "02")
+	assertion.True(t, first.GetNextPageToken() != "")
+	assertion.Equal(t, first.GetTotalSize(), int32(3))
+	last, err := list("", 2, first.GetNextPageToken())
+	assertion.MustNoError(t, err)
+	assertion.MustLen(t, last.GetReviews(), 1)
+	assertion.Equal(t, last.GetReviews()[0].GetId(), "01")
+	assertion.Equal(t, last.GetNextPageToken(), "")
+	assertion.Equal(t, last.GetTotalSize(), int32(3))
+
+	_, err = list("/repo", 2, first.GetNextPageToken())
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	_, err = list("", 2, "invalid")
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	_, err = list("", -1, "")
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+}
+
 func TestReviewHandlerDiscard(t *testing.T) {
 	h := NewReviewHandler(newConfig(t), newReviewStore(t), nil, nil)
 
