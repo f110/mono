@@ -1,6 +1,7 @@
 import AppKit
 import MapKit
 import Observation
+import SiftImage
 import SiftLibrary
 import SiftXMP
 
@@ -93,6 +94,8 @@ public final class BrowserModel {
     static let thumbnailWidthRange = 100.0...480
     /// The visible area of the map. It is nil until the map is opened for the first time.
     public var mapRect: MKMapRect?
+    /// The position which the map has to show. It is nil after the map shows it.
+    var requestedCoordinate: Coordinate?
 
     /// IDs of the photos which match the query.
     public private(set) var ids: [Int64] = []
@@ -351,6 +354,12 @@ public final class BrowserModel {
         let index = ids.firstIndex(of: openedID).map { $0 + offset } ?? (offset > 0 ? openedPosition + offset - 1 : openedPosition + offset)
         guard ids.indices.contains(index) else { return }
         open(ids[index])
+    }
+
+    func showMap(at coordinate: Coordinate) {
+        requestedCoordinate = coordinate
+        openedID = nil
+        mode = .map
     }
 
     func setZoom(_ value: Double) {

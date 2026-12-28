@@ -195,14 +195,23 @@ struct InspectorView: View {
         let metadata = photo.metadata
         if let coordinate = metadata.coordinate {
             Section("地図") {
-                let center = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
-                Map(position: .constant(.region(MKCoordinateRegion(center: center, latitudinalMeters: 3000, longitudinalMeters: 3000)))) {
-                    Marker(photo.name, systemImage: "camera", coordinate: center).tint(Color.accentColor).annotationTitles(.hidden)
+                let region = MKCoordinateRegion(around: coordinate)
+                Button {
+                    model.showMap(at: coordinate)
+                } label: {
+                    Map(position: .constant(.region(region))) {
+                        Marker(photo.name, systemImage: "camera", coordinate: region.center).tint(Color.accentColor).annotationTitles(.hidden)
+                    }
+                    .frame(height: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    // The map would take the scroll of the inspector.
+                    .allowsHitTesting(false)
+                    .contentShape(Rectangle())
                 }
-                .frame(height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                // The map would take the scroll of the inspector.
-                .allowsHitTesting(false)
+                .buttonStyle(.plain)
+                .help("地図で表示")
+                .accessibilityLabel("地図で表示")
+                .accessibilityValue(photo.name)
                 .accessibilityIdentifier("detail-map")
             }
         }

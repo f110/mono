@@ -66,13 +66,45 @@ final class MapTest: ScenarioTestCase {
         try launch()
         for name in ["wide.NEF", "tele.NEF"] {
             try select(name)
-            try driver.wait("the position of \(name) is not shown") { driver.element("detail-map")?.first { $0.label == name } != nil }
+            try driver.wait("the position of \(name) is not shown") { driver.element("detail-map")?.value == name }
             driver.pump(1)
             driver.attachScreenshot("position-\(name)")
             XCTAssertTrue(driver.window.frame.contains(try driver.find("detail-map").frame))
         }
         try select("night.JPG")
         XCTAssertNil(driver.element("detail-map"))
+    }
+
+    /// Clicks the small map in the inspector and waits until the map shows the position.
+    private func openMap(at coordinate: Coordinate) throws {
+        let frame = driver.window.convertFromScreen(try driver.find("detail-map").frame)
+        driver.click(NSPoint(x: frame.midX, y: frame.midY))
+        try driver.wait("the map is not shown") { driver.model.mode == .map && driver.model.openedID == nil }
+        try driver.wait("the map doesn't show the position") {
+            guard let region = try? driver.map.region else { return false }
+            return abs(region.center.latitude - coordinate.latitude) < 0.001 && abs(region.center.longitude - coordinate.longitude) < 0.001
+                && region.span.latitudeDelta < 0.1
+        }
+    }
+
+    func testMapIsOpenedFromInspector() throws {
+        let (wide, tele) = (Coordinate(latitude: 35, longitude: 135.77), Coordinate(latitude: 43.06, longitude: 141.35))
+        try launch()
+        try select("tele.NEF")
+        let id = try XCTUnwrap(driver.model.selection.first)
+        try select("wide.NEF")
+        try openMap(at: wide)
+        driver.pump(1)
+        driver.attachScreenshot("map from inspector")
+
+        driver.model.selection = [id]
+        try driver.wait("the photo is not selected") { driver.model.selectedPhotos.map(\.name) == ["tele.NEF"] }
+        try openMap(at: tele)
+
+        try driver.menu("表示", "一覧")
+        driver.click(try driver.position(of: "wide.NEF"), count: 2)
+        try driver.wait("the photo is not opened") { driver.model.openedID != nil && driver.model.selectedPhotos.map(\.name) == ["wide.NEF"] }
+        try openMap(at: wide)
     }
 
     func testInspectorScrollsOverMap() throws {

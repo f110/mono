@@ -1,5 +1,6 @@
 import AppKit
 import MapKit
+import SiftImage
 import SiftLibrary
 
 /// Shows the positions of the photos. The photos are grouped by the database because MapKit can't handle hundreds of thousands of the annotations.
@@ -74,7 +75,7 @@ final class MapViewController: NSViewController, MKMapViewDelegate {
         super.viewDidLoad()
         trackChanges { [weak self] in
             guard let self else { return }
-            _ = model.revision
+            _ = (model.revision, model.requestedCoordinate)
             showRegion(model.query.region)
             fitRegion()
             refresh()
@@ -83,7 +84,14 @@ final class MapViewController: NSViewController, MKMapViewDelegate {
 
     /// Shows the area of the last time. All of the photos are shown when the map is opened for the first time.
     private func fitRegion() {
-        guard !isRegionFitted, view.window != nil else { return }
+        guard view.window != nil else { return }
+        if let coordinate = model.requestedCoordinate {
+            isRegionFitted = true
+            model.requestedCoordinate = nil
+            mapView.setRegion(MKCoordinateRegion(around: coordinate), animated: false)
+            return
+        }
+        guard !isRegionFitted else { return }
         if let rect = model.mapRect {
             isRegionFitted = true
             mapView.setVisibleMapRect(rect, animated: false)
@@ -365,6 +373,14 @@ private final class RegionDrawingView: NSView {
         rect.fill()
         NSColor.controlAccentColor.setStroke()
         NSBezierPath(rect: rect).stroke()
+    }
+}
+
+extension MKCoordinateRegion {
+    /// The area around the position where the photo was taken.
+    init(around coordinate: Coordinate) {
+        let center = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        self.init(center: center, latitudinalMeters: 3000, longitudinalMeters: 3000)
     }
 }
 
