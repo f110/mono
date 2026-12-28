@@ -93,7 +93,7 @@ func (r *RotaryPress) init(_ context.Context) (fsm.State, error) {
 	opt.CACertFile = r.caFile
 	r.client = storage.NewS3(r.bucket, opt)
 	if err := r.githubClientFactory.Init(); err != nil {
-		fsm.Error(err)
+		return fsm.Error(err)
 	}
 	return fsm.Next(stateFetchBazel)
 }
