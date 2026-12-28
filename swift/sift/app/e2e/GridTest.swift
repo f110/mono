@@ -1092,6 +1092,53 @@ final class GridTest: ScenarioTestCase {
         driver.attachScreenshot("focal-length-overlay")
     }
 
+    func testSettingsOfCamera() throws {
+        driver = try Driver { fixture in
+            try fixture.write("nikon.NEF") {
+                ($0.exposureProgram, $0.meteringMode, $0.exposureBias) = (1, 5, -0.7)
+                $0.makerNoteValues = [
+                    0x0004: .ascii("RAW    "), 0x0005: .ascii("NATURAL AUTO"), 0x0007: .ascii("AF-C  "), 0x004f: .short(5260), 0x0089: .short(33),
+                    0x001f: .undefined(Array("0200".utf8) + [1, 0, 3, 0, 3]), 0x00b7: .undefined(Array("0400".utf8) + [2, 195]),
+                    0x0023: .undefined(Array("0310".utf8) + [0, 0, 0, 0] + Array("VIVID".utf8) + [UInt8](repeating: 0, count: 35)),
+                ]
+            }
+            try fixture.write("gr.JPG") {
+                ($0.model, $0.grLensID, $0.dateTime) = ("RICOH GR IIIx", [31, 4], "2026:03:04 05:00:00")
+                $0.makerNoteValues = [
+                    0x000d: .short(0x8006), 0x0019: .short(14), 0x004f: .short(262), 0x040c: .undefined([2, 0, 0x01, 0x20]),
+                ]
+            }
+            try fixture.library.userStore.addFolder(FileLocation(volume: "disk", path: ""))
+        }
+        try driver.waitForNames(["nikon.NEF", "gr.JPG"])
+        let names = [
+            "ISO", "露出モード", "測光モード", "露出補正", "フォーカスモード", "AFエリアモード", "ホワイトバランス", "色温度", "ピクチャーコントロール",
+            "イメージコントロール", "手ブレ補正", "連写", "ブラケット", "画質",
+        ]
+        for (name, values) in [
+            (
+                "nikon.NEF",
+                [
+                    "400 (オート)", "マニュアル", "マルチパターン", "-0.7 EV", "AF-C", "ワイドエリア (S)", "自然光オート", "5260 K", "ビビッド", nil,
+                    "スポーツ (ボディ内とレンズ)", "オン", "オフ", "RAW",
+                ]
+            ),
+            (
+                "gr.JPG",
+                [
+                    "400", nil, nil, nil, "オートエリアAF (マクロ)", "オートエリア", "マルチパターンオート", nil, nil, "ポジフィルム調", nil, nil, nil, nil,
+                ]
+            ),
+        ] as [(String, [String?])] {
+            try select(name)
+            try driver.wait("the settings of \(name) are not shown") { names.map { driver.element("detail-\($0)")?.value } == values }
+            driver.scrollToVisible(try driver.find(name == "gr.JPG" ? "detail-イメージコントロール" : "detail-画質"), in: driver.window)
+            driver.pump(0.2)
+            driver.attachScreenshot("settings-\(name)")
+        }
+        XCTAssertNil(driver.element("filter-露出モード"))
+    }
+
     func testInfoOverlayIsRestored() throws {
         driver = try Driver(defaults: ["infoOverlay": 1]) { fixture in
             try fixture.write("a.NEF") { ($0.width, $0.height, $0.color) = (600, 560, [1, 1, 1]) }

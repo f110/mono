@@ -34,6 +34,49 @@ final class FormatTest: XCTestCase {
         }
     }
 
+    func testISO() {
+        for (iso, isAuto, text) in [(400, true, "400 (オート)"), (400, false, "400"), (400, nil, "400"), (nil, true, nil)] as [(Int?, Bool?, String?)] {
+            XCTAssertEqual(Format.iso(iso, isAuto: isAuto), text)
+        }
+    }
+
+    func testExposureBias() {
+        for (bias, text) in [(0, "0 EV"), (-1.0 / 3, "-0.3 EV"), (0.7, "+0.7 EV"), (-1, "-1.0 EV"), (0.5, "+0.5 EV")] {
+            XCTAssertEqual(Format.exposureBias(bias), text)
+        }
+    }
+
+    func testFocusMode() {
+        for (mode, isMacro, text) in [
+            ("AF-C", false, "AF-C"), ("MANUAL", false, "MF"), ("Auto-area", false, "オートエリアAF"), ("Auto-area", true, "オートエリアAF (マクロ)"), (nil, false, nil),
+        ] as [(String?, Bool, String?)] {
+            var settings = CameraSettings()
+            (settings.focusMode, settings.isMacro) = (mode, isMacro)
+            XCTAssertEqual(Format.focusMode(settings), text)
+        }
+    }
+
+    func testVibrationReduction() {
+        for (reduction, type, text) in [
+            (.sport, .bodyAndLens, "スポーツ (ボディ内とレンズ)"), (.normal, .body, "ノーマル (ボディ内)"), (.on, nil, "オン"), (.off, .body, "オフ"), (nil, nil, nil),
+        ] as [(CameraSettings.VibrationReduction?, CameraSettings.VibrationReductionType?, String?)] {
+            var settings = CameraSettings()
+            (settings.vibrationReduction, settings.vibrationReductionType) = (reduction, type)
+            XCTAssertEqual(Format.vibrationReduction(settings), text)
+        }
+    }
+
+    /// The unknown name is shown as it is because the camera may record the name which the user gave.
+    func testNameOfSetting() {
+        XCTAssertEqual(Format.title(ofWhiteBalance: "NATURAL AUTO"), "自然光オート")
+        XCTAssertEqual(Format.title(ofWhiteBalance: "Multi Auto"), "マルチパターンオート")
+        XCTAssertEqual(Format.title(ofPictureControl: "VIVID"), "ビビッド")
+        XCTAssertEqual(Format.title(ofPictureControl: "MY FILM"), "MY FILM")
+        XCTAssertEqual(Format.title(ofImageControl: "Positive Film"), "ポジフィルム調")
+        XCTAssertEqual(Format.title(ofAFAreaMode: "Wide (S)"), "ワイドエリア (S)")
+        XCTAssertEqual(Format.title(ofAFAreaMode: "Dynamic (9 points)"), "ダイナミック (9点)")
+    }
+
     func testDate() throws {
         for (text, first, last) in [
             ("2026-03-04", "2026/03/04 00:00:00", "2026/03/04 23:59:59"), ("2026/2", "2026/02/01 00:00:00", "2026/02/28 23:59:59"),

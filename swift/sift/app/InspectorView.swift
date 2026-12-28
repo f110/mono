@@ -211,7 +211,22 @@ struct InspectorView: View {
                 condition: metadata.focalLength.map { "\(Format.number($0)) mm" })
             row("絞り", metadata.aperture.map { "f/\(Format.number($0))" }, filter: metadata.aperture.map { equal(.aperture, $0) })
             row("シャッター", metadata.shutterSpeed.map(Format.shutterSpeed), filter: metadata.shutterSpeed.map { equal(.shutterSpeed, $0) })
-            row("ISO", metadata.iso.map(String.init), filter: metadata.iso.map { equal(.iso, Double($0)) }, condition: metadata.iso.map { "ISO \($0)" })
+            row(
+                "ISO", Format.iso(metadata.iso, isAuto: photo.settings.isAutoISO), filter: metadata.iso.map { equal(.iso, Double($0)) },
+                condition: metadata.iso.map { "ISO \($0)" })
+            row("露出モード", metadata.exposureProgram.map(Format.title))
+            row("測光モード", metadata.meteringMode.map(Format.title))
+            row("露出補正", metadata.exposureBias.map(Format.exposureBias))
+            row("フォーカスモード", Format.focusMode(photo.settings))
+            row("AFエリアモード", photo.settings.afAreaMode.map(Format.title(ofAFAreaMode:)))
+            row("ホワイトバランス", photo.settings.whiteBalance.map(Format.title(ofWhiteBalance:)))
+            row("色温度", photo.settings.colorTemperature.map { "\($0) K" })
+            row("ピクチャーコントロール", photo.settings.pictureControl.map(Format.title(ofPictureControl:)))
+            row("イメージコントロール", photo.settings.imageControl.map(Format.title(ofImageControl:)))
+            row("手ブレ補正", Format.vibrationReduction(photo.settings))
+            row("連写", photo.settings.isContinuous.map(Format.title(ofSwitch:)))
+            row("ブラケット", photo.settings.bracketing.map(Format.title))
+            row("画質", photo.settings.quality)
         }
         if let coordinate = metadata.coordinate {
             Section("位置") {

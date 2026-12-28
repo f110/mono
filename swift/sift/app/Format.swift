@@ -167,6 +167,121 @@ enum Format {
         return String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
 
+    // MARK: Camera settings
+
+    static func iso(_ iso: Int?, isAuto: Bool?) -> String? {
+        iso.map { isAuto == true ? "\($0) (オート)" : "\($0)" }
+    }
+
+    static func exposureBias(_ value: Double) -> String {
+        value == 0 ? "0 EV" : String(format: "%+.1f EV", value)
+    }
+
+    static func title(of program: ExposureProgram) -> String {
+        switch program {
+        case .manual: "マニュアル"
+        case .program: "プログラムオート"
+        case .aperturePriority: "絞り優先オート"
+        case .shutterPriority: "シャッター優先オート"
+        }
+    }
+
+    static func title(of mode: MeteringMode) -> String {
+        switch mode {
+        case .average: "平均"
+        case .centerWeighted: "中央重点"
+        case .spot: "スポット"
+        case .multiSpot: "マルチスポット"
+        case .pattern: "マルチパターン"
+        case .partial: "部分"
+        }
+    }
+
+    static func title(of bracketing: CameraSettings.Bracketing) -> String {
+        switch bracketing {
+        case .off: "オフ"
+        case .exposure: "露出"
+        case .whiteBalance: "ホワイトバランス"
+        case .activeDLighting: "アクティブD-ライティング"
+        }
+    }
+
+    static func title(ofSwitch isOn: Bool) -> String {
+        isOn ? "オン" : "オフ"
+    }
+
+    static func focusMode(_ settings: CameraSettings) -> String? {
+        settings.focusMode.map { (focusModes[$0] ?? $0) + (settings.isMacro ? " (マクロ)" : "") }
+    }
+
+    static func vibrationReduction(_ settings: CameraSettings) -> String? {
+        guard let reduction = settings.vibrationReduction else { return nil }
+        let title =
+            switch reduction {
+            case .off: "オフ"
+            case .on: "オン"
+            case .normal: "ノーマル"
+            case .sport: "スポーツ"
+            }
+        switch settings.vibrationReductionType {
+        case .body where reduction != .off: return "\(title) (ボディ内)"
+        case .bodyAndLens where reduction != .off: return "\(title) (ボディ内とレンズ)"
+        default: return title
+        }
+    }
+
+    static func title(ofAFAreaMode mode: String) -> String {
+        afAreaModes[mode] ?? mode
+    }
+
+    static func title(ofWhiteBalance whiteBalance: String) -> String {
+        whiteBalances[whiteBalance] ?? whiteBalance
+    }
+
+    static func title(ofPictureControl pictureControl: String) -> String {
+        pictureControls[pictureControl] ?? pictureControl
+    }
+
+    static func title(ofImageControl imageControl: String) -> String {
+        imageControls[imageControl] ?? imageControl
+    }
+
+    private static let focusModes = [
+        "MANUAL": "MF", "Manual": "MF", "Infinity": "∞", "Auto-area": "オートエリアAF", "Zone Select": "ゾーンセレクトAF", "Select": "セレクトAF",
+        "Pinpoint": "ピンポイントAF", "Tracking": "トラッキングAF", "Continuous": "コンティニュアスAF", "Snap": "スナップ",
+    ]
+
+    private static let afAreaModes = [
+        "Pinpoint": "ピンポイント", "Single": "シングルポイント", "Normal": "ノーマルエリア", "Wide": "ワイドエリア", "Wide (S)": "ワイドエリア (S)",
+        "Wide (L)": "ワイドエリア (L)", "Wide (C1/C2)": "ワイドエリア (C1/C2)", "Dynamic": "ダイナミック", "Dynamic (S)": "ダイナミック (S)",
+        "Dynamic (M)": "ダイナミック (M)", "Dynamic (L)": "ダイナミック (L)", "Dynamic (9 points)": "ダイナミック (9点)",
+        "Dynamic (21 points)": "ダイナミック (21点)", "Dynamic (25 points)": "ダイナミック (25点)", "Dynamic (49 points)": "ダイナミック (49点)",
+        "Dynamic (51 points)": "ダイナミック (51点)", "Dynamic (72 points)": "ダイナミック (72点)",
+        "Dynamic (51 points, 3D-tracking)": "ダイナミック (51点、3D-トラッキング)", "3D-tracking": "3D-トラッキング", "Group": "グループエリア",
+        "Group (HL)": "グループエリア (横)", "Group (VL)": "グループエリア (縦)", "Auto": "オートエリア", "Auto (People)": "オートエリア (人物)",
+        "Auto (Animal)": "オートエリア (動物)", "Face": "顔認識", "Subject tracking": "ターゲット追尾", "Select": "セレクト",
+        "Zone Select": "ゾーンセレクト", "Tracking": "トラッキング", "Continuous": "コンティニュアス",
+    ]
+
+    private static let whiteBalances = [
+        "AUTO": "オート", "AUTO0": "オート0", "AUTO1": "オート1", "AUTO2": "オート2", "NATURAL AUTO": "自然光オート", "SUNNY": "晴天", "CLOUDY": "曇天",
+        "SHADE": "晴天日陰", "INCANDESCENT": "電球", "FLUORESCENT": "蛍光灯", "FLASH": "フラッシュ", "PRESET": "プリセットマニュアル",
+        "Auto": "オート", "Multi Auto": "マルチパターンオート", "Daylight": "太陽光", "Shade": "日陰", "Cloudy": "曇天", "Tungsten": "白熱灯",
+        "Daylight Fluorescent": "昼光色蛍光灯", "Day White Fluorescent": "昼白色蛍光灯", "White Fluorescent": "白色蛍光灯",
+        "Warm White Fluorescent": "電球色蛍光灯", "Color Temperature Enhancement": "CTE", "Manual": "マニュアル", "Kelvin": "色温度",
+    ]
+
+    private static let pictureControls = [
+        "AUTO": "オート", "STANDARD": "スタンダード", "NEUTRAL": "ニュートラル", "VIVID": "ビビッド", "MONOCHROME": "モノクローム",
+        "PORTRAIT": "ポートレート", "LANDSCAPE": "風景", "FLAT": "フラット",
+    ]
+
+    private static let imageControls = [
+        "Standard": "スタンダード", "Vivid": "ビビッド", "Monotone": "モノトーン", "Soft Monotone": "ソフトモノトーン", "Hard Monotone": "ハードモノトーン",
+        "Hi-contrast B&W": "ハイコントラスト白黒", "Positive Film": "ポジフィルム調", "Bleach Bypass": "ブリーチバイパス", "Retro": "レトロ",
+        "HDR Tone": "HDR調", "Cross Processing": "クロスプロセス", "Negative Film": "ネガフィルム調",
+    ]
+
     // MARK: Conditions
 
     /// Describes each condition in the order of the sidebar. The folder isn't included because it is the source of the photos.
