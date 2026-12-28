@@ -40,6 +40,9 @@ const repositoriesRoute = createRoute({
 const reviewsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/reviews',
+  validateSearch: (search: Record<string, unknown>): { pages?: string[] } => ({
+    pages: Array.isArray(search.pages) && search.pages.every((v) => typeof v === 'string') ? search.pages : undefined,
+  }),
   component: ReviewsPage,
 })
 
