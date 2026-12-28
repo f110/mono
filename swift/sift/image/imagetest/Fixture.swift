@@ -173,7 +173,7 @@ public struct PhotoFixture: Sendable {
         }
         lensData[0x30] = UInt8(zLensID & 0xff)
         lensData[0x31] = UInt8(zLensID >> 8)
-        lensData = NikonMakerNote.decrypt(lensData, from: 4, serial: UInt32(serialNumber) ?? 0x60, count: UInt32(shutterCount))
+        lensData = MakerNote.decrypt(lensData, from: 4, serial: UInt32(serialNumber) ?? 0x60, count: UInt32(shutterCount))
         var tiff = TIFFWriter()
         let directory = tiff.directory([
             .init(0x001d, ascii: serialNumber), .init(0x001e, short: [Int(nikonColorSpace)]), .init(0x0045, short: [12, 8, width, height]),

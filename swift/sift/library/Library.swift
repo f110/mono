@@ -644,7 +644,7 @@ public final class Library: Sendable {
     }
 
     private func processMakerNotes(_ photos: [Photo], advance: @Sendable () -> Void) throws {
-        let results = concurrentMap(photos) { photo -> Result<NikonMakerNote?, any Error> in
+        let results = concurrentMap(photos) { photo -> Result<MakerNote?, any Error> in
             defer { advance() }
             return Result {
                 do {

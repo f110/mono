@@ -123,7 +123,7 @@ public struct ImageFile: Sendable {
     }
 
     /// Returns nil when the file doesn't have the maker note of the known format.
-    public func makerNote() throws -> NikonMakerNote? {
+    public func makerNote() throws -> MakerNote? {
         let source = try FileSource(url: url)
         let exifSource: any ByteSource
         switch kind {
@@ -143,7 +143,7 @@ public struct ImageFile: Sendable {
         guard let main = try tiff.directories().first, let exifOffset = main[TIFF.Tag.exifIFD]?.integer,
             let makerNote = try tiff.directory(at: exifOffset).0[TIFF.Tag.makerNote]
         else { return nil }
-        return try NikonMakerNote(exifSource, offset: makerNote.offset, model: main[0x0110]?.string ?? "")
+        return try MakerNote(exifSource, offset: makerNote.offset, model: main[0x0110]?.string ?? "")
     }
 
     /// Calculates both hashes by reading the file once.

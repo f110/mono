@@ -1,7 +1,7 @@
 import Foundation
 
-/// The values which only exist in the maker note of Nikon.
-public struct NikonMakerNote: Equatable, Sendable {
+/// The values which only exist in the maker note.
+public struct MakerNote: Equatable, Sendable {
     public struct Size: Equatable, Sendable {
         public var width: Int
         public var height: Int
@@ -88,7 +88,7 @@ public struct NikonMakerNote: Equatable, Sendable {
         return model.hasSuffix("D50") ? 0x22 : 0x60
     }
 
-    /// The cipher is XOR with a key stream, so that this function also encrypts.
+    /// Decrypts the data of Nikon. The cipher is XOR with a key stream, so that this function also encrypts.
     public static func decrypt(_ data: Data, from start: Int, serial: UInt32, count: UInt32) -> Data {
         let key = UInt8(truncatingIfNeeded: count ^ count >> 8 ^ count >> 16 ^ count >> 24)
         let ci = xlat0[Int(serial & 0xff)]

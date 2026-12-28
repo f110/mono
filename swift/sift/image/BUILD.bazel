@@ -34,7 +34,7 @@ swift_library(
         "ByteReader.swift",
         "HEIF.swift",
         "ImageFile.swift",
-        "NikonMakerNote.swift",
+        "MakerNote.swift",
         "TIFF.swift",
         ":gen_lens_table",
     ],
