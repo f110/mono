@@ -316,17 +316,21 @@ final class SearchTest: ScenarioTestCase {
         driver.model.edit(SidecarEdit(addedKeywords: ["旅行"]))
         driver.model.setTag(name: "点数", value: .number(80))
         driver.model.setTag(name: "現像日", value: .date(1_767_225_600))
-        for name in ["日時", "ボディ", "レンズ", "焦点距離", "絞り", "シャッター", "ISO", "地名", "太陽の高度", "太陽の方位", "keyword-旅行", "tag-点数", "tag-現像日"] {
+        for name in ["日時", "ボディ", "レンズ", "焦点距離", "絞り", "シャッター", "ISO", "地名", "太陽の高度", "太陽の方位", "tag-点数", "tag-現像日"] {
             try driver.press("filter-\(name)")
             try driver.wait("\(name) doesn't change the condition") { !driver.model.query.isEmpty }
             try driver.wait("\(name) excludes the photo itself") { driver.visibleNames.contains("wide.NEF") }
-            if ["レンズ", "焦点距離", "地名", "太陽の方位", "keyword-旅行", "tag-点数", "tag-現像日"].contains(name) {
+            if ["レンズ", "焦点距離", "地名", "太陽の方位", "tag-点数", "tag-現像日"].contains(name) {
                 try driver.waitForNames(["wide.NEF"])
             }
             try driver.press("filter-\(name)")
             XCTAssertTrue(driver.model.query.isEmpty, name)
             try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
         }
+        try driver.chooseFromContextMenu("「旅行」で絞り込む", ofKeyword: "旅行")
+        try driver.waitForNames(["wide.NEF"])
+        try driver.chooseFromContextMenu("「旅行」の絞り込みを解除", ofKeyword: "旅行")
+        try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
         XCTAssertNil(driver.element("filter-名前"))
     }
 

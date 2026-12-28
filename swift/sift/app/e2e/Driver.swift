@@ -236,6 +236,10 @@ final class Driver {
 
     /// Opens the context menu of the element by the right click and selects the item.
     func chooseFromContextMenu(_ title: String, of identifier: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        try chooseFromContextMenu(title, name: identifier, file: file, line: line) { self.element(identifier) }
+    }
+
+    private func chooseFromContextMenu(_ title: String, name: String, file: StaticString, line: UInt, find: @escaping () -> Element?) throws {
         var titles: [String] = []
         // The menu blocks the thread until it is closed, and it isn't the element of the accessibility.
         let observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { notification in
@@ -249,8 +253,8 @@ final class Driver {
             }
         }
         defer { NotificationCenter.default.removeObserver(observer) }
-        try wait("the context menu of \(identifier) is not opened", timeout: 5, file: file, line: line) {
-            guard titles.isEmpty, let element = element(identifier) else { return !titles.isEmpty }
+        try wait("the context menu of \(name) is not opened", timeout: 5, file: file, line: line) {
+            guard titles.isEmpty, let element = find() else { return !titles.isEmpty }
             scrollToVisible(element, in: window)
             let frame = window.convertFromScreen(element.frame)
             window.sendEvent(mouse(.rightMouseDown, NSPoint(x: frame.midX, y: frame.midY), count: 1))
@@ -300,6 +304,62 @@ final class Driver {
         timer.invalidate()
         pump(0.1)
         return titles
+    }
+
+    // MARK: Keywords
+
+    /// The titles of the tokens.
+    var keywords: [String] { element("keywords")?.children.compactMap(\.value) ?? [] }
+
+    /// Moves the insertion point to the end of the tokens and types the text.
+    func typeKeyword(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        var editor: NSTextView?
+        try wait("the keywords aren't editable", file: file, line: line) {
+            guard let element = element("keywords") else { return false }
+            scrollToVisible(element, in: window)
+            let frame = window.convertFromScreen(element.frame)
+            click(NSPoint(x: frame.maxX - 4, y: frame.midY))
+            pump(0.1)
+            editor = window.firstResponder as? NSTextView
+            return editor?.isFieldEditor == true
+        }
+        let end = try XCTUnwrap(editor, file: file, line: line)
+        end.setSelectedRange(NSRange(location: (end.string as NSString).length, length: 0))
+        end.insertText(text, replacementRange: end.selectedRange())
+        pump(0.05)
+    }
+
+    func addKeyword(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        try typeKeyword(text, file: file, line: line)
+        key("\r", code: 36)
+    }
+
+    /// Types the text, double-clicks the first item of the completions and presses the return key, which makes the chosen text the token.
+    func completeKeyword(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        // The list blocks the thread until it is closed.
+        var isShown = false
+        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let list = NSApp.windows.first(where: { $0.isVisible && $0.className == "NSTextViewCompletionWindow" }) else { return }
+                if !isShown { self.attachScreenshot("completion-\(text)", window: list) }
+                isShown = true
+                let point = NSPoint(x: list.frame.width / 2, y: list.frame.height - 12)
+                for count in 1...2 {
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        NSApp.postEvent(self.mouse(type, point, count: count, window: list), atStart: false)
+                    }
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        defer { timer.invalidate() }
+        try typeKeyword(text, file: file, line: line)
+        try wait("the completions of \(text) are not shown", timeout: 5, file: file, line: line) { isShown }
+        key("\r", code: 36)
+    }
+
+    func chooseFromContextMenu(_ title: String, ofKeyword keyword: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        try chooseFromContextMenu(title, name: keyword, file: file, line: line) { self.element("keywords")?.children.first { $0.value == keyword } }
     }
 
     // MARK: Events

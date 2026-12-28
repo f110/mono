@@ -12,6 +12,7 @@ swift_library(
         "GridViewController.swift",
         "ImageLoader.swift",
         "InspectorView.swift",
+        "KeywordField.swift",
         "MainMenu.swift",
         "MainWindowController.swift",
         "MapViewController.swift",

@@ -135,6 +135,8 @@ public final class BrowserModel {
     /// The values which all of the selected photos have.
     public private(set) var commonValues = CommonValues()
     public private(set) var selectedTags: [String: TagValue] = [:]
+    /// The number of times when the values of the selected photos were loaded.
+    private(set) var loadCount = 0
     /// The photo which is shown in the whole window. It stays opened when it doesn't match the query anymore.
     public var openedID: Int64? {
         didSet {
@@ -335,6 +337,7 @@ public final class BrowserModel {
                 }
                 guard !Task.isCancelled else { return }
                 (selectedPhotos, commonValues, selectedTags) = result
+                loadCount += 1
             } catch {
                 guard !Task.isCancelled else { return }
                 errorMessages.append(ErrorMessage(title: "選択した写真の情報を読み込めません", details: error.localizedDescription))

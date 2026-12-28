@@ -8,7 +8,6 @@ import SwiftUI
 struct InspectorView: View {
     let model: BrowserModel
 
-    @State private var keyword = ""
     @State private var tagName = ""
     @State private var tagText = ""
     @State private var tagKind = TagValue.Kind.text
@@ -73,18 +72,7 @@ struct InspectorView: View {
             .accessibilityIdentifier("label")
         }
         Section("キーワード") {
-            ForEach(model.commonValues.keywords, id: \.self) { keyword in
-                HStack {
-                    let title = Format.title(ofKeyword: keyword)
-                    Text(title)
-                    Spacer()
-                    FilterButton(model: model, filter: .facet(.keyword, keyword), condition: title, identifier: "keyword-\(keyword)")
-                    Button("\(keyword)を削除", systemImage: "minus.circle") { model.edit(SidecarEdit(removedKeywords: [keyword])) }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("remove-keyword-\(keyword)")
-                }
-            }
+            KeywordField(model: model, loadCount: model.loadCount)
             LabeledContent("追加") {
                 let choices = model.keywords.filter { !model.commonValues.keywords.contains($0) }
                 Menu("選択") {
@@ -96,15 +84,6 @@ struct InspectorView: View {
                 .disabled(choices.isEmpty)
                 .accessibilityIdentifier("choose-keyword")
             }
-            TextField("新規", text: $keyword, prompt: Text("階層は | で区切る"))
-                .onSubmit {
-                    let text = keyword.trimmingCharacters(in: .whitespaces)
-                    guard !text.isEmpty else { return }
-                    model.edit(SidecarEdit(addedKeywords: [text]))
-                    keyword = ""
-                    submissionCount += 1
-                }
-                .accessibilityIdentifier("add-keyword")
         }
     }
 
@@ -287,7 +266,7 @@ struct InspectorView: View {
 }
 
 /// Narrows the photos by the value which is shown next to the button.
-private struct FilterButton: View {
+struct FilterButton: View {
     let model: BrowserModel
     let filter: ValueFilter
     let condition: String
@@ -295,7 +274,7 @@ private struct FilterButton: View {
 
     var body: some View {
         let isOn = model.query.contains(filter)
-        let title = isOn ? "「\(condition)」の絞り込みを解除" : "「\(condition)」で絞り込む"
+        let title = Self.title(of: condition, isOn: isOn)
         Button(title, systemImage: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") {
             model.query.toggle(filter)
         }
@@ -304,5 +283,9 @@ private struct FilterButton: View {
         .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         .help(title)
         .accessibilityIdentifier("filter-\(identifier)")
+    }
+
+    static func title(of condition: String, isOn: Bool) -> String {
+        isOn ? "「\(condition)」の絞り込みを解除" : "「\(condition)」で絞り込む"
     }
 }
