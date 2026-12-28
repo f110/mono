@@ -1,4 +1,5 @@
 load("@//build/rules/kustomize:toolchain.bzl", "kustomize_toolchain")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 
 sh_binary(
     name = "bin",

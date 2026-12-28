@@ -1,5 +1,7 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
 def register_development_environments():
-    native.sh_binary(
+    sh_binary(
         name = "env_build",
         srcs = ["//go/cmd/monodev"],
         args = [
@@ -18,7 +20,7 @@ def register_development_environments():
         ],
     )
 
-    native.sh_binary(
+    sh_binary(
         name = "env_issue",
         srcs = ["//go/cmd/monodev"],
         args = [
