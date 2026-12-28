@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_cross_binary", "go_library", "go_test")
+
+go_library(
+    name = "binary-tag-gc_lib",
+    srcs = ["main.go"],
+    importpath = "go.f110.dev/mono/go/cmd/binary-tag-gc",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//go/build/api",
+        "//go/cli",
+        "//go/logger",
+        "@com_github_google_go_containerregistry//pkg/name",
+        "@com_github_google_go_containerregistry//pkg/v1/remote",
+        "@com_github_google_go_containerregistry//pkg/v1/remote/transport",
+        "@dev_f110_go_xerrors//:xerrors",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//credentials/insecure",
+        "@org_golang_google_grpc//status",
+    ],
+)
+
+go_binary(
+    name = "binary-tag-gc",
+    embed = [":binary-tag-gc_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "binary-tag-gc_test",
+    srcs = ["main_test.go"],
+    embed = [":binary-tag-gc_lib"],
+    deps = [
+        "//go/build/api",
+        "//go/build/model",
+        "//go/logger",
+        "//go/testing/assertion",
+        "@com_github_google_go_containerregistry//pkg/crane",
+        "@com_github_google_go_containerregistry//pkg/registry",
+        "@com_github_google_go_containerregistry//pkg/v1/random",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
+    ],
+)
+
+go_cross_binary(
+    name = "linux_amd64",
+    platform = "@rules_go//go/toolchain:linux_amd64",
+    target = ":binary-tag-gc",
+    visibility = ["//visibility:public"],
+)
