@@ -82,6 +82,25 @@ final class LibraryTest: XCTestCase {
         XCTAssertEqual(photo.lens, "26.1mm F2.8")
     }
 
+    func testSettingsOfCamera() async throws {
+        try fixture.write("DSC_0001.NEF") {
+            ($0.exposureProgram, $0.meteringMode, $0.exposureBias) = (1, 5, -0.7)
+            $0.makerNoteValues = [0x0007: .ascii("AF-C  "), 0x0089: .short(33)]
+        }
+        try fixture.write("DSC_0002.JPG")
+        try await addDisk()
+        let raw = try photo("DSC_0001.NEF")
+        XCTAssertEqual(raw.metadata.exposureProgram, .manual)
+        XCTAssertEqual(raw.metadata.meteringMode, .pattern)
+        XCTAssertEqual(raw.metadata.exposureBias ?? 0, -0.7, accuracy: 0.0001)
+        var settings = CameraSettings()
+        (settings.focusMode, settings.isContinuous, settings.isAutoISO, settings.bracketing) = ("AF-C", true, true, .off)
+        XCTAssertEqual(raw.settings, settings)
+        let jpeg = try photo("DSC_0002.JPG")
+        XCTAssertNil(jpeg.metadata.exposureProgram)
+        XCTAssertEqual(jpeg.settings, CameraSettings())
+    }
+
     func testProgress() async throws {
         // It is larger than the batch of the background work.
         let count = 70

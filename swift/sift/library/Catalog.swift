@@ -22,6 +22,7 @@ public struct Photo: Identifiable, Equatable, Sendable {
     public var metadata: BasicMetadata
     public var lens: String?
     public var lensID: String?
+    public var settings = CameraSettings()
     public var isPositionInaccurate = false
     public var values: SidecarValues
     public var sunAzimuth: Double?
@@ -97,7 +98,7 @@ enum Stage: Int, CaseIterable {
 /// The cache of the metadata. It is always possible to rebuild it from the files.
 public final class Catalog: @unchecked Sendable {
     /// Increment this version when the schema or the way to read the metadata changes. The catalog is rebuilt instead of the migration.
-    private static let version = 2
+    private static let version = 3
 
     private static let schema = """
         CREATE TABLE photos (
@@ -131,6 +132,10 @@ public final class Catalog: @unchecked Sendable {
             aperture REAL,
             shutter_speed REAL,
             iso INTEGER,
+            exposure_program INTEGER,
+            metering_mode INTEGER,
+            exposure_bias REAL,
+            camera_settings TEXT,
             latitude REAL,
             longitude REAL,
             altitude REAL,
@@ -167,7 +172,8 @@ public final class Catalog: @unchecked Sendable {
     private static let columns = """
         id, volume, path, kind, content_hash, width, height, captured_at, utc_offset, make, body, lens, lens_id, focal_length,
         focal_length_35mm, aperture, shutter_speed, iso, latitude, longitude, altitude, direction, gps_time, is_position_inaccurate,
-        rating, label, sidecar_values, sun_azimuth, sun_altitude, place
+        rating, label, sidecar_values, sun_azimuth, sun_altitude, place, exposure_program,
+        metering_mode, exposure_bias, camera_settings
         """
 
     /// It is only available for the readers because the user store has to be attached.
@@ -473,6 +479,8 @@ public final class Catalog: @unchecked Sendable {
             ("time_of_day", metadata.capturedAt.map { ($0 - ($0 / 86400).rounded(.down) * 86400) / 60 }), ("make", metadata.make),
             ("body", metadata.model), ("lens", metadata.lensModel), ("focal_length", metadata.focalLength), ("focal_length_35mm", metadata.focalLength35mm),
             ("aperture", metadata.aperture), ("shutter_speed", metadata.shutterSpeed), ("iso", metadata.iso),
+            ("exposure_program", metadata.exposureProgram?.rawValue), ("metering_mode", metadata.meteringMode?.rawValue),
+            ("exposure_bias", metadata.exposureBias),
         ]
         assignments += [
             ("latitude", metadata.coordinate?.latitude), ("longitude", metadata.coordinate?.longitude), ("altitude", metadata.altitude),
@@ -593,8 +601,10 @@ public final class Catalog: @unchecked Sendable {
             "UPDATE photos SET stage = ?, content_hash = ?, error = coalesce(?, error) WHERE id = ?", [Stage.makerNote.rawValue, contentHash, error, id])
     }
 
-    func finishMakerNote(id: Int64, lens: String?, lensID: String?) throws {
-        try writer.execute("UPDATE photos SET stage = ?, lens = ?, lens_id = ? WHERE id = ?", [Stage.derived.rawValue, lens, lensID, id])
+    func finishMakerNote(id: Int64, lens: String?, lensID: String?, settings: CameraSettings?) throws {
+        try writer.execute(
+            "UPDATE photos SET stage = ?, lens = ?, lens_id = ?, camera_settings = ? WHERE id = ?",
+            [Stage.derived.rawValue, lens, lensID, try settings.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }, id])
     }
 
     func finishDerived(id: Int64, sunAzimuth: Double?, sunAltitude: Double?, place: String?) throws {
@@ -665,11 +675,15 @@ public final class Catalog: @unchecked Sendable {
         metadata.altitude = row.optionalDouble(20)
         metadata.direction = row.optionalDouble(21)
         metadata.gpsTime = row.optionalDouble(22)
+        metadata.exposureProgram = row.optionalInt(30).flatMap(ExposureProgram.init)
+        metadata.meteringMode = row.optionalInt(31).flatMap(MeteringMode.init)
+        metadata.exposureBias = row.optionalDouble(32)
         let values = try row.optionalString(26).map { try JSONDecoder().decode(SidecarValues.self, from: Data($0.utf8)) }
+        let settings = try row.optionalString(33).map { try JSONDecoder().decode(CameraSettings.self, from: Data($0.utf8)) }
         return Photo(
             id: row.int64(0), location: FileLocation(volume: row.string(1), path: row.string(2)), kind: ImageKind(rawValue: row.string(3)) ?? .raw,
             contentHash: row.optionalData(4), metadata: metadata, lens: row.optionalString(11), lensID: row.optionalString(12),
-            isPositionInaccurate: row.bool(23), values: values ?? SidecarValues(), sunAzimuth: row.optionalDouble(27),
+            settings: settings ?? CameraSettings(), isPositionInaccurate: row.bool(23), values: values ?? SidecarValues(), sunAzimuth: row.optionalDouble(27),
             sunAltitude: row.optionalDouble(28), place: row.optionalString(29))
     }
 }

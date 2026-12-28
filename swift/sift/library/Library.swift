@@ -659,7 +659,8 @@ public final class Library: Sendable {
                 switch result {
                 case .success(let makerNote):
                     try catalog.finishMakerNote(
-                        id: photo.id, lens: photo.metadata.lensModel ?? makerNote?.lensName ?? makerNote?.lensID, lensID: makerNote?.lensID)
+                        id: photo.id, lens: photo.metadata.lensModel ?? makerNote?.lensName ?? makerNote?.lensID, lensID: makerNote?.lensID,
+                        settings: makerNote?.settings)
                 case .failure(let error): try skip(.makerNote, of: photo, error)
                 }
             }
