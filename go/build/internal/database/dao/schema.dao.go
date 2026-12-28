@@ -2091,6 +2091,8 @@ type ArtifactInterface interface {
 	ListByHash(ctx context.Context, hash string, opt ...ListOption) ([]*database.Artifact, error)
 	ListByTaskId(ctx context.Context, taskId int32, opt ...ListOption) ([]*database.Artifact, error)
 	ListUniqContainerImageRepository(ctx context.Context, opt ...ListOption) ([]*database.Artifact, error)
+	ListUniqRepositoryByType(ctx context.Context, type_ uint32, opt ...ListOption) ([]*database.Artifact, error)
+	ListByRepositoryAndReference(ctx context.Context, repository string, reference string, opt ...ListOption) ([]*database.Artifact, error)
 	Create(ctx context.Context, artifact *database.Artifact, opt ...ExecOption) (*database.Artifact, error)
 	CreateMulti(ctx context.Context, artifact []*database.Artifact, opt ...ExecOption) error
 	Update(ctx context.Context, artifact *database.Artifact, opt ...ExecOption) error
@@ -2319,6 +2321,115 @@ func (d *Artifact) ListUniqContainerImageRepository(ctx context.Context, opt ...
 	for rows.Next() {
 		r := &database.Artifact{}
 		if err := rows.Scan(&r.Repository); err != nil {
+			return nil, err
+		}
+		r.ResetMark()
+		res = append(res, r)
+	}
+	if len(res) > 0 {
+		taskPrimaryKeys := make([]int32, len(res))
+		for i, v := range res {
+			taskPrimaryKeys[i] = v.TaskId
+		}
+		taskData := make(map[int32]*database.Task)
+		{
+			rels, _ := d.task.SelectMulti(ctx, taskPrimaryKeys...)
+			for _, v := range rels {
+				taskData[v.Id] = v
+			}
+		}
+		for _, v := range res {
+			v.Task = taskData[v.TaskId]
+		}
+	}
+
+	return res, nil
+}
+
+func (d *Artifact) ListUniqRepositoryByType(ctx context.Context, type_ uint32, opt ...ListOption) ([]*database.Artifact, error) {
+	listOpts := newListOpt(opt...)
+	query := "SELECT DISTINCT `repository` FROM `artifact` WHERE `type` = ?"
+	orderCol := "`" + listOpts.sort + "`"
+	if listOpts.sort == "" {
+		orderCol = "`id`"
+	}
+	orderDi := "ASC"
+	if listOpts.desc {
+		orderDi = "DESC"
+	}
+	query = query + fmt.Sprintf(" ORDER BY %s %s", orderCol, orderDi)
+	if listOpts.limit > 0 {
+		query = query + fmt.Sprintf(" LIMIT %d", listOpts.limit)
+	}
+	rows, err := d.conn.QueryContext(
+		ctx,
+		query,
+		type_,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make([]*database.Artifact, 0)
+	for rows.Next() {
+		r := &database.Artifact{}
+		if err := rows.Scan(&r.Repository); err != nil {
+			return nil, err
+		}
+		r.ResetMark()
+		res = append(res, r)
+	}
+	if len(res) > 0 {
+		taskPrimaryKeys := make([]int32, len(res))
+		for i, v := range res {
+			taskPrimaryKeys[i] = v.TaskId
+		}
+		taskData := make(map[int32]*database.Task)
+		{
+			rels, _ := d.task.SelectMulti(ctx, taskPrimaryKeys...)
+			for _, v := range rels {
+				taskData[v.Id] = v
+			}
+		}
+		for _, v := range res {
+			v.Task = taskData[v.TaskId]
+		}
+	}
+
+	return res, nil
+}
+
+func (d *Artifact) ListByRepositoryAndReference(ctx context.Context, repository string, reference string, opt ...ListOption) ([]*database.Artifact, error) {
+	listOpts := newListOpt(opt...)
+	query := "SELECT `id`, `task_id`, `type`, `hash`, `name`, `repository`, `reference`, `size`, `created_at`, `updated_at` FROM `artifact` WHERE `repository` = ? AND `reference` = ?"
+	orderCol := "`" + listOpts.sort + "`"
+	if listOpts.sort == "" {
+		orderCol = "`id`"
+	}
+	orderDi := "ASC"
+	if listOpts.desc {
+		orderDi = "DESC"
+	}
+	query = query + fmt.Sprintf(" ORDER BY %s %s", orderCol, orderDi)
+	if listOpts.limit > 0 {
+		query = query + fmt.Sprintf(" LIMIT %d", listOpts.limit)
+	}
+	rows, err := d.conn.QueryContext(
+		ctx,
+		query,
+		repository,
+		reference,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	res := make([]*database.Artifact, 0)
+	for rows.Next() {
+		r := &database.Artifact{}
+		if err := rows.Scan(&r.Id, &r.TaskId, &r.Type, &r.Hash, &r.Name, &r.Repository, &r.Reference, &r.Size, &r.CreatedAt, &r.UpdatedAt); err != nil {
 			return nil, err
 		}
 		r.ResetMark()

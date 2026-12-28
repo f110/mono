@@ -26,6 +26,13 @@ service API {
   // ListContainerImageRepositories returns the repositories to which the
   // container image artifacts have been pushed, without duplicates.
   rpc ListContainerImageRepositories(RequestListContainerImageRepositories) returns (ResponseListContainerImageRepositories);
+  // ListArtifactRepositories returns the repositories to which the artifacts of
+  // the type have been pushed, without duplicates.
+  rpc ListArtifactRepositories(RequestListArtifactRepositories) returns (ResponseListArtifactRepositories);
+  // GetLatestArtifact returns the artifact which the latest task produced among
+  // the artifacts of the repository whose content is the reference. NOT_FOUND is
+  // returned if no task produced it.
+  rpc GetLatestArtifact(RequestGetLatestArtifact) returns (ResponseGetLatestArtifact);
   // ListArtifactPublishedRules returns the rules of on_artifact_published whose
   // artifact equals the given repository of the artifact, with the repository
   // which defines each rule.
@@ -219,6 +226,25 @@ message RequestListContainerImageRepositories {}
 
 message ResponseListContainerImageRepositories {
   repeated string repositories = 1;
+}
+
+message RequestListArtifactRepositories {
+  // type is required.
+  ArtifactType type = 1;
+}
+
+message ResponseListArtifactRepositories {
+  repeated string repositories = 1;
+}
+
+message RequestGetLatestArtifact {
+  string repository = 1;
+  // reference is the digest of the manifest.
+  string reference = 2;
+}
+
+message ResponseGetLatestArtifact {
+  mono.build.model.Artifact artifact = 1;
 }
 
 // ArtifactType classifies a deliverable. The values match the DB enum

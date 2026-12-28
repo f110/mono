@@ -725,6 +725,35 @@ func (s *apiService) ListContainerImageRepositories(ctx context.Context, _ *api.
 	}.Build(), nil
 }
 
+func (s *apiService) ListArtifactRepositories(ctx context.Context, req *api.RequestListArtifactRepositories) (*api.ResponseListArtifactRepositories, error) {
+	if !req.HasType() {
+		return nil, status.Error(codes.InvalidArgument, "type is required")
+	}
+	rows, err := s.dao.Artifact.ListUniqRepositoryByType(ctx, uint32(req.GetType()), dao.Sort("repository"))
+	if err != nil {
+		logger.Log.Warn("Failed to list artifact repositories", logger.E(err))
+		return nil, status.Error(codes.Internal, "failed to list artifact repositories")
+	}
+	return api.ResponseListArtifactRepositories_builder{
+		Repositories: enumerable.Map(rows, func(a *database.Artifact) string { return a.Repository }),
+	}.Build(), nil
+}
+
+func (s *apiService) GetLatestArtifact(ctx context.Context, req *api.RequestGetLatestArtifact) (*api.ResponseGetLatestArtifact, error) {
+	if req.GetRepository() == "" || req.GetReference() == "" {
+		return nil, status.Error(codes.InvalidArgument, "repository and reference are required")
+	}
+	rows, err := s.dao.Artifact.ListByRepositoryAndReference(ctx, req.GetRepository(), req.GetReference(), dao.Sort("task_id"), dao.Desc, dao.Limit(1))
+	if err != nil {
+		logger.Log.Warn("Failed to get the latest artifact", logger.E(err))
+		return nil, status.Error(codes.Internal, "failed to get the latest artifact")
+	}
+	if len(rows) == 0 {
+		return nil, status.Error(codes.NotFound, "artifact is not found")
+	}
+	return api.ResponseGetLatestArtifact_builder{Artifact: dbArtifactToAPIArtifact(rows[0])}.Build(), nil
+}
+
 func (s *apiService) ListArtifactPublishedRules(ctx context.Context, req *api.RequestListArtifactPublishedRules) (*api.ResponseListArtifactPublishedRules, error) {
 	if req.GetArtifact() == "" {
 		return nil, status.Error(codes.InvalidArgument, "artifact is required")

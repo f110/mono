@@ -276,6 +276,14 @@ message Artifact {
       name: "UniqContainerImageRepository"
       query: "SELECT DISTINCT `repository` FROM `:table_name:` WHERE `type` = 0"
     }
+    queries: {
+      name: "UniqRepositoryByType"
+      query: "SELECT DISTINCT `repository` FROM `:table_name:` WHERE `type` = ?"
+    }
+    queries: {
+      name: "ByRepositoryAndReference"
+      query: "SELECT * FROM `:table_name:` WHERE `repository` = ? AND `reference` = ?"
+    }
   };
 }
 

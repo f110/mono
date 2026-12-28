@@ -495,6 +495,24 @@ func (d *Artifact) RegisterListUniqContainerImageRepository(value []*database.Ar
 	d.Register("ListUniqContainerImageRepository", map[string]any{}, value, err)
 }
 
+func (d *Artifact) ListUniqRepositoryByType(ctx context.Context, type_ uint32, opt ...dao.ListOption) ([]*database.Artifact, error) {
+	v, err := d.Call("ListUniqRepositoryByType", map[string]any{"type_": type_})
+	return v.([]*database.Artifact), err
+}
+
+func (d *Artifact) RegisterListUniqRepositoryByType(type_ uint32, value []*database.Artifact, err error) {
+	d.Register("ListUniqRepositoryByType", map[string]any{"type_": type_}, value, err)
+}
+
+func (d *Artifact) ListByRepositoryAndReference(ctx context.Context, repository string, reference string, opt ...dao.ListOption) ([]*database.Artifact, error) {
+	v, err := d.Call("ListByRepositoryAndReference", map[string]any{"repository": repository, "reference": reference})
+	return v.([]*database.Artifact), err
+}
+
+func (d *Artifact) RegisterListByRepositoryAndReference(repository string, reference string, value []*database.Artifact, err error) {
+	d.Register("ListByRepositoryAndReference", map[string]any{"repository": repository, "reference": reference}, value, err)
+}
+
 func (d *Artifact) Create(ctx context.Context, artifact *database.Artifact, opt ...dao.ExecOption) (*database.Artifact, error) {
 	_, _ = d.Call("Create", map[string]any{"artifact": artifact})
 	return artifact, nil

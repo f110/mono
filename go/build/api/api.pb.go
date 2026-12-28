@@ -3257,6 +3257,319 @@ func (b0 ResponseListContainerImageRepositories_builder) Build() *ResponseListCo
 	return m0
 }
 
+type RequestListArtifactRepositories struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Type        ArtifactType           `protobuf:"varint,1,opt,name=type,enum=mono.build.api.ArtifactType"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *RequestListArtifactRepositories) Reset() {
+	*x = RequestListArtifactRepositories{}
+	mi := &file_proto_build_api_api_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestListArtifactRepositories) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestListArtifactRepositories) ProtoMessage() {}
+
+func (x *RequestListArtifactRepositories) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_build_api_api_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *RequestListArtifactRepositories) GetType() ArtifactType {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Type
+		}
+	}
+	return ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE
+}
+
+func (x *RequestListArtifactRepositories) SetType(v ArtifactType) {
+	x.xxx_hidden_Type = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *RequestListArtifactRepositories) HasType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RequestListArtifactRepositories) ClearType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Type = ArtifactType_ARTIFACT_TYPE_CONTAINER_IMAGE
+}
+
+type RequestListArtifactRepositories_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Type *ArtifactType
+}
+
+func (b0 RequestListArtifactRepositories_builder) Build() *RequestListArtifactRepositories {
+	m0 := &RequestListArtifactRepositories{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Type != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Type = *b.Type
+	}
+	return m0
+}
+
+type ResponseListArtifactRepositories struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Repositories []string               `protobuf:"bytes,1,rep,name=repositories"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ResponseListArtifactRepositories) Reset() {
+	*x = ResponseListArtifactRepositories{}
+	mi := &file_proto_build_api_api_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResponseListArtifactRepositories) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResponseListArtifactRepositories) ProtoMessage() {}
+
+func (x *ResponseListArtifactRepositories) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_build_api_api_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ResponseListArtifactRepositories) GetRepositories() []string {
+	if x != nil {
+		return x.xxx_hidden_Repositories
+	}
+	return nil
+}
+
+func (x *ResponseListArtifactRepositories) SetRepositories(v []string) {
+	x.xxx_hidden_Repositories = v
+}
+
+type ResponseListArtifactRepositories_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Repositories []string
+}
+
+func (b0 ResponseListArtifactRepositories_builder) Build() *ResponseListArtifactRepositories {
+	m0 := &ResponseListArtifactRepositories{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Repositories = b.Repositories
+	return m0
+}
+
+type RequestGetLatestArtifact struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Repository  *string                `protobuf:"bytes,1,opt,name=repository"`
+	xxx_hidden_Reference   *string                `protobuf:"bytes,2,opt,name=reference"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *RequestGetLatestArtifact) Reset() {
+	*x = RequestGetLatestArtifact{}
+	mi := &file_proto_build_api_api_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestGetLatestArtifact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestGetLatestArtifact) ProtoMessage() {}
+
+func (x *RequestGetLatestArtifact) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_build_api_api_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *RequestGetLatestArtifact) GetRepository() string {
+	if x != nil {
+		if x.xxx_hidden_Repository != nil {
+			return *x.xxx_hidden_Repository
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RequestGetLatestArtifact) GetReference() string {
+	if x != nil {
+		if x.xxx_hidden_Reference != nil {
+			return *x.xxx_hidden_Reference
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *RequestGetLatestArtifact) SetRepository(v string) {
+	x.xxx_hidden_Repository = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *RequestGetLatestArtifact) SetReference(v string) {
+	x.xxx_hidden_Reference = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *RequestGetLatestArtifact) HasRepository() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RequestGetLatestArtifact) HasReference() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RequestGetLatestArtifact) ClearRepository() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Repository = nil
+}
+
+func (x *RequestGetLatestArtifact) ClearReference() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Reference = nil
+}
+
+type RequestGetLatestArtifact_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Repository *string
+	Reference  *string
+}
+
+func (b0 RequestGetLatestArtifact_builder) Build() *RequestGetLatestArtifact {
+	m0 := &RequestGetLatestArtifact{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Repository != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Repository = b.Repository
+	}
+	if b.Reference != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Reference = b.Reference
+	}
+	return m0
+}
+
+type ResponseGetLatestArtifact struct {
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Artifact *model.Artifact        `protobuf:"bytes,1,opt,name=artifact"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ResponseGetLatestArtifact) Reset() {
+	*x = ResponseGetLatestArtifact{}
+	mi := &file_proto_build_api_api_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResponseGetLatestArtifact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResponseGetLatestArtifact) ProtoMessage() {}
+
+func (x *ResponseGetLatestArtifact) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_build_api_api_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ResponseGetLatestArtifact) GetArtifact() *model.Artifact {
+	if x != nil {
+		return x.xxx_hidden_Artifact
+	}
+	return nil
+}
+
+func (x *ResponseGetLatestArtifact) SetArtifact(v *model.Artifact) {
+	x.xxx_hidden_Artifact = v
+}
+
+func (x *ResponseGetLatestArtifact) HasArtifact() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Artifact != nil
+}
+
+func (x *ResponseGetLatestArtifact) ClearArtifact() {
+	x.xxx_hidden_Artifact = nil
+}
+
+type ResponseGetLatestArtifact_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Artifact *model.Artifact
+}
+
+func (b0 ResponseGetLatestArtifact_builder) Build() *ResponseGetLatestArtifact {
+	m0 := &ResponseGetLatestArtifact{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Artifact = b.Artifact
+	return m0
+}
+
 type ArtifactRef struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Type        ArtifactType           `protobuf:"varint,1,opt,name=type,enum=mono.build.api.ArtifactType"`
@@ -3271,7 +3584,7 @@ type ArtifactRef struct {
 
 func (x *ArtifactRef) Reset() {
 	*x = ArtifactRef{}
-	mi := &file_proto_build_api_api_proto_msgTypes[31]
+	mi := &file_proto_build_api_api_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3283,7 +3596,7 @@ func (x *ArtifactRef) String() string {
 func (*ArtifactRef) ProtoMessage() {}
 
 func (x *ArtifactRef) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_api_api_proto_msgTypes[31]
+	mi := &file_proto_build_api_api_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3445,7 +3758,7 @@ type RequestSyncArtifacts struct {
 
 func (x *RequestSyncArtifacts) Reset() {
 	*x = RequestSyncArtifacts{}
-	mi := &file_proto_build_api_api_proto_msgTypes[32]
+	mi := &file_proto_build_api_api_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3457,7 +3770,7 @@ func (x *RequestSyncArtifacts) String() string {
 func (*RequestSyncArtifacts) ProtoMessage() {}
 
 func (x *RequestSyncArtifacts) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_api_api_proto_msgTypes[32]
+	mi := &file_proto_build_api_api_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3533,7 +3846,7 @@ type ResponseSyncArtifacts struct {
 
 func (x *ResponseSyncArtifacts) Reset() {
 	*x = ResponseSyncArtifacts{}
-	mi := &file_proto_build_api_api_proto_msgTypes[33]
+	mi := &file_proto_build_api_api_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3545,7 +3858,7 @@ func (x *ResponseSyncArtifacts) String() string {
 func (*ResponseSyncArtifacts) ProtoMessage() {}
 
 func (x *ResponseSyncArtifacts) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_api_api_proto_msgTypes[33]
+	mi := &file_proto_build_api_api_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3590,7 +3903,7 @@ type RequestUploadArtifact struct {
 
 func (x *RequestUploadArtifact) Reset() {
 	*x = RequestUploadArtifact{}
-	mi := &file_proto_build_api_api_proto_msgTypes[34]
+	mi := &file_proto_build_api_api_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3602,7 +3915,7 @@ func (x *RequestUploadArtifact) String() string {
 func (*RequestUploadArtifact) ProtoMessage() {}
 
 func (x *RequestUploadArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_api_api_proto_msgTypes[34]
+	mi := &file_proto_build_api_api_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3728,7 +4041,7 @@ func (b0 RequestUploadArtifact_builder) Build() *RequestUploadArtifact {
 type case_RequestUploadArtifact_Payload protoreflect.FieldNumber
 
 func (x case_RequestUploadArtifact_Payload) String() string {
-	md := file_proto_build_api_api_proto_msgTypes[34].Descriptor()
+	md := file_proto_build_api_api_proto_msgTypes[38].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -3765,7 +4078,7 @@ type ArtifactUploadMeta struct {
 
 func (x *ArtifactUploadMeta) Reset() {
 	*x = ArtifactUploadMeta{}
-	mi := &file_proto_build_api_api_proto_msgTypes[35]
+	mi := &file_proto_build_api_api_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3777,7 +4090,7 @@ func (x *ArtifactUploadMeta) String() string {
 func (*ArtifactUploadMeta) ProtoMessage() {}
 
 func (x *ArtifactUploadMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_api_api_proto_msgTypes[35]
+	mi := &file_proto_build_api_api_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3926,7 +4239,7 @@ type ResponseUploadArtifact struct {
 
 func (x *ResponseUploadArtifact) Reset() {
 	*x = ResponseUploadArtifact{}
-	mi := &file_proto_build_api_api_proto_msgTypes[36]
+	mi := &file_proto_build_api_api_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3938,7 +4251,7 @@ func (x *ResponseUploadArtifact) String() string {
 func (*ResponseUploadArtifact) ProtoMessage() {}
 
 func (x *ResponseUploadArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_build_api_api_proto_msgTypes[36]
+	mi := &file_proto_build_api_api_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4141,7 +4454,18 @@ const file_proto_build_api_api_proto_rawDesc = "" +
 	"\x05rules\x18\x01 \x03(\v2'.mono.build.model.ArtifactPublishedRuleR\x05rules\"'\n" +
 	"%RequestListContainerImageRepositories\"L\n" +
 	"&ResponseListContainerImageRepositories\x12\"\n" +
-	"\frepositories\x18\x01 \x03(\tR\frepositories\"\x8d\x01\n" +
+	"\frepositories\x18\x01 \x03(\tR\frepositories\"S\n" +
+	"\x1fRequestListArtifactRepositories\x120\n" +
+	"\x04type\x18\x01 \x01(\x0e2\x1c.mono.build.api.ArtifactTypeR\x04type\"F\n" +
+	" ResponseListArtifactRepositories\x12\"\n" +
+	"\frepositories\x18\x01 \x03(\tR\frepositories\"X\n" +
+	"\x18RequestGetLatestArtifact\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x01 \x01(\tR\n" +
+	"repository\x12\x1c\n" +
+	"\treference\x18\x02 \x01(\tR\treference\"S\n" +
+	"\x19ResponseGetLatestArtifact\x126\n" +
+	"\bartifact\x18\x01 \x01(\v2\x1a.mono.build.model.ArtifactR\bartifact\"\x8d\x01\n" +
 	"\vArtifactRef\x120\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1c.mono.build.api.ArtifactTypeR\x04type\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\tR\x04hash\x12\x12\n" +
@@ -4172,7 +4496,7 @@ const file_proto_build_api_api_proto_rawDesc = "" +
 	"\fArtifactType\x12!\n" +
 	"\x1dARTIFACT_TYPE_CONTAINER_IMAGE\x10\x00\x12\x18\n" +
 	"\x14ARTIFACT_TYPE_BINARY\x10\x01\x12\x1e\n" +
-	"\x1aARTIFACT_TYPE_K8S_MANIFEST\x10\x022\xb1\r\n" +
+	"\x1aARTIFACT_TYPE_K8S_MANIFEST\x10\x022\x9a\x0f\n" +
 	"\x03API\x12P\n" +
 	"\tListTasks\x12 .mono.build.api.RequestListTasks\x1a!.mono.build.api.ResponseListTasks\x12e\n" +
 	"\x10ListRepositories\x12'.mono.build.api.RequestListRepositories\x1a(.mono.build.api.ResponseListRepositories\x12_\n" +
@@ -4185,7 +4509,9 @@ const file_proto_build_api_api_proto_rawDesc = "" +
 	"\x1bListExternalReleaseTriggers\x122.mono.build.api.RequestListExternalReleaseTriggers\x1a3.mono.build.api.ResponseListExternalReleaseTriggers\x12e\n" +
 	"\x10ListGithubEvents\x12'.mono.build.api.RequestListGithubEvents\x1a(.mono.build.api.ResponseListGithubEvents\x12\\\n" +
 	"\rListArtifacts\x12$.mono.build.api.RequestListArtifacts\x1a%.mono.build.api.ResponseListArtifacts\x12\x8f\x01\n" +
-	"\x1eListContainerImageRepositories\x125.mono.build.api.RequestListContainerImageRepositories\x1a6.mono.build.api.ResponseListContainerImageRepositories\x12\x83\x01\n" +
+	"\x1eListContainerImageRepositories\x125.mono.build.api.RequestListContainerImageRepositories\x1a6.mono.build.api.ResponseListContainerImageRepositories\x12}\n" +
+	"\x18ListArtifactRepositories\x12/.mono.build.api.RequestListArtifactRepositories\x1a0.mono.build.api.ResponseListArtifactRepositories\x12h\n" +
+	"\x11GetLatestArtifact\x12(.mono.build.api.RequestGetLatestArtifact\x1a).mono.build.api.ResponseGetLatestArtifact\x12\x83\x01\n" +
 	"\x1aListArtifactPublishedRules\x121.mono.build.api.RequestListArtifactPublishedRules\x1a2.mono.build.api.ResponseListArtifactPublishedRules\x12J\n" +
 	"\aGetLogs\x12\x1e.mono.build.api.RequestGetLogs\x1a\x1f.mono.build.api.ResponseGetLogs\x12Y\n" +
 	"\fCompleteTask\x12#.mono.build.api.RequestCompleteTask\x1a$.mono.build.api.ResponseCompleteTask\x12\\\n" +
@@ -4193,7 +4519,7 @@ const file_proto_build_api_api_proto_rawDesc = "" +
 	"\x0eUploadArtifact\x12%.mono.build.api.RequestUploadArtifact\x1a&.mono.build.api.ResponseUploadArtifact(\x01B'Z\x1dgo.f110.dev/mono/go/build/api\x92\x03\x05\xd2>\x02\x10\x03b\beditionsp\xe8\a"
 
 var file_proto_build_api_api_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_build_api_api_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_proto_build_api_api_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
 var file_proto_build_api_api_proto_goTypes = []any{
 	(ArtifactType)(0),                              // 0: mono.build.api.ArtifactType
 	(*RequestListTasks)(nil),                       // 1: mono.build.api.RequestListTasks
@@ -4227,78 +4553,88 @@ var file_proto_build_api_api_proto_goTypes = []any{
 	(*ResponseListArtifactPublishedRules)(nil),     // 29: mono.build.api.ResponseListArtifactPublishedRules
 	(*RequestListContainerImageRepositories)(nil),  // 30: mono.build.api.RequestListContainerImageRepositories
 	(*ResponseListContainerImageRepositories)(nil), // 31: mono.build.api.ResponseListContainerImageRepositories
-	(*ArtifactRef)(nil),                            // 32: mono.build.api.ArtifactRef
-	(*RequestSyncArtifacts)(nil),                   // 33: mono.build.api.RequestSyncArtifacts
-	(*ResponseSyncArtifacts)(nil),                  // 34: mono.build.api.ResponseSyncArtifacts
-	(*RequestUploadArtifact)(nil),                  // 35: mono.build.api.RequestUploadArtifact
-	(*ArtifactUploadMeta)(nil),                     // 36: mono.build.api.ArtifactUploadMeta
-	(*ResponseUploadArtifact)(nil),                 // 37: mono.build.api.ResponseUploadArtifact
-	nil,                                            // 38: mono.build.api.RequestInvokeJob.ParamsEntry
-	(*model.Task)(nil),                             // 39: mono.build.model.Task
-	(*model.Repository)(nil),                       // 40: mono.build.model.Repository
-	(*model.Job)(nil),                              // 41: mono.build.model.Job
-	(*timestamppb.Timestamp)(nil),                  // 42: google.protobuf.Timestamp
-	(*model.ExternalReleaseTrigger)(nil),           // 43: mono.build.model.ExternalReleaseTrigger
-	(*model.GithubEvent)(nil),                      // 44: mono.build.model.GithubEvent
-	(*model.Artifact)(nil),                         // 45: mono.build.model.Artifact
-	(*model.ArtifactPublishedRule)(nil),            // 46: mono.build.model.ArtifactPublishedRule
+	(*RequestListArtifactRepositories)(nil),        // 32: mono.build.api.RequestListArtifactRepositories
+	(*ResponseListArtifactRepositories)(nil),       // 33: mono.build.api.ResponseListArtifactRepositories
+	(*RequestGetLatestArtifact)(nil),               // 34: mono.build.api.RequestGetLatestArtifact
+	(*ResponseGetLatestArtifact)(nil),              // 35: mono.build.api.ResponseGetLatestArtifact
+	(*ArtifactRef)(nil),                            // 36: mono.build.api.ArtifactRef
+	(*RequestSyncArtifacts)(nil),                   // 37: mono.build.api.RequestSyncArtifacts
+	(*ResponseSyncArtifacts)(nil),                  // 38: mono.build.api.ResponseSyncArtifacts
+	(*RequestUploadArtifact)(nil),                  // 39: mono.build.api.RequestUploadArtifact
+	(*ArtifactUploadMeta)(nil),                     // 40: mono.build.api.ArtifactUploadMeta
+	(*ResponseUploadArtifact)(nil),                 // 41: mono.build.api.ResponseUploadArtifact
+	nil,                                            // 42: mono.build.api.RequestInvokeJob.ParamsEntry
+	(*model.Task)(nil),                             // 43: mono.build.model.Task
+	(*model.Repository)(nil),                       // 44: mono.build.model.Repository
+	(*model.Job)(nil),                              // 45: mono.build.model.Job
+	(*timestamppb.Timestamp)(nil),                  // 46: google.protobuf.Timestamp
+	(*model.ExternalReleaseTrigger)(nil),           // 47: mono.build.model.ExternalReleaseTrigger
+	(*model.GithubEvent)(nil),                      // 48: mono.build.model.GithubEvent
+	(*model.Artifact)(nil),                         // 49: mono.build.model.Artifact
+	(*model.ArtifactPublishedRule)(nil),            // 50: mono.build.model.ArtifactPublishedRule
 }
 var file_proto_build_api_api_proto_depIdxs = []int32{
-	39, // 0: mono.build.api.ResponseListTasks.tasks:type_name -> mono.build.model.Task
-	40, // 1: mono.build.api.ResponseListRepositories.repositories:type_name -> mono.build.model.Repository
-	40, // 2: mono.build.api.RequestSaveRepository.repository:type_name -> mono.build.model.Repository
-	40, // 3: mono.build.api.ResponseSaveRepository.repository:type_name -> mono.build.model.Repository
-	41, // 4: mono.build.api.ResponseListJobs.jobs:type_name -> mono.build.model.Job
-	38, // 5: mono.build.api.RequestInvokeJob.params:type_name -> mono.build.api.RequestInvokeJob.ParamsEntry
+	43, // 0: mono.build.api.ResponseListTasks.tasks:type_name -> mono.build.model.Task
+	44, // 1: mono.build.api.ResponseListRepositories.repositories:type_name -> mono.build.model.Repository
+	44, // 2: mono.build.api.RequestSaveRepository.repository:type_name -> mono.build.model.Repository
+	44, // 3: mono.build.api.ResponseSaveRepository.repository:type_name -> mono.build.model.Repository
+	45, // 4: mono.build.api.ResponseListJobs.jobs:type_name -> mono.build.model.Job
+	42, // 5: mono.build.api.RequestInvokeJob.params:type_name -> mono.build.api.RequestInvokeJob.ParamsEntry
 	21, // 6: mono.build.api.ResponseGetServerInfo.config:type_name -> mono.build.api.ServerConfig
-	42, // 7: mono.build.api.ResponseGetServerInfo.commit_time:type_name -> google.protobuf.Timestamp
-	43, // 8: mono.build.api.ResponseListExternalReleaseTriggers.triggers:type_name -> mono.build.model.ExternalReleaseTrigger
-	44, // 9: mono.build.api.ResponseListGithubEvents.events:type_name -> mono.build.model.GithubEvent
-	45, // 10: mono.build.api.ResponseListArtifacts.artifacts:type_name -> mono.build.model.Artifact
-	46, // 11: mono.build.api.ResponseListArtifactPublishedRules.rules:type_name -> mono.build.model.ArtifactPublishedRule
-	0,  // 12: mono.build.api.ArtifactRef.type:type_name -> mono.build.api.ArtifactType
-	32, // 13: mono.build.api.RequestSyncArtifacts.artifacts:type_name -> mono.build.api.ArtifactRef
-	36, // 14: mono.build.api.RequestUploadArtifact.meta:type_name -> mono.build.api.ArtifactUploadMeta
-	32, // 15: mono.build.api.ArtifactUploadMeta.artifact:type_name -> mono.build.api.ArtifactRef
-	1,  // 16: mono.build.api.API.ListTasks:input_type -> mono.build.api.RequestListTasks
-	3,  // 17: mono.build.api.API.ListRepositories:input_type -> mono.build.api.RequestListRepositories
-	5,  // 18: mono.build.api.API.SaveRepository:input_type -> mono.build.api.RequestSaveRepository
-	7,  // 19: mono.build.api.API.DeleteRepository:input_type -> mono.build.api.RequestDeleteRepository
-	9,  // 20: mono.build.api.API.ListJobs:input_type -> mono.build.api.RequestListJobs
-	11, // 21: mono.build.api.API.InvokeJob:input_type -> mono.build.api.RequestInvokeJob
-	13, // 22: mono.build.api.API.ForceStopTask:input_type -> mono.build.api.RequestForceStopTask
-	19, // 23: mono.build.api.API.GetServerInfo:input_type -> mono.build.api.RequestGetServerInfo
-	22, // 24: mono.build.api.API.ListExternalReleaseTriggers:input_type -> mono.build.api.RequestListExternalReleaseTriggers
-	24, // 25: mono.build.api.API.ListGithubEvents:input_type -> mono.build.api.RequestListGithubEvents
-	26, // 26: mono.build.api.API.ListArtifacts:input_type -> mono.build.api.RequestListArtifacts
-	30, // 27: mono.build.api.API.ListContainerImageRepositories:input_type -> mono.build.api.RequestListContainerImageRepositories
-	28, // 28: mono.build.api.API.ListArtifactPublishedRules:input_type -> mono.build.api.RequestListArtifactPublishedRules
-	15, // 29: mono.build.api.API.GetLogs:input_type -> mono.build.api.RequestGetLogs
-	17, // 30: mono.build.api.API.CompleteTask:input_type -> mono.build.api.RequestCompleteTask
-	33, // 31: mono.build.api.API.SyncArtifacts:input_type -> mono.build.api.RequestSyncArtifacts
-	35, // 32: mono.build.api.API.UploadArtifact:input_type -> mono.build.api.RequestUploadArtifact
-	2,  // 33: mono.build.api.API.ListTasks:output_type -> mono.build.api.ResponseListTasks
-	4,  // 34: mono.build.api.API.ListRepositories:output_type -> mono.build.api.ResponseListRepositories
-	6,  // 35: mono.build.api.API.SaveRepository:output_type -> mono.build.api.ResponseSaveRepository
-	8,  // 36: mono.build.api.API.DeleteRepository:output_type -> mono.build.api.ResponseDeleteRepository
-	10, // 37: mono.build.api.API.ListJobs:output_type -> mono.build.api.ResponseListJobs
-	12, // 38: mono.build.api.API.InvokeJob:output_type -> mono.build.api.ResponseInvokeJob
-	14, // 39: mono.build.api.API.ForceStopTask:output_type -> mono.build.api.ResponseForceStopTask
-	20, // 40: mono.build.api.API.GetServerInfo:output_type -> mono.build.api.ResponseGetServerInfo
-	23, // 41: mono.build.api.API.ListExternalReleaseTriggers:output_type -> mono.build.api.ResponseListExternalReleaseTriggers
-	25, // 42: mono.build.api.API.ListGithubEvents:output_type -> mono.build.api.ResponseListGithubEvents
-	27, // 43: mono.build.api.API.ListArtifacts:output_type -> mono.build.api.ResponseListArtifacts
-	31, // 44: mono.build.api.API.ListContainerImageRepositories:output_type -> mono.build.api.ResponseListContainerImageRepositories
-	29, // 45: mono.build.api.API.ListArtifactPublishedRules:output_type -> mono.build.api.ResponseListArtifactPublishedRules
-	16, // 46: mono.build.api.API.GetLogs:output_type -> mono.build.api.ResponseGetLogs
-	18, // 47: mono.build.api.API.CompleteTask:output_type -> mono.build.api.ResponseCompleteTask
-	34, // 48: mono.build.api.API.SyncArtifacts:output_type -> mono.build.api.ResponseSyncArtifacts
-	37, // 49: mono.build.api.API.UploadArtifact:output_type -> mono.build.api.ResponseUploadArtifact
-	33, // [33:50] is the sub-list for method output_type
-	16, // [16:33] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	46, // 7: mono.build.api.ResponseGetServerInfo.commit_time:type_name -> google.protobuf.Timestamp
+	47, // 8: mono.build.api.ResponseListExternalReleaseTriggers.triggers:type_name -> mono.build.model.ExternalReleaseTrigger
+	48, // 9: mono.build.api.ResponseListGithubEvents.events:type_name -> mono.build.model.GithubEvent
+	49, // 10: mono.build.api.ResponseListArtifacts.artifacts:type_name -> mono.build.model.Artifact
+	50, // 11: mono.build.api.ResponseListArtifactPublishedRules.rules:type_name -> mono.build.model.ArtifactPublishedRule
+	0,  // 12: mono.build.api.RequestListArtifactRepositories.type:type_name -> mono.build.api.ArtifactType
+	49, // 13: mono.build.api.ResponseGetLatestArtifact.artifact:type_name -> mono.build.model.Artifact
+	0,  // 14: mono.build.api.ArtifactRef.type:type_name -> mono.build.api.ArtifactType
+	36, // 15: mono.build.api.RequestSyncArtifacts.artifacts:type_name -> mono.build.api.ArtifactRef
+	40, // 16: mono.build.api.RequestUploadArtifact.meta:type_name -> mono.build.api.ArtifactUploadMeta
+	36, // 17: mono.build.api.ArtifactUploadMeta.artifact:type_name -> mono.build.api.ArtifactRef
+	1,  // 18: mono.build.api.API.ListTasks:input_type -> mono.build.api.RequestListTasks
+	3,  // 19: mono.build.api.API.ListRepositories:input_type -> mono.build.api.RequestListRepositories
+	5,  // 20: mono.build.api.API.SaveRepository:input_type -> mono.build.api.RequestSaveRepository
+	7,  // 21: mono.build.api.API.DeleteRepository:input_type -> mono.build.api.RequestDeleteRepository
+	9,  // 22: mono.build.api.API.ListJobs:input_type -> mono.build.api.RequestListJobs
+	11, // 23: mono.build.api.API.InvokeJob:input_type -> mono.build.api.RequestInvokeJob
+	13, // 24: mono.build.api.API.ForceStopTask:input_type -> mono.build.api.RequestForceStopTask
+	19, // 25: mono.build.api.API.GetServerInfo:input_type -> mono.build.api.RequestGetServerInfo
+	22, // 26: mono.build.api.API.ListExternalReleaseTriggers:input_type -> mono.build.api.RequestListExternalReleaseTriggers
+	24, // 27: mono.build.api.API.ListGithubEvents:input_type -> mono.build.api.RequestListGithubEvents
+	26, // 28: mono.build.api.API.ListArtifacts:input_type -> mono.build.api.RequestListArtifacts
+	30, // 29: mono.build.api.API.ListContainerImageRepositories:input_type -> mono.build.api.RequestListContainerImageRepositories
+	32, // 30: mono.build.api.API.ListArtifactRepositories:input_type -> mono.build.api.RequestListArtifactRepositories
+	34, // 31: mono.build.api.API.GetLatestArtifact:input_type -> mono.build.api.RequestGetLatestArtifact
+	28, // 32: mono.build.api.API.ListArtifactPublishedRules:input_type -> mono.build.api.RequestListArtifactPublishedRules
+	15, // 33: mono.build.api.API.GetLogs:input_type -> mono.build.api.RequestGetLogs
+	17, // 34: mono.build.api.API.CompleteTask:input_type -> mono.build.api.RequestCompleteTask
+	37, // 35: mono.build.api.API.SyncArtifacts:input_type -> mono.build.api.RequestSyncArtifacts
+	39, // 36: mono.build.api.API.UploadArtifact:input_type -> mono.build.api.RequestUploadArtifact
+	2,  // 37: mono.build.api.API.ListTasks:output_type -> mono.build.api.ResponseListTasks
+	4,  // 38: mono.build.api.API.ListRepositories:output_type -> mono.build.api.ResponseListRepositories
+	6,  // 39: mono.build.api.API.SaveRepository:output_type -> mono.build.api.ResponseSaveRepository
+	8,  // 40: mono.build.api.API.DeleteRepository:output_type -> mono.build.api.ResponseDeleteRepository
+	10, // 41: mono.build.api.API.ListJobs:output_type -> mono.build.api.ResponseListJobs
+	12, // 42: mono.build.api.API.InvokeJob:output_type -> mono.build.api.ResponseInvokeJob
+	14, // 43: mono.build.api.API.ForceStopTask:output_type -> mono.build.api.ResponseForceStopTask
+	20, // 44: mono.build.api.API.GetServerInfo:output_type -> mono.build.api.ResponseGetServerInfo
+	23, // 45: mono.build.api.API.ListExternalReleaseTriggers:output_type -> mono.build.api.ResponseListExternalReleaseTriggers
+	25, // 46: mono.build.api.API.ListGithubEvents:output_type -> mono.build.api.ResponseListGithubEvents
+	27, // 47: mono.build.api.API.ListArtifacts:output_type -> mono.build.api.ResponseListArtifacts
+	31, // 48: mono.build.api.API.ListContainerImageRepositories:output_type -> mono.build.api.ResponseListContainerImageRepositories
+	33, // 49: mono.build.api.API.ListArtifactRepositories:output_type -> mono.build.api.ResponseListArtifactRepositories
+	35, // 50: mono.build.api.API.GetLatestArtifact:output_type -> mono.build.api.ResponseGetLatestArtifact
+	29, // 51: mono.build.api.API.ListArtifactPublishedRules:output_type -> mono.build.api.ResponseListArtifactPublishedRules
+	16, // 52: mono.build.api.API.GetLogs:output_type -> mono.build.api.ResponseGetLogs
+	18, // 53: mono.build.api.API.CompleteTask:output_type -> mono.build.api.ResponseCompleteTask
+	38, // 54: mono.build.api.API.SyncArtifacts:output_type -> mono.build.api.ResponseSyncArtifacts
+	41, // 55: mono.build.api.API.UploadArtifact:output_type -> mono.build.api.ResponseUploadArtifact
+	37, // [37:56] is the sub-list for method output_type
+	18, // [18:37] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_proto_build_api_api_proto_init() }
@@ -4306,7 +4642,7 @@ func file_proto_build_api_api_proto_init() {
 	if File_proto_build_api_api_proto != nil {
 		return
 	}
-	file_proto_build_api_api_proto_msgTypes[34].OneofWrappers = []any{
+	file_proto_build_api_api_proto_msgTypes[38].OneofWrappers = []any{
 		(*requestUploadArtifact_Meta)(nil),
 		(*requestUploadArtifact_Chunk)(nil),
 	}
@@ -4316,7 +4652,7 @@ func file_proto_build_api_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_build_api_api_proto_rawDesc), len(file_proto_build_api_api_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   38,
+			NumMessages:   42,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

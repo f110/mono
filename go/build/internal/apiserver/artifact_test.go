@@ -16,6 +16,9 @@ import (
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/types"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"go.f110.dev/mono/go/build/api"
 	"go.f110.dev/mono/go/build/internal/database"
 	"go.f110.dev/mono/go/build/internal/database/dao"
@@ -82,6 +85,61 @@ func TestListContainerImageRepositories(t *testing.T) {
 	res, err := s.ListContainerImageRepositories(context.Background(), &api.RequestListContainerImageRepositories{})
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, []string{"repo.center.x.f110.dev/build/build", "repo.center.x.f110.dev/issue/server"}, res.GetRepositories())
+}
+
+func TestListArtifactRepositories(t *testing.T) {
+	t.Run("by type", func(t *testing.T) {
+		t.Parallel()
+		m := daotest.NewArtifact()
+		m.RegisterListUniqRepositoryByType(uint32(database.ArtifactTypeBinary), []*database.Artifact{
+			{Repository: "repo.center.x.f110.dev/codexel/codexel"},
+			{Repository: "repo.center.x.f110.dev/tools/jj-trailer"},
+		}, nil)
+		s := &apiService{dao: dao.Options{Artifact: m}}
+
+		res, err := s.ListArtifactRepositories(context.Background(), api.RequestListArtifactRepositories_builder{Type: new(api.ArtifactType_ARTIFACT_TYPE_BINARY)}.Build())
+		assertion.MustNoError(t, err)
+		assertion.Equal(t, []string{"repo.center.x.f110.dev/codexel/codexel", "repo.center.x.f110.dev/tools/jj-trailer"}, res.GetRepositories())
+	})
+
+	t.Run("without the type is rejected", func(t *testing.T) {
+		t.Parallel()
+		s := &apiService{}
+		_, err := s.ListArtifactRepositories(context.Background(), &api.RequestListArtifactRepositories{})
+		assertion.Error(t, err)
+	})
+}
+
+func TestGetLatestArtifact(t *testing.T) {
+	const repository = "repo.center.x.f110.dev/tools/jj-trailer"
+
+	t.Run("found", func(t *testing.T) {
+		t.Parallel()
+		m := daotest.NewArtifact()
+		m.RegisterListByRepositoryAndReference(repository, "sha256:aaa", []*database.Artifact{{Id: 3, TaskId: 7, Repository: repository, Reference: "sha256:aaa"}}, nil)
+		s := &apiService{dao: dao.Options{Artifact: m}}
+
+		res, err := s.GetLatestArtifact(context.Background(), api.RequestGetLatestArtifact_builder{Repository: new(repository), Reference: new("sha256:aaa")}.Build())
+		assertion.MustNoError(t, err)
+		assertion.Equal(t, int32(7), res.GetArtifact().GetTaskId())
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		t.Parallel()
+		m := daotest.NewArtifact()
+		m.RegisterListByRepositoryAndReference(repository, "sha256:aaa", nil, nil)
+		s := &apiService{dao: dao.Options{Artifact: m}}
+
+		_, err := s.GetLatestArtifact(context.Background(), api.RequestGetLatestArtifact_builder{Repository: new(repository), Reference: new("sha256:aaa")}.Build())
+		assertion.Equal(t, codes.NotFound, status.Code(err))
+	})
+
+	t.Run("without the reference is rejected", func(t *testing.T) {
+		t.Parallel()
+		s := &apiService{}
+		_, err := s.GetLatestArtifact(context.Background(), api.RequestGetLatestArtifact_builder{Repository: new(repository)}.Build())
+		assertion.Equal(t, codes.InvalidArgument, status.Code(err))
+	})
 }
 
 func artifactRef(t api.ArtifactType, hash string) *api.ArtifactRef {
