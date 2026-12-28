@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,10 +23,21 @@ import (
 type fakeAPIClient struct {
 	api.APIClient
 	serverInfo *api.ResponseGetServerInfo
+	tasks      []*model.Task
 }
 
 func (f *fakeAPIClient) GetServerInfo(_ context.Context, _ *api.RequestGetServerInfo, _ ...grpc.CallOption) (*api.ResponseGetServerInfo, error) {
 	return f.serverInfo, nil
+}
+
+func (f *fakeAPIClient) ListTasks(_ context.Context, req *api.RequestListTasks, _ ...grpc.CallOption) (*api.ResponseListTasks, error) {
+	var tasks []*model.Task
+	for _, v := range f.tasks {
+		if slices.Contains(req.GetIds(), v.GetId()) {
+			tasks = append(tasks, v)
+		}
+	}
+	return api.ResponseListTasks_builder{Tasks: tasks}.Build(), nil
 }
 
 func TestBFF_GetServerInfo(t *testing.T) {
@@ -49,6 +61,35 @@ func TestBFF_GetServerInfo(t *testing.T) {
 		assertion.Equal(t, res.Msg.GetCommitSha(), "")
 		assertion.False(t, res.Msg.HasCommitTime())
 	})
+}
+
+func TestBFF_GetLogs(t *testing.T) {
+	logStorage := storage.NewMock()
+	logStorage.AddTree("task/1.log", []byte("INFO: start\nINFO: done\n"))
+	logStorage.AddTree("task/2.log", []byte("INFO: start\nERROR: \xfffoo.go\n"))
+	b := &BFF{
+		apiClient: &fakeAPIClient{tasks: []*model.Task{
+			model.Task_builder{Id: new(int32(1)), LogFile: new("task/1.log")}.Build(),
+			model.Task_builder{Id: new(int32(2)), LogFile: new("task/2.log")}.Build(),
+		}},
+		logStorage: logStorage,
+	}
+
+	cases := []struct {
+		Name   string
+		TaskID int32
+		Want   string
+	}{
+		{Name: "valid UTF-8", TaskID: 1, Want: "INFO: start\nINFO: done\n"},
+		{Name: "the log contains invalid UTF-8", TaskID: 2, Want: "INFO: start\nERROR: \uFFFDfoo.go\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			res, err := b.GetLogs(context.Background(), connect.NewRequest(RequestGetLogs_builder{TaskId: new(tc.TaskID)}.Build()))
+			assertion.MustNoError(t, err)
+			assertion.Equal(t, res.Msg.GetBody(), tc.Want)
+		})
+	}
 }
 
 func TestNewBFF(t *testing.T) {

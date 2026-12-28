@@ -40,14 +40,14 @@ type BFF struct {
 
 	apiClient     api.APIClient
 	gitDataClient gitapi.GitDataClient
-	s3            *storage.S3
+	logStorage    apiserver.LogStorage
 }
 
 func NewBFF(addr string, grpcConn *grpc.ClientConn, apiClient api.APIClient, gitDataClient gitapi.GitDataClient, bucket string, s3Opt storage.S3Options, assetsDir string) *BFF {
 	b := &BFF{
 		apiClient:     apiClient,
 		gitDataClient: gitDataClient,
-		s3:            storage.NewS3(bucket, s3Opt),
+		logStorage:    storage.NewS3(bucket, s3Opt),
 	}
 	mux := http.NewServeMux()
 	mux.Handle(NewBFFHandler(b, connect.WithInterceptors(newAccessLogInterceptor())))
@@ -209,11 +209,11 @@ func (b *BFF) GetLogs(ctx context.Context, req *connect.Request[RequestGetLogs])
 	if len(tasks.GetTasks()) != 1 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, xerrors.New("invalid task id"))
 	}
-	body, err := apiserver.ReadLog(ctx, b.s3, tasks.GetTasks()[0].GetLogFile(), nil)
+	body, err := apiserver.ReadLog(ctx, b.logStorage, tasks.GetTasks()[0].GetLogFile(), nil)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(ResponseGetLogs_builder{Body: new(body)}.Build()), nil
+	return connect.NewResponse(ResponseGetLogs_builder{Body: new(strings.ToValidUTF8(body, "\uFFFD"))}.Build()), nil
 }
 
 func (b *BFF) GetServerInfo(ctx context.Context, _ *connect.Request[RequestGetServerInfo]) (*connect.Response[ResponseGetServerInfo], error) {
