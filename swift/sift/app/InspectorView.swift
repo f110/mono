@@ -72,18 +72,7 @@ struct InspectorView: View {
             .accessibilityIdentifier("label")
         }
         Section("キーワード") {
-            KeywordField(model: model, loadCount: model.loadCount)
-            LabeledContent("追加") {
-                let choices = model.keywords.filter { !model.commonValues.keywords.contains($0) }
-                Menu("選択") {
-                    ForEach(choices, id: \.self) { keyword in
-                        Button(Format.title(ofKeyword: keyword)) { model.edit(SidecarEdit(addedKeywords: [keyword])) }
-                    }
-                }
-                .fixedSize()
-                .disabled(choices.isEmpty)
-                .accessibilityIdentifier("choose-keyword")
-            }
+            KeywordField(model: model) { submissionCount += 1 }
         }
     }
 

@@ -327,9 +327,9 @@ final class SearchTest: ScenarioTestCase {
             XCTAssertTrue(driver.model.query.isEmpty, name)
             try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
         }
-        try driver.chooseFromContextMenu("「旅行」で絞り込む", ofKeyword: "旅行")
+        try driver.chooseFromContextMenu("「旅行」で絞り込む", of: "keyword-旅行")
         try driver.waitForNames(["wide.NEF"])
-        try driver.chooseFromContextMenu("「旅行」の絞り込みを解除", ofKeyword: "旅行")
+        try driver.chooseFromContextMenu("「旅行」の絞り込みを解除", of: "keyword-旅行")
         try driver.waitForNames(["tele.NEF", "wide.NEF", "night.JPG", "old.JPG"])
         XCTAssertNil(driver.element("filter-名前"))
     }

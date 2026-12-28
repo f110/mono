@@ -47,7 +47,7 @@ final class EditTest: ScenarioTestCase {
         try driver.menu("編集", "すべてを選択")
         try driver.wait("all photos are not selected") { driver.model.selectedPhotos.count == 4 }
         try driver.choose("ブルー", from: "label")
-        try driver.addKeyword("旅行|京都")
+        try driver.input("旅行|京都", to: "add-keyword")
         for path in ["trip/wide.NEF", "trip/tele.NEF", "home/night.JPG", "home/old.JPG"] {
             try driver.wait("the sidecar of \(path) is not written") {
                 let values = try? sidecar(path)
@@ -55,7 +55,7 @@ final class EditTest: ScenarioTestCase {
             }
         }
         try driver.wait("the keyword is not shown") { driver.keywords == ["旅行 › 京都"] }
-        try driver.chooseFromContextMenu("削除", ofKeyword: "旅行 › 京都")
+        try driver.chooseFromContextMenu("削除", of: "keyword-旅行|京都")
         try driver.wait("the keyword is not removed") { (try? sidecar("home/old.JPG").keywords) == [] }
     }
 
@@ -91,52 +91,155 @@ final class EditTest: ScenarioTestCase {
     func testKeywordIsChosenFromLibrary() throws {
         try launch()
         try select("wide.NEF")
-        try driver.addKeyword("旅行|京都")
+        try driver.input("旅行|京都", to: "add-keyword")
         try driver.wait("the keyword is not written") { (try? sidecar("trip/wide.NEF").hierarchicalKeywords) == ["旅行|京都"] }
-        try driver.addKeyword("夜景")
+        try driver.input("夜景", to: "add-keyword")
         try driver.wait("the keyword is not added") { driver.model.commonValues.keywords == ["旅行|京都", "夜景"] }
         // The keywords of the photos which don't match the query can be chosen too.
         try driver.input("old", to: "search")
         try driver.waitForNames(["old.JPG"])
         try select("old.JPG")
-        XCTAssertEqual(try driver.menuTitles(of: "choose-keyword"), ["旅行 › 京都", "夜景"].sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        try driver.wait("the tokens of the previous photo remain") { driver.keywords == [] }
+        XCTAssertNil(driver.suggestionWindow)
+        try driver.click("add-keyword")
+        let titles = ["旅行 › 京都", "夜景"].sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        try driver.wait("the keywords are not listed") { driver.suggestions == titles }
         driver.attachScreenshot("keyword")
-        try driver.choose("旅行 › 京都", from: "choose-keyword")
+        try driver.clickSuggestion("旅行 › 京都")
         try driver.wait("the chosen keyword is not written") { (try? sidecar("home/old.JPG").hierarchicalKeywords) == ["旅行|京都"] }
         try driver.wait("the keyword is not shown") { driver.keywords == ["旅行 › 京都"] }
-        XCTAssertEqual(try driver.menuTitles(of: "choose-keyword"), ["夜景"])
+        try driver.wait("the text remains") { driver.element("add-keyword")?.value ?? "" == "" }
+
+        // The list is narrowed by a part of the title, and the item is chosen by the keyboard.
+        try select("old.JPG")
+        driver.model.edit(SidecarEdit(removedKeywords: ["旅行|京都"]))
+        try driver.wait("the keyword is not removed") { driver.keywords == [] }
+        try driver.input("京", to: "add-keyword", submits: false)
+        try driver.wait("the keywords are not narrowed") { driver.suggestions == ["旅行 › 京都"] }
+        driver.arrow(NSDownArrowFunctionKey, code: 125)
+        driver.key("\r", code: 36)
+        try driver.wait("the keyword chosen by the keyboard is not written") { (try? sidecar("home/old.JPG").hierarchicalKeywords) == ["旅行|京都"] }
+        try driver.wait("the keyword chosen by the keyboard is not shown") { driver.keywords == ["旅行 › 京都"] }
     }
 
     func testKeywordsAreEditedAsTokens() throws {
         try launch()
         try select("wide.NEF")
-        try driver.addKeyword("旅行|京都")
-        try driver.typeKeyword("夜景,")
-        try driver.wait("the keywords are not written") { Set((try? sidecar("trip/wide.NEF").allKeywords) ?? []) == ["旅行|京都", "夜景"] }
-        try driver.wait("the tokens are not shown") { driver.keywords == ["旅行 › 京都", "夜景"] }
-        driver.attachScreenshot("tokens")
+        try driver.input("旅行|京都", to: "add-keyword")
+        let editor = try XCTUnwrap(driver.window.firstResponder as? NSTextView)
+        editor.insertText("夜景,", replacementRange: editor.selectedRange())
+        func waitForKeywords(_ keywords: [String], line: UInt = #line) throws {
+            try driver.wait("\(keywords) are not written", line: line) { Set((try? sidecar("trip/wide.NEF").allKeywords) ?? []) == Set(keywords) }
+            let titles = keywords.map { $0.replacingOccurrences(of: "|", with: " › ") }
+            try driver.wait("\(titles) are not shown", line: line) { driver.keywords == titles }
+        }
+        try waitForKeywords(["旅行|京都", "夜景"])
+        XCTAssertEqual(driver.element("add-keyword")?.value ?? "", "")
 
-        let token = driver.window.convertFromScreen(try XCTUnwrap(driver.element("keywords")?.children.first { $0.value == "夜景" }).frame)
-        driver.click(NSPoint(x: token.midX, y: token.midY))
+        try driver.click("keyword-夜景")
+        driver.pump(0.3)
+        driver.attachScreenshot("tokens")
         driver.key("\u{7f}", code: 51)
-        try driver.wait("the keyword is not removed") { (try? sidecar("trip/wide.NEF").allKeywords) == ["旅行|京都"] }
-        try driver.wait("the token is not removed") { driver.keywords == ["旅行 › 京都"] }
+        try waitForKeywords(["旅行|京都"])
         driver.key("z", modifiers: .command)
-        try driver.wait("the keyword is not restored") { Set((try? sidecar("trip/wide.NEF").allKeywords) ?? []) == ["旅行|京都", "夜景"] }
-        try driver.wait("the token is not restored") { driver.keywords == ["旅行 › 京都", "夜景"] }
+        try waitForKeywords(["旅行|京都", "夜景"])
+        try driver.menu("編集", "やり直す")
+        try waitForKeywords(["旅行|京都"])
+        driver.key("z", modifiers: .command)
+        try waitForKeywords(["旅行|京都", "夜景"])
+
+        // The last token is selected before it is removed.
+        try driver.click("add-keyword")
+        driver.key("\u{7f}", code: 51)
+        driver.pump(0.5)
+        try waitForKeywords(["旅行|京都", "夜景"])
+        driver.key("\u{7f}", code: 51)
+        try waitForKeywords(["旅行|京都"])
+
+        try driver.click("remove-keyword-旅行|京都")
+        try waitForKeywords([])
     }
 
-    func testKeywordIsCompleted() throws {
+    /// The keys belong to the input method until the text is confirmed.
+    func testKeywordIsInputByInputMethod() throws {
         try launch()
         try select("wide.NEF")
-        try driver.addKeyword("旅行|京都")
-        try driver.wait("the keyword is not written") { driver.model.keywords == ["旅行|京都"] }
-        for (name, path, text) in [("old.JPG", "home/old.JPG", "旅行"), ("tele.NEF", "trip/tele.NEF", "京都")] {
+        try driver.input("夜景", to: "add-keyword")
+        try driver.wait("the keyword is not shown") { driver.keywords == ["夜景"] }
+        try driver.click("add-keyword")
+        let editor = try XCTUnwrap(driver.window.firstResponder as? NSTextView)
+        editor.setMarkedText("うみ", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        driver.pump(0.3)
+        driver.key("\u{7f}", code: 51)
+        driver.pump(0.3)
+        XCTAssertTrue(driver.window.firstResponder === editor, "the token is selected while the text is being converted")
+        XCTAssertEqual(driver.keywords, ["夜景"])
+        XCTAssertEqual(editor.string, "う")
+        editor.insertText("海", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+        driver.key("\r", code: 36)
+        try driver.wait("the keyword is not written") { Set((try? sidecar("trip/wide.NEF").allKeywords) ?? []) == ["夜景", "海"] }
+        try driver.wait("the keyword is not shown") { Set(driver.keywords) == ["夜景", "海"] }
+    }
+
+    /// The deletion of the text doesn't continue to the tokens, and the tokens are removed one by one.
+    func testKeywordsAreKeptWhileDeleteKeyIsHeld() throws {
+        try launch()
+        try select("wide.NEF")
+        let keywords = ["海", "山", "川"]
+        driver.model.edit(SidecarEdit(addedKeywords: keywords))
+        try driver.wait("the tokens are not shown") { driver.keywords == keywords }
+        try driver.input("xy", to: "add-keyword", submits: false)
+        driver.key("\u{7f}", code: 51, repeatCount: 8)
+        XCTAssertEqual(driver.element("add-keyword")?.value ?? "", "")
+        driver.pump(0.5)
+        XCTAssertEqual(driver.keywords, keywords)
+
+        // The first press selects the last token.
+        driver.key("\u{7f}", code: 51, repeatCount: 8)
+        driver.pump(0.5)
+        XCTAssertEqual(driver.keywords, keywords)
+        driver.key("\u{7f}", code: 51, repeatCount: 8)
+        try driver.wait("the token is not removed") { driver.keywords == ["海", "山"] }
+        driver.pump(0.5)
+        XCTAssertEqual(driver.keywords, ["海", "山"])
+        driver.key(String(UnicodeScalar(NSDeleteFunctionKey)!), code: 117, modifiers: .function)
+        try driver.wait("the token is not removed by the forward delete key") { driver.keywords == ["海"] }
+    }
+
+    /// The other tools may write the keywords with the comma.
+    func testKeywordWithCommaIsChosen() throws {
+        try launch()
+        try select("wide.NEF")
+        driver.model.edit(SidecarEdit(addedKeywords: ["Tokyo, Japan"]))
+        try driver.wait("the keyword is not loaded") { driver.model.keywords == ["Tokyo, Japan"] }
+        for (name, path) in [("old.JPG", "home/old.JPG"), ("tele.NEF", "trip/tele.NEF")] {
             try select(name)
             try driver.wait("the tokens of the previous photo remain") { driver.keywords == [] }
-            try driver.completeKeyword(text)
-            try driver.wait("the completion of \(text) is not written") { (try? sidecar(path).hierarchicalKeywords) == ["旅行|京都"] }
-            try driver.wait("the token is not shown") { driver.keywords == ["旅行 › 京都"] }
+            try driver.input("tokyo", to: "add-keyword", submits: false)
+            if name == "old.JPG" {
+                try driver.clickSuggestion("Tokyo, Japan")
+            } else {
+                try driver.wait("the keyword is not suggested") { driver.suggestions == ["Tokyo, Japan"] }
+                driver.arrow(NSDownArrowFunctionKey, code: 125)
+                driver.key("\r", code: 36)
+            }
+            try driver.wait("the keyword is not shown") { !driver.keywords.isEmpty }
+            driver.pump(0.3)
+            XCTAssertEqual(driver.keywords, ["Tokyo, Japan"])
+            XCTAssertEqual(try sidecar(path).allKeywords, ["Tokyo, Japan"])
+        }
+    }
+
+    func testKeywordIsSuggestedByHierarchy() throws {
+        try launch()
+        try select("wide.NEF")
+        driver.model.edit(SidecarEdit(addedKeywords: ["旅行|京都", "夜景"]))
+        try driver.wait("the keywords are not loaded") { driver.model.keywords.count == 2 }
+        try select("old.JPG")
+        try driver.wait("the tokens of the previous photo remain") { driver.keywords == [] }
+        for text in ["旅行|", "旅行|京", "旅行 › 京"] {
+            try driver.input(text, to: "add-keyword", submits: false)
+            try driver.wait("the keyword is not suggested by \(text)", timeout: 5) { driver.suggestions == ["旅行 › 京都"] }
         }
     }
 
@@ -148,9 +251,9 @@ final class EditTest: ScenarioTestCase {
         }
         driver.click(try driver.position(of: "wide.NEF"), modifiers: .command)
         try driver.wait("the common keyword is not shown") { driver.model.selection.count == 2 && driver.keywords == ["共通"] }
-        try driver.addKeyword("夜景")
+        try driver.input("夜景", to: "add-keyword")
         try driver.wait("the keyword is not shown") { driver.keywords == ["共通", "夜景"] }
-        try driver.chooseFromContextMenu("削除", ofKeyword: "共通")
+        try driver.chooseFromContextMenu("削除", of: "keyword-共通")
         for (path, keyword) in [("trip/wide.NEF", "海"), ("home/old.JPG", "山")] {
             try driver.wait("the keywords of \(path) are not correct") { Set((try? sidecar(path).allKeywords) ?? []) == [keyword, "夜景"] }
         }
@@ -160,17 +263,15 @@ final class EditTest: ScenarioTestCase {
         try launch()
         try select("wide.NEF")
         let height = try driver.find("keywords").frame.height
-        let keywords = (1...6).map { "長いキーワードその\($0)" }
+        let keywords = (1...6).map { "長いキーワードその\($0)" } + [String(repeating: "とても長いキーワード", count: 6)]
         driver.model.edit(SidecarEdit(addedKeywords: keywords))
         try driver.wait("the tokens are not shown") { driver.keywords == keywords }
         driver.pump(0.3)
         driver.attachScreenshot("wrapped tokens")
         let field = try driver.find("keywords")
         XCTAssertGreaterThan(field.frame.height, height * 2)
-        // The frame of the token is larger than the drawn one by a point.
-        let frame = field.frame.insetBy(dx: -1, dy: -1)
-        for token in field.children {
-            XCTAssertTrue(frame.contains(token.frame), "\(token.value ?? "") is not in the field")
+        for element in field.children {
+            XCTAssertTrue(field.frame.insetBy(dx: -1, dy: -1).contains(element.frame), "\(element.identifier ?? "") is not in the field")
         }
     }
 
@@ -178,12 +279,13 @@ final class EditTest: ScenarioTestCase {
     func testKeywordWithoutChangeIsNotShown() throws {
         try launch()
         try select("wide.NEF")
-        try driver.addKeyword("旅行|京都")
+        try driver.input("旅行|京都", to: "add-keyword")
         try driver.wait("the keyword is not shown") { driver.keywords == ["旅行 › 京都"] }
         for text in ["京都", "旅行|京都"] {
-            try driver.addKeyword(text)
+            try driver.input(text, to: "add-keyword")
             driver.pump(0.5)
-            try driver.wait("\(text) remains") { driver.keywords == ["旅行 › 京都"] }
+            XCTAssertEqual(driver.keywords, ["旅行 › 京都"])
+            XCTAssertEqual(driver.element("add-keyword")?.value ?? "", "")
         }
     }
 
@@ -199,6 +301,20 @@ final class EditTest: ScenarioTestCase {
         }
         try driver.wait("the keywords are not loaded") { !driver.model.keywords.isEmpty }
         XCTAssertEqual(Set((0..<500).map { "common \($0)" } + ["rare"]).subtracting(driver.model.keywords), [])
+
+        try driver.wait("the photos are not shown") { driver.model.ids.count == 2 }
+        driver.model.selection = [2]
+        try driver.wait("the keywords are not shown") { driver.keywords.count == 500 }
+        driver.model.edit(SidecarEdit(removedKeywords: (0..<500).map { "common \($0)" }))
+        try driver.wait("the keywords are not removed") { driver.keywords.isEmpty }
+        try driver.click("add-keyword")
+        try driver.wait("the keywords are not listed") { driver.suggestionWindow != nil }
+        let list = try XCTUnwrap(driver.suggestionWindow)
+        driver.attachScreenshot("many keywords", window: list)
+        XCTAssertLessThanOrEqual(list.frame.height, try XCTUnwrap(driver.window.screen).visibleFrame.height)
+        try driver.input("RARE", to: "add-keyword", submits: false)
+        try driver.clickSuggestion("rare")
+        try driver.wait("the keyword is not shown") { driver.keywords == ["rare"] }
     }
 
     /// The inspector only has the details of some of the photos.
@@ -232,8 +348,8 @@ final class EditTest: ScenarioTestCase {
         try driver.menu("編集", "すべてを選択")
         try driver.press("rating-3")
         try driver.choose("ブルー", from: "label")
-        try driver.addKeyword("海")
-        try driver.addKeyword("旅行|京都")
+        try driver.input("海", to: "add-keyword")
+        try driver.input("旅行|京都", to: "add-keyword")
         try driver.input("点数", to: "tag-name")
         try driver.input("80", to: "tag-value")
         let library = driver.model.library
