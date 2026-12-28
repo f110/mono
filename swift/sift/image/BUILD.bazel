@@ -4,17 +4,22 @@ load("//build/rules/swift:def.bzl", "swift_test")
 # The table of the lenses is maintained by ExifTool. Update the version of the archive to support new lenses.
 genrule(
     name = "gen_lens_table",
-    srcs = ["@exiftool_nikon//file"],
+    srcs = [
+        "@exiftool_nikon//file",
+        "@exiftool_pentax//file",
+    ],
     outs = ["LensTable.swift"],
     cmd = """awk '
         BEGIN { print "let lensTableText = #\\"\\"\\""; quote = sprintf("%c", 39) }
         /^%nikonLensIDs = \\(/ { mount = "F"; next }
         /^%Image::ExifTool::Nikon::LensData0800 = \\(/ { z = 1 }
         z && /Name => .LensID.,/ { mount = "Z"; next }
+        /^%pentaxLensTypes = \\(/ { mount = "Pentax"; next }
         /^\\);/ || (mount == "Z" && /^        },/) { mount = ""; next }
         mount == "" || /^ *#/ { next }
         mount == "F" && $$0 !~ "^ *" quote "[0-9A-F][0-9A-F] " { next }
         mount == "Z" && $$0 !~ "^ *[0-9]+ => " quote { next }
+        mount == "Pentax" && $$0 !~ "^ *" quote "[0-9]+ [0-9.]+" quote " => " { next }
         {
             split($$0, columns, " => ")
             id = columns[1]
@@ -25,7 +30,7 @@ genrule(
             print (mount == "Z" ? "Z:" : "") id "\\t" name
         }
         END { print "\\"\\"\\"#" }
-    ' $< > $@""",
+    ' $(SRCS) > $@""",
 )
 
 swift_library(

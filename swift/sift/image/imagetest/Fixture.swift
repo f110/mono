@@ -35,6 +35,8 @@ public struct PhotoFixture: Sendable {
     /// The first 7 bytes of the identifier of the lens of F mount.
     public var fLensID: [UInt8] = []
     public var lensType: UInt8 = 0
+    /// The 2 bytes which identify the lens of GR. The maker note is the format of GR when it is set.
+    public var grLensID: [UInt8] = []
     public var nikonColorSpace: UInt16 = 1
     /// The content of the raw data. The photos which have the same seed are the same image.
     public var seed: UInt8 = 1
@@ -45,7 +47,7 @@ public struct PhotoFixture: Sendable {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         switch ImageKind(pathExtension: url.pathExtension) {
         case .raw: try nef().write(to: url)
-        case .jpeg: try encoded(.jpeg).write(to: url)
+        case .jpeg: try (grLensID.isEmpty ? encoded(.jpeg) : jpegWithMakerNote()).write(to: url)
         case .heif: try encoded(.heic).write(to: url)
         case nil: throw CocoaError(.fileWriteUnsupportedScheme)
         }
@@ -99,6 +101,16 @@ public struct PhotoFixture: Sendable {
         return try encode(image(width: width, height: height), type: type, properties: properties)
     }
 
+    /// Builds the segment of EXIF because ImageIO doesn't write the maker note.
+    public func jpegWithMakerNote() throws -> Data {
+        var tiff = TIFFWriter()
+        let main = tiff.directory(metadataEntries(&tiff))
+        let exif = Data("Exif\0\0".utf8) + tiff.finish(first: main)
+        let length = exif.count + 2
+        let jpeg = try encode(image(width: width, height: height), type: .jpeg, properties: [:])
+        return jpeg.prefix(2) + Data([0xff, 0xe1, UInt8(length >> 8), UInt8(length & 0xff)]) + exif + jpeg.dropFirst(2)
+    }
+
     /// Builds the TIFF structure which has the same layout as NEF. The raw data can't be developed.
     public func nef() throws -> Data {
         var tiff = TIFFWriter()
@@ -115,6 +127,18 @@ public struct PhotoFixture: Sendable {
             .init(0x0115, short: [1]), .init(0x0116, long: [height]), .init(0x0117, long: [raw.count]),
         ])
 
+        let main: [TIFFWriter.Entry] = [
+            .init(0x00fe, long: [1]), .init(0x0100, long: [160]), .init(0x0101, long: [120]), .init(0x0102, short: [8, 8, 8]),
+            .init(0x0103, short: [6]), .init(0x0106, short: [6]), .init(0x0201, long: [tiff.append(small)]), .init(0x0202, long: [small.count]),
+            .init(0x014a, long: [previewIFD, rawIFD]),
+        ]
+        let metadata = metadataEntries(&tiff)
+        let mainIFD = tiff.directory(main + metadata)
+        return tiff.finish(first: mainIFD)
+    }
+
+    /// The entries of the main directory. The directories of EXIF and GPS are appended to the structure.
+    private func metadataEntries(_ tiff: inout TIFFWriter) -> [TIFFWriter.Entry] {
         var exif: [TIFFWriter.Entry] = [
             .init(0x829a, rational: [shutterSpeed]), .init(0x829d, rational: [aperture]), .init(0x8827, short: [min(iso, 65535)]),
             .init(0x920a, rational: [focalLength]), .init(0x927c, undefined: makerNote()),
@@ -125,19 +149,14 @@ public struct PhotoFixture: Sendable {
         if let fraction { exif.append(.init(0x9291, ascii: fraction)) }
         if let focalLength35mm { exif.append(.init(0xa405, short: [focalLength35mm])) }
         if let lensModel { exif.append(.init(0xa434, ascii: lensModel)) }
-        let exifIFD = tiff.directory(exif)
-
-        var main: [TIFFWriter.Entry] = [
-            .init(0x00fe, long: [1]), .init(0x0100, long: [160]), .init(0x0101, long: [120]), .init(0x0102, short: [8, 8, 8]),
-            .init(0x0103, short: [6]), .init(0x0106, short: [6]), .init(0x010f, ascii: "NIKON CORPORATION"), .init(0x0110, ascii: model),
-            .init(0x0112, short: [orientation]), .init(0x0201, long: [tiff.append(small)]), .init(0x0202, long: [small.count]),
-            .init(0x014a, long: [previewIFD, rawIFD]), .init(0x8769, long: [exifIFD]),
+        var entries: [TIFFWriter.Entry] = [
+            .init(0x010f, ascii: "NIKON CORPORATION"), .init(0x0110, ascii: model), .init(0x0112, short: [orientation]),
+            .init(0x8769, long: [tiff.directory(exif)]),
         ]
         if coordinate != nil || direction != nil {
-            main.append(.init(0x8825, long: [tiff.directory(gpsEntries())]))
+            entries.append(.init(0x8825, long: [tiff.directory(gpsEntries())]))
         }
-        let mainIFD = tiff.directory(main)
-        return tiff.finish(first: mainIFD)
+        return entries
     }
 
     private func gpsEntries() -> [TIFFWriter.Entry] {
@@ -167,6 +186,12 @@ public struct PhotoFixture: Sendable {
     }
 
     private func makerNote() -> Data {
+        if !grLensID.isEmpty {
+            // The value is inline, so that the directory begins just after the header.
+            var tiff = TIFFWriter()
+            let directory = tiff.directory([.init(0x003f, byte: grLensID + [0, 0])])
+            return Data("RICOH\0II".utf8) + tiff.finish(first: directory).dropFirst(8)
+        }
         var lensData = Data("0800".utf8) + Data(count: 0x60)
         for (index, byte) in fLensID.enumerated() {
             lensData[0x0d + index] = byte

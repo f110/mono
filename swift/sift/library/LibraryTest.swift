@@ -71,6 +71,17 @@ final class LibraryTest: XCTestCase {
         XCTAssertNil(photos[1].place)
     }
 
+    func testLensOfGR() async throws {
+        try fixture.write("R0000001.JPG") {
+            $0.model = "RICOH GR IIIx"
+            $0.grLensID = [31, 4]
+        }
+        try await addDisk()
+        let photo = try photo("R0000001.JPG")
+        XCTAssertEqual(photo.lensID, "31 4")
+        XCTAssertEqual(photo.lens, "26.1mm F2.8")
+    }
+
     func testProgress() async throws {
         // It is larger than the batch of the background work.
         let count = 70

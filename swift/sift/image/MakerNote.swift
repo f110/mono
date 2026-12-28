@@ -15,14 +15,15 @@ public struct MakerNote: Equatable, Sendable {
 
     public var serialNumber: String?
     public var shutterCount: Int?
-    /// "Z:<number>" for the lenses of Z mount, or the 8 bytes in hexadecimal which identify the lens of F mount.
+    /// "Z:<number>" for the lenses of Z mount, or the 8 bytes in hexadecimal which identify the lens of F mount,
+    /// or "<series> <model>" in decimal for the lenses of GR.
     public var lensID: String?
     public var lensName: String?
     public var colorSpace: ColorSpace?
     /// Size of the image without the margin of the sensor.
     public var cropSize: Size?
 
-    private enum Tag {
+    private enum NikonTag {
         static let serialNumber: UInt16 = 0x001d
         static let colorSpace: UInt16 = 0x001e
         static let cropArea: UInt16 = 0x0045
@@ -31,20 +32,45 @@ public struct MakerNote: Equatable, Sendable {
         static let shutterCount: UInt16 = 0x00a7
     }
 
-    /// Parses the maker note which begins at the offset. Returns nil when it is not the format of Nikon.
+    /// The tags of GR are common to Pentax.
+    private enum PentaxTag {
+        static let lens: UInt16 = 0x003f
+    }
+
+    /// Parses the maker note which begins at the offset. Returns nil when it is not the format of Nikon or GR.
     init?(_ source: any ByteSource, offset: Int, model: String) throws {
-        guard let header = try ignoringFormatError({ try source.read(at: offset, count: 10) }), header.ascii(0, 5) == "Nikon", header.uint8(6) == 2,
-            let directory = try ignoringFormatError({ try TIFF(source, base: offset + 10).directories().first })
-        else { return nil }
-        serialNumber = directory[Tag.serialNumber]?.string
-        shutterCount = directory[Tag.shutterCount]?.integer
-        colorSpace = directory[Tag.colorSpace]?.integer.flatMap(ColorSpace.init)
-        if let area = directory[Tag.cropArea]?.integers, area.count == 4, area[2] > 0, area[3] > 0 {
+        guard let header = try ignoringFormatError({ try source.read(at: offset, count: 10) }) else { return nil }
+        if header.ascii(0, 5) == "Nikon", header.uint8(6) == 2 {
+            guard let directory = try ignoringFormatError({ try TIFF(source, base: offset + 10).directories().first }) else { return nil }
+            self.init(nikon: directory, model: model)
+        } else if header.ascii(0, 6) == "RICOH\0" {
+            let byteOrder = header.ascii(6, 2)
+            guard let directory = try ignoringFormatError({
+                try TIFF(source, base: offset, byteOrder: byteOrder, firstDirectory: 8).directories().first
+            })
+            else { return nil }
+            self.init(gr: directory)
+        } else {
+            return nil
+        }
+    }
+
+    private init(nikon directory: TIFF.Directory, model: String) {
+        serialNumber = directory[NikonTag.serialNumber]?.string
+        shutterCount = directory[NikonTag.shutterCount]?.integer
+        colorSpace = directory[NikonTag.colorSpace]?.integer.flatMap(ColorSpace.init)
+        if let area = directory[NikonTag.cropArea]?.integers, area.count == 4, area[2] > 0, area[3] > 0 {
             cropSize = Size(width: area[2], height: area[3])
         }
-        guard let lensData = directory[Tag.lensData]?.data, lensData.count > 4 else { return }
-        let lensType = UInt8(truncatingIfNeeded: directory[Tag.lensType]?.integer ?? 0)
+        guard let lensData = directory[NikonTag.lensData]?.data, lensData.count > 4 else { return }
+        let lensType = UInt8(truncatingIfNeeded: directory[NikonTag.lensType]?.integer ?? 0)
         lensID = lensID(from: lensData, lensType: lensType, model: model)
+        lensName = lensID.flatMap(LensTable.name)
+    }
+
+    private init(gr directory: TIFF.Directory) {
+        guard let lens = directory[PentaxTag.lens]?.data, lens.count >= 2 else { return }
+        lensID = "\(lens.uint8(0)) \(lens.uint8(1))"
         lensName = lensID.flatMap(LensTable.name)
     }
 

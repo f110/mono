@@ -97,7 +97,7 @@ enum Stage: Int, CaseIterable {
 /// The cache of the metadata. It is always possible to rebuild it from the files.
 public final class Catalog: @unchecked Sendable {
     /// Increment this version when the schema or the way to read the metadata changes. The catalog is rebuilt instead of the migration.
-    private static let version = 1
+    private static let version = 2
 
     private static let schema = """
         CREATE TABLE photos (

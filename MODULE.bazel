@@ -295,6 +295,13 @@ http_file(
 )
 
 http_file(
+    name = "exiftool_pentax",
+    downloaded_file_path = "Pentax.pm",
+    sha256 = "c9c4da22290752eb67979485352b850bed6e338ff0a9a1b316734f72bb976d9b",
+    urls = ["https://raw.githubusercontent.com/exiftool/exiftool/13.71/lib/Image/ExifTool/Pentax.pm"],
+)
+
+http_file(
     name = "japanese_addresses",
     downloaded_file_path = "japanese_addresses.csv",
     sha256 = "e97dc0e334dd96cf5d6017a10e5c54fd44f143551528d1fcff7373bcfe1fb88f",

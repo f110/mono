@@ -65,15 +65,27 @@ struct TIFF {
     /// Reads the header at the base. All offsets in the structure are relative to the base.
     init(_ source: any ByteSource, base: Int = 0) throws {
         let header = try source.read(at: base, count: 8)
-        switch header.ascii(0, 2) {
-        case "MM": bigEndian = true
-        case "II": bigEndian = false
-        default: throw ImageFormatError("not TIFF")
-        }
+        bigEndian = try Self.isBigEndian(header.ascii(0, 2))
         guard header.uint16(2, bigEndian: bigEndian) == 42 else { throw ImageFormatError("not TIFF") }
         self.source = source
         self.base = base
         firstDirectory = Int(header.uint32(4, bigEndian: bigEndian))
+    }
+
+    /// Reads the structure which doesn't have the header of TIFF. All offsets in the structure are relative to the base.
+    init(_ source: any ByteSource, base: Int, byteOrder: String, firstDirectory: Int) throws {
+        bigEndian = try Self.isBigEndian(byteOrder)
+        self.source = source
+        self.base = base
+        self.firstDirectory = firstDirectory
+    }
+
+    private static func isBigEndian(_ byteOrder: String) throws -> Bool {
+        switch byteOrder {
+        case "MM": return true
+        case "II": return false
+        default: throw ImageFormatError("not TIFF")
+        }
     }
 
     /// The directories which are chained from the header and their descendants.

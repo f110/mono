@@ -159,6 +159,18 @@ final class ImageFileTest: XCTestCase {
         XCTAssertEqual(makerNote.lensName, "AF Micro-Nikkor 105mm f/2.8D or Sigma Macro 105mm F2.8 EX DG")
     }
 
+    func testMakerNoteOfGR() throws {
+        for (id, name) in [
+            ([31, 1], "18.3mm F2.8"), ([31, 4], "26.1mm F2.8"), ([31, 5], "26.1mm F2.8 GT-2 TC"), ([31, 255], nil),
+        ] as [([UInt8], String?)] {
+            var fixture = PhotoFixture()
+            fixture.grLensID = id
+            let makerNote = try XCTUnwrap(try write(fixture, "a.jpg").makerNote())
+            XCTAssertEqual(makerNote.lensID, "\(id[0]) \(id[1])")
+            XCTAssertEqual(makerNote.lensName, name)
+        }
+    }
+
     func testMakerNoteIsAbsent() throws {
         XCTAssertNil(try write(PhotoFixture(), "a.jpg").makerNote())
         XCTAssertNil(try write(PhotoFixture(), "a.heic").makerNote())
@@ -241,8 +253,10 @@ final class ImageFileTest: XCTestCase {
     func testBrokenFilesDoNotCrash() throws {
         let nef = try PhotoFixture().nef()
         let heic = try PhotoFixture().encoded(.heic)
+        var gr = PhotoFixture()
+        gr.grLensID = [31, 4]
         var generator = SplitMix64(state: 1)
-        for (name, data) in [("a.nef", nef), ("a.heic", heic)] {
+        for (name, data) in [("a.nef", nef), ("a.heic", heic), ("a.jpg", try gr.jpegWithMakerNote())] {
             for _ in 0..<200 {
                 var broken = data
                 for _ in 0..<20 {
