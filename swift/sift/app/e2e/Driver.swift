@@ -80,6 +80,7 @@ final class Driver {
         configuration.transport = googlePhotos
         configuration.tokenStore = MemoryTokenStore()
         configuration.authenticate = { [googlePhotos] in try googlePhotos.authenticate($0, scheme: $1) }
+        configuration.slideshowSecond = .milliseconds(200)
         self.configuration = configuration
         _ = Self.application
         // The menu takes the focus of the keyboard while it is open even if the application isn't active, so that the keys which the user typed for the other

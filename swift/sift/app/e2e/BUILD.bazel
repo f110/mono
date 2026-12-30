@@ -26,6 +26,7 @@ load("//build/rules/swift:def.bzl", "swift_test")
         "grid",
         "map",
         "search",
+        "slideshow",
         "upload",
     ]
 ]

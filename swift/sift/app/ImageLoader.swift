@@ -81,7 +81,6 @@ final class ImageLoader {
             requests[key]?.handlers.append(handler)
             return
         }
-        let url = library.url(of: photo)
         let library = library
         let completion = MainActorHandler { [weak self] (image: CGImage?) in
             let request = self?.requests.removeValue(forKey: key)
@@ -92,8 +91,7 @@ final class ImageLoader {
             }
         }
         let operation = BlockOperation {
-            let image = Self.decode(url, companion: companion, maxPixelSize: maxPixelSize)
-            completion(image ?? Self.storedPreview(of: photo, maxPixelSize: maxPixelSize, library: library))
+            completion(Self.preview(of: photo, maxPixelSize: maxPixelSize, library: library))
         }
         requests[key] = Request(operation: operation, handlers: [handler])
         previewQueue.addOperation(operation)
@@ -109,6 +107,12 @@ final class ImageLoader {
             guard let image = Self.decode(url, companion: companion, maxPixelSize: Int(max(size.width, size.height))) else { return }
             completion(image)
         }
+    }
+
+    /// Reads the image which is passed by `loadPreview`. It is nil when neither the file nor the thumbnail can be read.
+    nonisolated static func preview(of photo: Photo, maxPixelSize: Int, library: Library) -> CGImage? {
+        decode(library.url(of: photo), companion: photo.companion(for: maxPixelSize), maxPixelSize: maxPixelSize)
+            ?? storedPreview(of: photo, maxPixelSize: maxPixelSize, library: library)
     }
 
     private nonisolated static func decode(_ url: URL?, companion: Photo.Companion?, maxPixelSize: Int) -> CGImage? {

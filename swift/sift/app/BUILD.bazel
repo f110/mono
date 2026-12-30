@@ -19,6 +19,7 @@ swift_library(
         "PhotoViewController.swift",
         "SettingsView.swift",
         "SidebarView.swift",
+        "Slideshow.swift",
         "StatisticsView.swift",
         "UploadView.swift",
     ],

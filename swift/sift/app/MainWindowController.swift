@@ -5,7 +5,7 @@ import SiftXMP
 import SwiftUI
 
 /// The window to browse the photos.
-public final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSSearchFieldDelegate, PhotoActions {
+public final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSToolbarItemValidation, NSMenuItemValidation, NSSearchFieldDelegate, PhotoActions {
     public let model: BrowserModel
     public let uploads: UploadModel
 
@@ -19,6 +19,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     private let searchItem = NSSearchToolbarItem(itemIdentifier: .search)
     /// The text which was input to the search field.
     private var typedText = ""
+    private var slideshow: SlideshowController?
 
     init(model: BrowserModel, configuration: AppConfiguration) {
         self.model = model
@@ -125,6 +126,11 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
         window.toolbarStyle = .unified
+        // AppKit may not validate the items until the next event of the user.
+        trackChanges { [weak window] in
+            _ = model.ids.isEmpty
+            window?.toolbar?.validateVisibleItems()
+        }
 
         trackChanges { [weak self] in
             guard let self else { return }
@@ -213,6 +219,33 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         model.mode = mode
     }
 
+    public func startSlideshow(_ sender: Any?) {
+        guard let window else { return }
+        let defaults = configuration.defaults
+        let dialog = SlideshowDialog(defaults: defaults) { [weak window] response in
+            guard let window, let sheet = window.attachedSheet else { return }
+            window.endSheet(sheet, returnCode: response)
+        }
+        window.beginSheet(NSWindow(contentViewController: NSHostingController(rootView: dialog))) { [weak self] response in
+            guard response == .OK else { return }
+            self?.showSlideshow(SlideshowSettings(defaults: defaults))
+        }
+    }
+
+    private func showSlideshow(_ settings: SlideshowSettings) {
+        guard let screen = window?.screen ?? NSScreen.main else { return }
+        let controller = SlideshowController(library: model.library, ids: model.ids, settings: settings, second: configuration.slideshowSecond, screen: screen) {
+            [weak self] hasNoReadablePhoto in
+            self?.slideshow = nil
+            if hasNoReadablePhoto {
+                self?.model.errorMessages.append(
+                    BrowserModel.ErrorMessage(title: "スライドショーを表示できません", details: "読み込める写真がありません。"))
+            }
+        }
+        slideshow = controller
+        controller.start(from: model.ids.firstIndex(where: model.selection.contains) ?? 0)
+    }
+
     public func setInfoOverlay(_ sender: NSMenuItem) {
         guard let overlay = BrowserModel.InfoOverlay(rawValue: sender.tag) else { return }
         model.infoOverlay = overlay
@@ -291,6 +324,8 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         case #selector(showMode(_:)):
             menuItem.state = menuItem.tag == model.mode.rawValue ? .on : .off
             return true
+        case #selector(startSlideshow(_:)):
+            return !model.ids.isEmpty
         case #selector(setInfoOverlay(_:)):
             menuItem.state = menuItem.tag == model.infoOverlay.rawValue ? .on : .off
             return model.openedID != nil
@@ -322,6 +357,10 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
         }
     }
 
+    public func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        item.itemIdentifier != .slideshow || !model.ids.isEmpty
+    }
+
     private var selectedURLs: [URL] {
         do {
             return try model.library.urls(of: Array(model.selection))
@@ -334,7 +373,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
     // MARK: NSToolbarDelegate
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .space, .order, .space, .group, .space, .thumbnailWidth, .flexibleSpace, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
+        [.toggleSidebar, .sidebarTrackingSeparator, .mode, .space, .order, .space, .group, .space, .thumbnailWidth, .flexibleSpace, .slideshow, .saveAlbum, .search, .inspectorTrackingSeparator, .toggleInspector]
     }
 
     public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -351,6 +390,13 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate, N
             return hostingItem(identifier, "グループに分ける", GroupToggle(model: model))
         case .thumbnailWidth:
             return hostingItem(identifier, "サムネイルの大きさ", ThumbnailWidthSlider(model: model))
+        case .slideshow:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = "スライドショー"
+            item.toolTip = item.label
+            item.image = NSImage(systemSymbolName: "play.rectangle", accessibilityDescription: item.label)
+            item.action = #selector(PhotoActions.startSlideshow(_:))
+            return item
         case .saveAlbum:
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.label = "スマートアルバムとして保存"
@@ -390,6 +436,7 @@ extension NSToolbarItem.Identifier {
     fileprivate static let order = Self("order")
     fileprivate static let group = Self("group")
     fileprivate static let thumbnailWidth = Self("thumbnailWidth")
+    fileprivate static let slideshow = Self("slideshow")
     fileprivate static let saveAlbum = Self("saveAlbum")
     fileprivate static let search = Self("search")
 }
@@ -458,7 +505,7 @@ private struct ThumbnailWidthSlider: View {
             Image(systemName: "photo").imageScale(.large).accessibilityIdentifier("thumbnail-width-large")
         }
         .labelsHidden()
-        .frame(width: 148)
+        .frame(width: 100)
         .controlSize(.small)
         .padding(.horizontal, 8)
         .help("サムネイルの大きさ")

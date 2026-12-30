@@ -11,6 +11,7 @@ import SiftLibrary
     func setRating(_ sender: NSMenuItem)
     func setLabel(_ sender: NSMenuItem)
     func showMode(_ sender: NSMenuItem)
+    func startSlideshow(_ sender: Any?)
     func setInfoOverlay(_ sender: NSMenuItem)
     func showNextInfoOverlay(_ sender: Any?)
     func setOrderKey(_ sender: NSMenuItem)
@@ -86,6 +87,8 @@ enum MainMenu {
                 item.tag = mode.rawValue
                 return item
             } + [
+                .separator(),
+                NSMenuItem(title: "スライドショー…", action: #selector(PhotoActions.startSlideshow(_:)), keyEquivalent: ""),
                 .separator(),
                 NSMenuItem(title: "サムネイルを拡大", action: #selector(PhotoActions.enlargeThumbnails(_:)), keyEquivalent: ""),
                 NSMenuItem(title: "サムネイルを縮小", action: #selector(PhotoActions.shrinkThumbnails(_:)), keyEquivalent: ""),

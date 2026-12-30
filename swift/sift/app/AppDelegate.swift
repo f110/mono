@@ -12,6 +12,8 @@ public struct AppConfiguration {
     static let mapRectKey = "mapRect"
     static let modeKey = "mode"
     static let orderKey = "order"
+    static let slideshowIntervalKey = "slideshowInterval"
+    static let slideshowTransitionKey = "slideshowTransition"
     static let thumbnailWidthKey = "thumbnailWidth"
     static let groupedKey = "grouped"
     static let googleClientIDKey = "googleClientID"
@@ -25,6 +27,9 @@ public struct AppConfiguration {
     public var defaults = UserDefaults.standard
     /// AppKit saves the layout with this name only in the standard defaults. The layout isn't saved when it is nil.
     public var windowLayoutName: String? = "Main"
+
+    /// The length of a second in the slideshow. The tests shorten it.
+    public var slideshowSecond = Duration.seconds(1)
 
     public var chooseFolders: @MainActor () -> [URL] = {
         let panel = NSOpenPanel()
