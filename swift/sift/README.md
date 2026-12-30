@@ -60,4 +60,4 @@ bazel test //swift/sift/...
 
 `//swift/sift/app/e2e/...` は実際のウインドウを画面に表示して操作する。そのためログイン中のデスクトップで実行する必要がある。画面収録やアクセシビリティの権限は要らない。
 
-スクリーンショットは `bazel-testlogs/swift/sift/app/e2e/<テスト名>/test.outputs/` に出力される。
+スクリーンショットは `bazel-testlogs/swift/sift/app/e2e/<テスト名>/test.outputs/` に出力される。分割して実行するテストでは、`test.outputs` は `shard_<番号>_of_<分割数>` の下にある。

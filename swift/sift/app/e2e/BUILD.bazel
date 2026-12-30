@@ -10,6 +10,7 @@ load("//build/rules/swift:def.bzl", "swift_test")
             name.capitalize() + "Test.swift",
         ],
         resources = ["//swift/sift/geo:places"],
+        shard_count = shard_count,
         deps = [
             "//swift/sift/app",
             "//swift/sift/googlephotos/googlephotostest",
@@ -21,14 +22,14 @@ load("//build/rules/swift:def.bzl", "swift_test")
             "//swift/sift/xmp",
         ],
     )
-    for name in [
-        "edit",
-        "grid",
-        "map",
-        "search",
-        "slideshow",
-        "upload",
-    ]
+    for name, shard_count in {
+        "edit": 3,
+        "grid": 4,
+        "map": 1,
+        "search": 2,
+        "slideshow": 2,
+        "upload": 1,
+    }.items()
 ]
 
 swift_test(
