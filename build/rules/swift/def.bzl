@@ -27,6 +27,9 @@ xctest_runner = rule(
 def swift_test(name, srcs, deps = [], data = [], copts = [], **kwargs):
     """Defines the unit test which is written with XCTest and runs on macOS.
 
+    When shard_count is set, the tests are found from the symbols of the bundle. The tests which are inherited from the other class are not run then,
+    and the target fails if it has the tests in the private or nested classes or the names other than ASCII.
+
     Args:
         name: Name of the target
         srcs: Source files of the tests
