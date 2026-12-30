@@ -355,12 +355,40 @@ func (h *ReviewHandler) ResolveComment(ctx context.Context, req *connect.Request
 // review is approved because all comments are resolved, only the running agents are told so that they can continue the
 // work after the review.
 func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.RequestFinish]) (*connect.Response[api.ResponseFinish], error) {
-	r, err := h.store.Get(ctx, req.Msg.GetReviewId())
+	return h.finish(ctx, req.Msg.GetReviewId(), func(*review.Review) error { return nil })
+}
+
+type approveRequest struct {
+	reviewID string
+	round    int
+}
+
+// approve finishes the review only if it becomes approved. The round is the round which the agent reviewed, so that the
+// round started after that is not approved without the review.
+func (h *ReviewHandler) approve(ctx context.Context, req *connect.Request[approveRequest]) (*connect.Response[api.ResponseFinish], error) {
+	return h.finish(ctx, req.Msg.reviewID, func(r *review.Review) error {
+		if latest := r.LatestRound(); req.Msg.round != latest {
+			return xerrors.WithMessagef(review.ErrInvalidState, "the latest round is %d, not %d", latest, req.Msg.round)
+		}
+		if r.Unresolved() {
+			return xerrors.WithMessage(review.ErrInvalidState, "the review has the unresolved comments")
+		}
+		return nil
+	})
+}
+
+// finish finishes the review if check returns no error. check is called again when the review is updated because the
+// review may be changed while the agents are told.
+func (h *ReviewHandler) finish(ctx context.Context, reviewID string, check func(*review.Review) error) (*connect.Response[api.ResponseFinish], error) {
+	r, err := h.store.Get(ctx, reviewID)
 	if err != nil {
 		return nil, toReviewError(err)
 	}
 	if r.State != review.StateOpen {
 		return nil, toReviewError(xerrors.WithMessagef(review.ErrInvalidState, "the review is %s", r.State))
+	}
+	if err := check(r); err != nil {
+		return nil, toReviewError(err)
 	}
 	repo, err := openedRepository(h.config, r.Repository)
 	if err != nil {
@@ -370,7 +398,12 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 	if err != nil {
 		return nil, err
 	}
-	r, err = h.store.Update(ctx, r.ID, func(r *review.Review) error { return r.Finish(h.now()) })
+	r, err = h.store.Update(ctx, r.ID, func(r *review.Review) error {
+		if err := check(r); err != nil {
+			return err
+		}
+		return r.Finish(h.now())
+	})
 	if err != nil {
 		return nil, toReviewError(err)
 	}
@@ -558,14 +591,17 @@ func reviewerPrompt(r *review.Review, instructions string) string {
 	b.WriteString("You are the reviewer of the code review " + r.ID + " in Codexel. Review the changes below and comment on them by the " +
 		"add_review_comment tool of the codexel MCP server. Don't change the files and the commits. Don't reply to or resolve the comments, " +
 		"and don't start the next round. The user decides which comments are passed to the agent which created the changes.\n\n")
-	fmt.Fprintf(&b, "After commenting, wait for the next round by the following command even if you have no comment. It exits when a later round is open, or the "+
+	fmt.Fprintf(&b, "If you have no comment on the round after reviewing all the changes and the review has no unresolved comments, approve the review by the "+
+		"approve_review tool with round set to the round which you reviewed. The round to review now is %d. After the approval, you have nothing more to do. "+
+		"Don't approve the review in the other cases.\n\n", r.LatestRound())
+	fmt.Fprintf(&b, "If you didn't approve the review or the approval failed, wait for the next round by the following command. It exits when a later round is open, or the "+
 		"review is approved or discarded, and prints the state and the commits of the latest round as JSON. It may take hours, so run it in the background "+
 		"if you can. If it is stopped before that, run it again with the same arguments. Pass --addr if Codexel doesn't listen on the default address.\n\n"+
 		"    codexel wait-review --round %d %s\n\n", r.LatestRound(), r.ID)
 	b.WriteString("If state is REVIEW_STATE_OPEN, a later round is open. Read the comments and the replies by the list_review_comments tool with include_resolved, " +
 		"and review the difference between the commits which you reviewed last and the new commits, because multiple rounds may have been started since then. " +
 		"Comment only on the new problems and the resolved comments whose problems " +
-		"remain, because the unresolved comments are still passed to the agent. Then wait again with --round set to round of the JSON. " +
+		"remain, because the unresolved comments are still passed to the agent. Then approve the review or wait again in the same way with the round set to round of the JSON. " +
 		"If state is REVIEW_STATE_APPROVED or REVIEW_STATE_DISCARDED, the review ended and you have nothing more to do.\n\n")
 	b.WriteString("The changes (change ID: commit ID):\n")
 	for _, v := range r.Changes {

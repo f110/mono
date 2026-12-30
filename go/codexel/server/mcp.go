@@ -49,6 +49,11 @@ type reviewInput struct {
 	ReviewID string `json:"review_id" jsonschema:"ID of the review"`
 }
 
+type approveInput struct {
+	ReviewID string `json:"review_id" jsonschema:"ID of the review"`
+	Round    int    `json:"round" jsonschema:"Number of the reviewed round. The approval fails if a later round is started already"`
+}
+
 // NewMCPHandler returns the HTTP handler which serves MCP for the coding agents. The operations are done by the agent.
 func NewMCPHandler(h *ReviewHandler) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "codexel", Version: "v0.1.0"}, nil)
@@ -85,6 +90,10 @@ func NewMCPHandler(h *ReviewHandler) http.Handler {
 	addTool(s, "start_next_round", "Start the next round of the code review after addressing the comments. The current commits of the changes are recorded "+
 		"and the comments are moved to the lines of the anchors", h.StartNextRound, func(in reviewInput) (*api.RequestStartNextRound, error) {
 		return api.RequestStartNextRound_builder{ReviewId: &in.ReviewID}.Build(), nil
+	})
+	addTool(s, "approve_review", "Approve the code review. Only the reviewer started by Codexel calls it. Don't approve the changes which you created. "+
+		"It fails if the review has the unresolved comments", h.approve, func(in approveInput) (*approveRequest, error) {
+		return &approveRequest{reviewID: in.ReviewID, round: in.Round}, nil
 	})
 
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true})
