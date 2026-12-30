@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="1500" viewBox="0 0 1344 1500" role="img" aria-labelledby="title" font-family="'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Sans', 'Yu Gothic', Meiryo, sans-serif">
+  <title id="title">検証に合格した写真だけがカードから消える</title>
+  <defs>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="13" refX="12" refY="6.5" orient="auto">
+      <path d="M0 0L12 6.5L0 13z" fill="#c3c2b7"/>
+    </marker>
+  </defs>
+  <rect width="1344" height="1500" fill="#fff"/>
+  <text x="42" y="56" font-size="26.4" font-weight="700" fill="#1a1a19">検証に合格した写真だけがカードから消える</text>
+  <g fill="none" stroke="#c3c2b7" stroke-width="2">
+    <g marker-end="url(#arrow)">
+      <path d="M495 180V230"/>
+      <path d="M495 308V357"/>
+      <path d="M495 435V485"/>
+      <path d="M495 562V612"/>
+      <path d="M495 690V739"/>
+      <path d="M495 817V874"/>
+      <path d="M495 1008V1065"/>
+      <path d="M495 1199V1255"/>
+      <path d="M495 1333V1383"/>
+      <path d="M707 941H849"/>
+      <path d="M1061 980V1422H707"/>
+    </g>
+    <path d="M707 1132H1061"/>
+    <rect x="283" y="102" width="424" height="78" rx="14"/>
+    <rect x="283" y="230" width="424" height="78" rx="14"/>
+    <rect x="283" y="357" width="424" height="78" rx="14"/>
+    <rect x="283" y="485" width="424" height="78" rx="14"/>
+    <rect x="283" y="612" width="424" height="78" rx="14"/>
+    <rect x="283" y="739" width="424" height="78" rx="14"/>
+    <path d="M495 874L707 941L495 1008L283 941z"/>
+    <path d="M495 1065L707 1132L495 1199L283 1132z"/>
+    <rect x="849" y="902" width="424" height="78" rx="14"/>
+    <rect x="283" y="1255" width="424" height="78" rx="14" fill="#e4eef9" stroke="#2a78d6" stroke-width="3.5"/>
+    <rect x="283" y="1383" width="424" height="78" rx="14"/>
+  </g>
+  <g font-size="22.8" fill="#1a1a19" text-anchor="middle">
+    <text x="495" y="149">カードの写真を調べる</text>
+    <text x="495" y="276">ルールからコピー先を決める</text>
+    <text x="495" y="403">プレビューで写真を選ぶ</text>
+    <text x="495" y="530">名前の重複を確認して警告</text>
+    <text x="495" y="658">すべてのコピー先へコピー</text>
+    <text x="495" y="785">読み直してハッシュを照合</text>
+    <text x="495" y="948">すべて一致？</text>
+    <text x="495" y="1139">削除オプションあり？</text>
+    <text x="1061" y="948">カードに残して失敗を報告</text>
+    <text x="495" y="1302" font-weight="700">カードから削除</text>
+    <text x="495" y="1429">結果と枚数を表示</text>
+  </g>
+  <g font-size="19.8" fill="#52514e">
+    <text x="713" y="927">いいえ</text>
+    <text x="727" y="1118">いいえ</text>
+    <text x="513" y="1043">はい</text>
+    <text x="513" y="1234">はい</text>
+  </g>
+</svg>
