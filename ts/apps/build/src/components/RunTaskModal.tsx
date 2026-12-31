@@ -79,6 +79,8 @@ export const RunTaskModal: React.FC<Props> = ({ open, onClose, repositories }) =
     setSelectedJob(job)
     setParams({})
   }
+  const [revision, setRevision] = useState('')
+  const invalidRevision = revision !== '' && !/^[0-9a-f]{40}$/.test(revision)
   const missingRequiredParam = selectedJob?.params.some((param) => param.required && !params[param.name])
   const [error, setError] = useState<string | undefined>(undefined)
   const { mutate: InvokeJob, isPending } = useInvokeJob()
@@ -92,6 +94,7 @@ export const RunTaskModal: React.FC<Props> = ({ open, onClose, repositories }) =
         repositoryId: repository.id,
         jobName: selectedJob.name,
         params: params,
+        revision: revision,
       },
       {
         onSuccess: () => {
@@ -126,6 +129,14 @@ export const RunTaskModal: React.FC<Props> = ({ open, onClose, repositories }) =
                 <JobSelect repositoryId={repository?.id} onSelected={onJobSelected} />
               </FormControl>
 
+              <TextField
+                label="Commit"
+                helperText={invalidRevision ? 'Specify the full commit hash' : 'Leave empty to run on the tip of the default branch'}
+                error={invalidRevision}
+                value={revision}
+                onChange={(e) => setRevision(e.target.value.trim())}
+              />
+
               {selectedJob?.params.map((param) => (
                 <TextField
                   key={param.name}
@@ -143,7 +154,7 @@ export const RunTaskModal: React.FC<Props> = ({ open, onClose, repositories }) =
                   color="primary"
                   sx={{ textTransform: 'none' }}
                   onClick={startJob}
-                  disabled={missingRequiredParam}
+                  disabled={missingRequiredParam || invalidRevision}
                   loading={isPending}
                   loadingPosition="end"
                 >
