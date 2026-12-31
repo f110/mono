@@ -204,9 +204,19 @@ export declare type RequestSendPrompt = Message<"mono.codexel.RequestSendPrompt"
   paneId: string;
 
   /**
+   * text is the prompt. It must be empty if review_id is given.
+   *
    * @generated from field: string text = 2;
    */
   text: string;
+
+  /**
+   * review_id is the open review which the agent reviews and comments on by MCP. The agent is prompted in the same way as
+   * review_id of RequestStartAgent, but it keeps its working directory.
+   *
+   * @generated from field: string review_id = 3;
+   */
+  reviewId: string;
 };
 
 /**

@@ -52,7 +52,7 @@ If the tool failed, wait for the next round too. Wait by the following command. 
 
 If state is REVIEW_STATE_OPEN, a later round is open. Read the comments and the replies by the list_review_comments tool with include_resolved, and review the difference between the commits which you reviewed last and the new commits, because multiple rounds may have been started since then. Resolve your unresolved comments by the resolve_review_comment tool if the problem is fixed or the reply shows that no change is needed. If the problem remains, leave the comment unresolved and reply with the reason by the reply_review_comment tool. Comment only on the new problems and the resolved comments whose problems remain, because the unresolved comments are passed to the agent again. Then finish the round in the same way with the round set to round of the JSON. If state is REVIEW_STATE_APPROVED or REVIEW_STATE_DISCARDED, the review ended and you have nothing more to do.
 
-The changes (change ID: commit ID):
+The changes in the repository {{ .Repository }} (change ID: commit ID):
 {{ range .Changes }}- {{ .ChangeID }}: {{ .CommitID }}
 {{ end }}
 Review them by the following instructions.
@@ -650,11 +650,12 @@ func renderReviewerPrompt(r *review.Review, instructions string) (string, error)
 	var b strings.Builder
 	err := reviewerPromptTemplate.Execute(&b, struct {
 		ReviewID     string
+		Repository   string
 		Author       string
 		Round        int
 		Changes      []change
 		Instructions string
-	}{ReviewID: r.ID, Author: review.AuthorAgent, Round: r.LatestRound(), Changes: changes, Instructions: instructions})
+	}{ReviewID: r.ID, Repository: r.Repository, Author: review.AuthorAgent, Round: r.LatestRound(), Changes: changes, Instructions: instructions})
 	if err != nil {
 		return "", xerrors.WithStack(err)
 	}

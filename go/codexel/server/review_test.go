@@ -305,7 +305,7 @@ func TestGeneratedFiles(t *testing.T) {
 	assertion.Equal(t, generated, []string{"Cargo.lock", "api.pb.go", "marked.txt", "package-lock.json"})
 }
 
-func TestStartReviewAgent(t *testing.T) {
+func TestReviewAgent(t *testing.T) {
 	if *jjBinaryPath == "" {
 		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
 	}
@@ -330,6 +330,9 @@ func TestStartReviewAgent(t *testing.T) {
 	r := started.Msg.GetReview()
 	startAgent := func() (*connect.Response[api.ResponseStartAgent], error) {
 		return agents.Start(t.Context(), connect.NewRequest(api.RequestStartAgent_builder{ReviewId: new(r.GetId()), Kind: new("claude")}.Build()))
+	}
+	sendPrompt := func() (*connect.Response[api.ResponseSendPrompt], error) {
+		return agents.SendPrompt(t.Context(), connect.NewRequest(api.RequestSendPrompt_builder{PaneId: new("w1:p1"), ReviewId: new(r.GetId())}.Build()))
 	}
 
 	_, err = agents.Start(t.Context(), connect.NewRequest(api.RequestStartAgent_builder{ReviewId: new(r.GetId()), Kind: new("claude"), Cwd: new(repo)}.Build()))
@@ -361,10 +364,25 @@ func TestStartReviewAgent(t *testing.T) {
 	assertion.Contains(t, prompt, "request_review_changes")
 	assertion.Contains(t, prompt, "codexel wait-review --round 1 "+r.GetId())
 	assertion.Contains(t, prompt, "- "+r.GetChangeIds()[0]+": "+r.GetRounds()[0].GetCommits()[0].GetCommitId()+"\n")
+	assertion.Contains(t, prompt, repo)
+
+	_, err = agents.SendPrompt(t.Context(), connect.NewRequest(api.RequestSendPrompt_builder{PaneId: new("w1:p1"), ReviewId: new(r.GetId()), Text: new("text")}.Build()))
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	_, err = agents.SendPrompt(t.Context(), connect.NewRequest(api.RequestSendPrompt_builder{ReviewId: new(r.GetId())}.Build()))
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	assertion.Len(t, received(), len(reqs))
+	_, err = sendPrompt()
+	assertion.MustNoError(t, err)
+	reqs = received()[len(reqs):]
+	assertion.Equal(t, methods(reqs), []string{"agent.prompt"})
+	assertion.Equal(t, reqs[0].Params["target"], any("w1:p1"))
+	assertion.Equal(t, reqs[0].Params["text"], any(prompt))
 
 	_, err = h.Discard(t.Context(), connect.NewRequest(api.RequestDiscard_builder{ReviewId: new(r.GetId())}.Build()))
 	assertion.MustNoError(t, err)
 	_, err = startAgent()
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
+	_, err = sendPrompt()
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 }
 

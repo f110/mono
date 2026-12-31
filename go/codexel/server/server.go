@@ -86,7 +86,7 @@ type AgentHandler struct {
 
 var _ api.AgentServiceHandler = (*AgentHandler)(nil)
 
-// NewAgentHandler returns the handler of the agents. reviews is used to start the agent which reviews the review.
+// NewAgentHandler returns the handler of the agents. reviews is used to prompt the agent which reviews the review.
 // projectsDir is the directory of the transcripts of Claude Code.
 func NewAgentHandler(herdrClient *herdr.Client, coreClient *herdrcore.Client, conf *config.File, reviews *review.Store, projectsDir string) *AgentHandler {
 	return &AgentHandler{runtimes: &agentRuntimes{herdr: herdrClient, core: coreClient}, config: conf, reviews: reviews, projectsDir: projectsDir}
@@ -141,10 +141,21 @@ func (h *AgentHandler) ReadOutput(ctx context.Context, req *connect.Request[api.
 }
 
 func (h *AgentHandler) SendPrompt(ctx context.Context, req *connect.Request[api.RequestSendPrompt]) (*connect.Response[api.ResponseSendPrompt], error) {
-	if req.Msg.GetPaneId() == "" || req.Msg.GetText() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("pane_id and text are required"))
+	if req.Msg.GetPaneId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("pane_id is required"))
 	}
-	if err := h.runtimes.get(ctx).Prompt(ctx, req.Msg.GetPaneId(), req.Msg.GetText()); err != nil {
+	text := req.Msg.GetText()
+	if (text == "") == (req.Msg.GetReviewId() == "") {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("either text or review_id is required"))
+	}
+	if req.Msg.GetReviewId() != "" {
+		var err error
+		_, text, err = reviewAgent(ctx, h.config, h.reviews, req.Msg.GetReviewId())
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := h.runtimes.get(ctx).Prompt(ctx, req.Msg.GetPaneId(), text); err != nil {
 		return nil, toConnectError(err)
 	}
 	return connect.NewResponse(&api.ResponseSendPrompt{}), nil

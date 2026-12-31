@@ -1432,6 +1432,7 @@ type RequestSendPrompt struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_PaneId      *string                `protobuf:"bytes,1,opt,name=pane_id,json=paneId"`
 	xxx_hidden_Text        *string                `protobuf:"bytes,2,opt,name=text"`
+	xxx_hidden_ReviewId    *string                `protobuf:"bytes,3,opt,name=review_id,json=reviewId"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1483,14 +1484,29 @@ func (x *RequestSendPrompt) GetText() string {
 	return ""
 }
 
+func (x *RequestSendPrompt) GetReviewId() string {
+	if x != nil {
+		if x.xxx_hidden_ReviewId != nil {
+			return *x.xxx_hidden_ReviewId
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *RequestSendPrompt) SetPaneId(v string) {
 	x.xxx_hidden_PaneId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *RequestSendPrompt) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *RequestSendPrompt) SetReviewId(v string) {
+	x.xxx_hidden_ReviewId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *RequestSendPrompt) HasPaneId() bool {
@@ -1507,6 +1523,13 @@ func (x *RequestSendPrompt) HasText() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *RequestSendPrompt) HasReviewId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *RequestSendPrompt) ClearPaneId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_PaneId = nil
@@ -1517,11 +1540,17 @@ func (x *RequestSendPrompt) ClearText() {
 	x.xxx_hidden_Text = nil
 }
 
+func (x *RequestSendPrompt) ClearReviewId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ReviewId = nil
+}
+
 type RequestSendPrompt_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	PaneId *string
-	Text   *string
+	PaneId   *string
+	Text     *string
+	ReviewId *string
 }
 
 func (b0 RequestSendPrompt_builder) Build() *RequestSendPrompt {
@@ -1529,12 +1558,16 @@ func (b0 RequestSendPrompt_builder) Build() *RequestSendPrompt {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.PaneId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_PaneId = b.PaneId
 	}
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_Text = b.Text
+	}
+	if b.ReviewId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ReviewId = b.ReviewId
 	}
 	return m0
 }
@@ -21721,10 +21754,11 @@ const file_proto_codexel_codexel_proto_rawDesc = "" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x14\n" +
 	"\x05lines\x18\x02 \x01(\x05R\x05lines\"(\n" +
 	"\x12ResponseReadOutput\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"@\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"]\n" +
 	"\x11RequestSendPrompt\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\x14\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1b\n" +
+	"\treview_id\x18\x03 \x01(\tR\breviewId\"\x14\n" +
 	"\x12ResponseSendPrompt\">\n" +
 	"\x0fRequestSendKeys\x12\x17\n" +
 	"\apane_id\x18\x01 \x01(\tR\x06paneId\x12\x12\n" +

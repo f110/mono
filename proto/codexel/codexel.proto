@@ -260,7 +260,11 @@ message ResponseReadOutput {
 
 message RequestSendPrompt {
   string pane_id = 1;
-  string text    = 2;
+  // text is the prompt. It must be empty if review_id is given.
+  string text = 2;
+  // review_id is the open review which the agent reviews and comments on by MCP. The agent is prompted in the same way as
+  // review_id of RequestStartAgent, but it keeps its working directory.
+  string review_id = 3;
 }
 
 message ResponseSendPrompt {}
