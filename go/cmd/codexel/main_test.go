@@ -245,6 +245,7 @@ func TestInstallHooksWithoutSettings(t *testing.T) {
 }
 
 func TestSetupAgents(t *testing.T) {
+	assertion.MustNoError(t, logger.Init())
 	cases := []struct {
 		name     string
 		binaries []string
@@ -417,6 +418,7 @@ func TestCheckAgents(t *testing.T) {
 }
 
 func TestSetupAgentsFailsToRegisterMCPToOpencode(t *testing.T) {
+	assertion.MustNoError(t, logger.Init())
 	dir := t.TempDir()
 	assertion.MustNoError(t, os.WriteFile(filepath.Join(dir, "opencode"), []byte("#!/bin/sh\nexit 1\n"), 0755))
 	t.Setenv("PATH", dir)
