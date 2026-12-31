@@ -332,6 +332,13 @@ export declare type RequestInvokeJob = Message<"mono.build.bff.RequestInvokeJob"
    * @generated from field: map<string, string> params = 3;
    */
   params: { [key: string]: string };
+
+  /**
+   * revision is the full commit hash to run the job on. The tip of the default branch is used if it is empty.
+   *
+   * @generated from field: string revision = 4;
+   */
+  revision: string;
 };
 
 /**

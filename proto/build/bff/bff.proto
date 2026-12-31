@@ -113,6 +113,8 @@ message RequestInvokeJob {
   int32               repository_id = 1;
   string              job_name      = 2;
   map<string, string> params        = 3;
+  // revision is the full commit hash to run the job on. The tip of the default branch is used if it is empty.
+  string              revision      = 4;
 }
 
 message ResponseInvokeJob {}

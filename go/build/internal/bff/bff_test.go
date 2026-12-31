@@ -24,6 +24,7 @@ type fakeAPIClient struct {
 	api.APIClient
 	serverInfo *api.ResponseGetServerInfo
 	tasks      []*model.Task
+	invokeJob  *api.RequestInvokeJob
 }
 
 func (f *fakeAPIClient) GetServerInfo(_ context.Context, _ *api.RequestGetServerInfo, _ ...grpc.CallOption) (*api.ResponseGetServerInfo, error) {
@@ -38,6 +39,22 @@ func (f *fakeAPIClient) ListTasks(_ context.Context, req *api.RequestListTasks, 
 		}
 	}
 	return api.ResponseListTasks_builder{Tasks: tasks}.Build(), nil
+}
+
+func (f *fakeAPIClient) InvokeJob(_ context.Context, req *api.RequestInvokeJob, _ ...grpc.CallOption) (*api.ResponseInvokeJob, error) {
+	f.invokeJob = req
+	return api.ResponseInvokeJob_builder{TaskId: new(int32(10))}.Build(), nil
+}
+
+func TestBFF_InvokeJob(t *testing.T) {
+	apiClient := &fakeAPIClient{}
+	b := &BFF{apiClient: apiClient}
+
+	_, err := b.InvokeJob(context.Background(), connect.NewRequest(RequestInvokeJob_builder{RepositoryId: new(int32(1)), JobName: new("test"), Revision: new("abc")}.Build()))
+	assertion.MustNoError(t, err)
+	assertion.Equal(t, int32(1), apiClient.invokeJob.GetRepositoryId())
+	assertion.Equal(t, "test", apiClient.invokeJob.GetJobName())
+	assertion.Equal(t, "abc", apiClient.invokeJob.GetRevision())
 }
 
 func TestBFF_GetServerInfo(t *testing.T) {
