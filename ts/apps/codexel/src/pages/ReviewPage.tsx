@@ -549,7 +549,7 @@ export const ReviewPage = () => {
       <StartAgentDialog
         open={agentOpen}
         onClose={() => setAgentOpen(false)}
-        onStarted={(a) => setMessage({ text: `Started ${a.kind} (${a.workspaceLabel || a.paneId}) to review the changes`, error: false })}
+        onStarted={(a) => setMessage({ text: `Asked ${a.kind} (${a.workspaceLabel || a.paneId}) to review the changes`, error: false })}
         reviewId={reviewId}
       />
 
