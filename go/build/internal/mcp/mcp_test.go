@@ -113,12 +113,13 @@ func TestNew(t *testing.T) {
 
 	t.Run("invoke the job", func(t *testing.T) {
 		res := &api.ResponseInvokeJob{}
-		call(t, session, "invoke_job", map[string]any{"repository_id": 1, "job_name": "test", "params": map[string]string{"version": "v1.0.0"}}, res)
+		call(t, session, "invoke_job", map[string]any{"repository_id": 1, "job_name": "test", "params": map[string]string{"version": "v1.0.0"}, "revision": "abc"}, res)
 		assertion.Equal(t, int32(10), res.GetTaskId())
 		assertion.False(t, fake.invokeJob.HasTaskId())
 		assertion.Equal(t, int32(1), fake.invokeJob.GetRepositoryId())
 		assertion.Equal(t, "test", fake.invokeJob.GetJobName())
 		assertion.Equal(t, map[string]string{"version": "v1.0.0"}, fake.invokeJob.GetParams())
+		assertion.Equal(t, "abc", fake.invokeJob.GetRevision())
 	})
 
 	t.Run("list the tasks", func(t *testing.T) {

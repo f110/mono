@@ -49,6 +49,7 @@ type invokeJobInput struct {
 	RepositoryID int32             `json:"repository_id" jsonschema:"ID of the repository. See list_repositories"`
 	JobName      string            `json:"job_name" jsonschema:"Name of the job. See list_jobs"`
 	Params       map[string]string `json:"params,omitempty" jsonschema:"Parameters given to the job which declares params"`
+	Revision     string            `json:"revision,omitempty" jsonschema:"Full commit hash to run the job on. Omit to run on the tip of the default branch. The definition of the job is always the one in the default branch"`
 }
 
 type emptyInput struct{}
@@ -79,7 +80,7 @@ func newServer(s api.APIServer) *mcp.Server {
 	})
 	addTool(server, "invoke_job", "Invoke the job of the repository. The response has the ID of the started task", s.InvokeJob,
 		func(in invokeJobInput) *api.RequestInvokeJob {
-			return api.RequestInvokeJob_builder{RepositoryId: &in.RepositoryID, JobName: &in.JobName, Params: in.Params}.Build()
+			return api.RequestInvokeJob_builder{RepositoryId: &in.RepositoryID, JobName: &in.JobName, Params: in.Params, Revision: &in.Revision}.Build()
 		})
 	addTool(server, "list_artifacts", "List the artifacts of the task or the commit", s.ListArtifacts, func(in listArtifactsInput) *api.RequestListArtifacts {
 		return api.RequestListArtifacts_builder{TaskId: &in.TaskID, RepositoryId: &in.RepositoryID, Revision: &in.Revision}.Build()
