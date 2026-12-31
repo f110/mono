@@ -109,6 +109,10 @@ message RequestInvokeJob {
   // params is given to the job declaring params. It is ignored when task_id is specified
   // because the task inherits the params of the original task.
   map<string, string> params        = 4;
+  // revision is the full commit hash to run the job on. The tip of the default branch is used if it is empty.
+  // The definition of the job is always the one in the default branch.
+  // It is ignored when task_id is specified because the task runs on the revision of the original task.
+  string              revision      = 5;
 }
 
 message ResponseInvokeJob {

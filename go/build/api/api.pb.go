@@ -821,6 +821,7 @@ type RequestInvokeJob struct {
 	xxx_hidden_RepositoryId int32                  `protobuf:"varint,2,opt,name=repository_id,json=repositoryId"`
 	xxx_hidden_JobName      *string                `protobuf:"bytes,3,opt,name=job_name,json=jobName"`
 	xxx_hidden_Params       map[string]string      `protobuf:"bytes,4,rep,name=params" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_Revision     *string                `protobuf:"bytes,5,opt,name=revision"`
 	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
 	XXX_presence            [1]uint32
 	unknownFields           protoimpl.UnknownFields
@@ -883,23 +884,38 @@ func (x *RequestInvokeJob) GetParams() map[string]string {
 	return nil
 }
 
+func (x *RequestInvokeJob) GetRevision() string {
+	if x != nil {
+		if x.xxx_hidden_Revision != nil {
+			return *x.xxx_hidden_Revision
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *RequestInvokeJob) SetTaskId(v int32) {
 	x.xxx_hidden_TaskId = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *RequestInvokeJob) SetRepositoryId(v int32) {
 	x.xxx_hidden_RepositoryId = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *RequestInvokeJob) SetJobName(v string) {
 	x.xxx_hidden_JobName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *RequestInvokeJob) SetParams(v map[string]string) {
 	x.xxx_hidden_Params = v
+}
+
+func (x *RequestInvokeJob) SetRevision(v string) {
+	x.xxx_hidden_Revision = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *RequestInvokeJob) HasTaskId() bool {
@@ -923,6 +939,13 @@ func (x *RequestInvokeJob) HasJobName() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *RequestInvokeJob) HasRevision() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *RequestInvokeJob) ClearTaskId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_TaskId = 0
@@ -938,6 +961,11 @@ func (x *RequestInvokeJob) ClearJobName() {
 	x.xxx_hidden_JobName = nil
 }
 
+func (x *RequestInvokeJob) ClearRevision() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Revision = nil
+}
+
 type RequestInvokeJob_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -945,6 +973,7 @@ type RequestInvokeJob_builder struct {
 	RepositoryId *int32
 	JobName      *string
 	Params       map[string]string
+	Revision     *string
 }
 
 func (b0 RequestInvokeJob_builder) Build() *RequestInvokeJob {
@@ -952,18 +981,22 @@ func (b0 RequestInvokeJob_builder) Build() *RequestInvokeJob {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.TaskId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_TaskId = *b.TaskId
 	}
 	if b.RepositoryId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_RepositoryId = *b.RepositoryId
 	}
 	if b.JobName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_JobName = b.JobName
 	}
 	x.xxx_hidden_Params = b.Params
+	if b.Revision != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Revision = b.Revision
+	}
 	return m0
 }
 
@@ -4371,12 +4404,13 @@ const file_proto_build_api_api_proto_rawDesc = "" +
 	"\x0fRequestListJobs\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\x05R\frepositoryId\"=\n" +
 	"\x10ResponseListJobs\x12)\n" +
-	"\x04jobs\x18\x01 \x03(\v2\x15.mono.build.model.JobR\x04jobs\"\xec\x01\n" +
+	"\x04jobs\x18\x01 \x03(\v2\x15.mono.build.model.JobR\x04jobs\"\x88\x02\n" +
 	"\x10RequestInvokeJob\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x05R\x06taskId\x12#\n" +
 	"\rrepository_id\x18\x02 \x01(\x05R\frepositoryId\x12\x19\n" +
 	"\bjob_name\x18\x03 \x01(\tR\ajobName\x12D\n" +
-	"\x06params\x18\x04 \x03(\v2,.mono.build.api.RequestInvokeJob.ParamsEntryR\x06params\x1a9\n" +
+	"\x06params\x18\x04 \x03(\v2,.mono.build.api.RequestInvokeJob.ParamsEntryR\x06params\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\tR\brevision\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\",\n" +

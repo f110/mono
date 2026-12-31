@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -57,6 +58,8 @@ type apiService struct {
 
 // maxArtifactSize caps the total bytes accepted for a single artifact upload.
 const maxArtifactSize = 2 << 30 // 2 GiB
+
+var commitHashRegexp = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 var _ api.APIServer = (*apiService)(nil)
 
@@ -306,17 +309,37 @@ func (s *apiService) InvokeJob(ctx context.Context, req *api.RequestInvokeJob) (
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	revision, err := s.resolveDefaultBranchRevision(ctx, owner, repoName, repo.DefaultBranch)
-	if err != nil {
-		logger.Log.Warn("Failed to resolve default branch revision", logger.E(err), slog.String("owner", owner), slog.String("repo", repoName), slog.String("branch", repo.DefaultBranch))
-		return nil, status.Error(codes.Internal, "failed to resolve default branch revision")
+	revision, bazelVersion := req.GetRevision(), repo.BazelVersion
+	if revision == "" {
+		revision, err = s.resolveDefaultBranchRevision(ctx, owner, repoName, repo.DefaultBranch)
+		if err != nil {
+			logger.Log.Warn("Failed to resolve default branch revision", logger.E(err), slog.String("owner", owner), slog.String("repo", repoName), slog.String("branch", repo.DefaultBranch))
+			return nil, status.Error(codes.Internal, "failed to resolve default branch revision")
+		}
+	} else {
+		if !commitHashRegexp.MatchString(revision) {
+			return nil, status.Error(codes.InvalidArgument, "revision must be the full commit hash")
+		}
+		found, err := s.commitExists(ctx, repo.Name, owner, repoName, revision)
+		if err != nil {
+			logger.Log.Warn("Failed to get the commit", logger.E(err), slog.String("owner", owner), slog.String("repo", repoName), slog.String("revision", revision))
+			return nil, status.Error(codes.Internal, "failed to get the commit")
+		}
+		if !found {
+			return nil, status.Error(codes.NotFound, "commit not found")
+		}
+		bazelVersion, err = s.readBazelVersion(ctx, repo.Name, owner, repoName, revision)
+		if err != nil {
+			logger.Log.Warn("Failed to read the version of Bazel", logger.E(err), slog.String("owner", owner), slog.String("repo", repoName), slog.String("revision", revision))
+			return nil, status.Error(codes.Internal, "failed to read the version of Bazel")
+		}
 	}
 	newTasks, err := s.builder.Build(
 		ctx,
 		repo,
 		job,
 		revision,
-		repo.BazelVersion,
+		bazelVersion,
 		job.Command,
 		job.Targets,
 		job.Platforms,
@@ -351,6 +374,39 @@ func (s *apiService) resolveDefaultBranchRevision(ctx context.Context, owner, re
 		return "", err
 	}
 	return c.GetSHA(), nil
+}
+
+// commitExists reports whether revision, which is the full commit hash, is the commit in the repository.
+// gitDataRepo is the name of the repository in git-data-service.
+func (s *apiService) commitExists(ctx context.Context, gitDataRepo, owner, repoName, revision string) (bool, error) {
+	if s.gitDataClient != nil {
+		_, err := s.gitDataClient.GetCommit(ctx, &gitapi.RequestGetCommit{Repo: gitDataRepo, Sha: revision})
+		if status.Code(err) == codes.NotFound {
+			return false, nil
+		}
+		if err != nil {
+			return false, xerrors.WithStack(err)
+		}
+		return true, nil
+	}
+	_, res, err := s.githubClient.Repositories.GetCommit(ctx, owner, repoName, revision, nil)
+	// GitHub returns 422 if the hash is well-formed but the commit doesn't exist.
+	if res != nil && (res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusUnprocessableEntity) {
+		return false, nil
+	}
+	if err != nil {
+		return false, xerrors.WithStack(err)
+	}
+	return true, nil
+}
+
+// readBazelVersion returns the version of Bazel which the source tree of revision requires.
+// gitDataRepo is the name of the repository in git-data-service.
+func (s *apiService) readBazelVersion(ctx context.Context, gitDataRepo, owner, repoName, revision string) (string, error) {
+	if s.gitDataClient != nil {
+		return config.ReadBazelVersionFromGitDataService(ctx, s.gitDataClient, gitDataRepo, revision)
+	}
+	return config.ReadBazelVersionFromSpecifiedCommit(ctx, s.githubClient, owner, repoName, revision)
 }
 
 func (s *apiService) ForceStopTask(ctx context.Context, req *api.RequestForceStopTask) (*api.ResponseForceStopTask, error) {

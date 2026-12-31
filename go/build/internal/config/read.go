@@ -56,6 +56,21 @@ func ReadFromGitDataService(ctx context.Context, client gitapi.GitDataClient, gi
 	return readFromProvider(provider, owner, repoName)
 }
 
+// ReadBazelVersionFromSpecifiedCommit reads the version of Bazel at the commit via the GitHub API.
+func ReadBazelVersionFromSpecifiedCommit(ctx context.Context, githubClient *github.Client, owner, repoName, sha string) (string, error) {
+	provider, err := newGitHubProvider(ctx, githubClient, owner, repoName, sha)
+	if err != nil {
+		return "", err
+	}
+	return ReadBazelVersion(provider)
+}
+
+// ReadBazelVersionFromGitDataService reads the version of Bazel at ref via the git-data-service gRPC client.
+// See ReadFromGitDataService for gitDataRepo and ref.
+func ReadBazelVersionFromGitDataService(ctx context.Context, client gitapi.GitDataClient, gitDataRepo, ref string) (string, error) {
+	return ReadBazelVersion(newGitDataServiceProvider(ctx, client, gitDataRepo, ref))
+}
+
 func readFromProvider(provider Provider, owner, repoName string) (*Config, error) {
 	jobs, err := ReadJobsFromBuildDir(provider)
 	if err != nil {

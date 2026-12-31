@@ -86,6 +86,8 @@ proto の `API` サービス（`ListTasks`, `ListRepositories`, `SaveRepository`
   `repository_id + job_name` 指定時は Job 設定をデコードしデフォルトブランチの HEAD を解決してビルドする。
   HEAD の解決は git-data-service があればそちら、無ければ GitHub API にフォールバックする
   (`resolveDefaultBranchRevision`)。
+  `revision` にコミットハッシュ（40桁）を指定するとそのコミットに対して実行する。Job の定義は常にデフォルトブランチのものを使い、
+  Bazel のバージョンは指定したコミットの `.bazelversion` に従う。
 - `GetServerInfo` は MinIO の Bazel ミラーから利用可能な Bazel バージョン一覧を集め、DB スキーマバージョンと
   `ServerConfig`（情報ページ用の設定ビュー、シークレットは除外）を返す。
 

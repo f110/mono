@@ -62,14 +62,20 @@ func TestExtractRepositoryFromPayload(t *testing.T) {
 	}
 }
 
+const pastRevision = "0123456789abcdef0123456789abcdef01234567"
+
 type fakeBuilder struct {
 	Builder
 	job          *config.JobV2
+	revision     string
+	bazelVersion string
 	isMainBranch bool
 }
 
-func (b *fakeBuilder) Build(_ context.Context, _ *database.SourceRepository, job *config.JobV2, _, _, _ string, _, _ []string, _ string, isMainBranch bool) ([]*database.Task, error) {
+func (b *fakeBuilder) Build(_ context.Context, _ *database.SourceRepository, job *config.JobV2, revision, bazelVersion, _ string, _, _ []string, _ string, isMainBranch bool) ([]*database.Task, error) {
 	b.job = job
+	b.revision = revision
+	b.bazelVersion = bazelVersion
 	b.isMainBranch = isMainBranch
 	return []*database.Task{{Id: 1}}, nil
 }
@@ -80,6 +86,20 @@ type fakeGitDataClient struct {
 
 func (*fakeGitDataClient) GetReference(_ context.Context, _ *gitapi.RequestGetReference, _ ...grpc.CallOption) (*gitapi.ResponseGetReference, error) {
 	return &gitapi.ResponseGetReference{Ref: &gitapi.Reference{Hash: "abcdef"}}, nil
+}
+
+func (*fakeGitDataClient) GetCommit(_ context.Context, req *gitapi.RequestGetCommit, _ ...grpc.CallOption) (*gitapi.ResponseGetCommit, error) {
+	if req.GetRepo() != "heimdallr" || req.GetSha() != pastRevision {
+		return nil, status.Error(codes.NotFound, "commit not found")
+	}
+	return &gitapi.ResponseGetCommit{Commit: &gitapi.Commit{Sha: req.GetSha()}}, nil
+}
+
+func (*fakeGitDataClient) GetFile(_ context.Context, req *gitapi.RequestGetFile, _ ...grpc.CallOption) (*gitapi.ResponseGetFile, error) {
+	if req.GetRepo() != "heimdallr" || req.GetRef() != pastRevision || req.GetPath() != ".bazelversion" {
+		return nil, status.Error(codes.NotFound, "file not found")
+	}
+	return &gitapi.ResponseGetFile{Content: []byte("8.0.0\n")}, nil
 }
 
 func newJobDAO(t *testing.T, job *config.JobV2) *daotest.Job {
@@ -129,6 +149,45 @@ func TestInvokeJob(t *testing.T) {
 			}
 			assertion.MustNoError(t, err)
 			assertion.Equal(t, tc.Args, builder.job.Args)
+		})
+	}
+}
+
+func TestInvokeJob_revision(t *testing.T) {
+	logger.Init()
+
+	job := &config.JobV2{Name: "test", Command: "test", Targets: []string{"//..."}, Platforms: []string{"linux_amd64"}}
+
+	cases := []struct {
+		Name         string
+		Revision     string
+		WantRevision string
+		BazelVersion string
+		Code         codes.Code
+	}{
+		{Name: "Tip of the default branch", WantRevision: "abcdef", BazelVersion: "9.4.0"},
+		{Name: "Past commit", Revision: pastRevision, WantRevision: pastRevision, BazelVersion: "8.0.0"},
+		{Name: "Abbreviated hash", Revision: pastRevision[:7], Code: codes.InvalidArgument},
+		{Name: "Branch name", Revision: "master", Code: codes.InvalidArgument},
+		{Name: "Unknown commit", Revision: "ffffffffffffffffffffffffffffffffffffffff", Code: codes.NotFound},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			repoDAO := daotest.NewSourceRepository()
+			repoDAO.RegisterSelect(1, &database.SourceRepository{Id: 1, Name: "heimdallr", Url: "https://github.com/f110/heimdallr", DefaultBranch: "master", BazelVersion: "9.4.0"})
+			builder := &fakeBuilder{}
+			s := &apiService{
+				builder:       builder,
+				dao:           dao.Options{Repository: repoDAO, Job: newJobDAO(t, job)},
+				gitDataClient: &fakeGitDataClient{},
+			}
+
+			_, err := s.InvokeJob(context.Background(), api.RequestInvokeJob_builder{RepositoryId: new(int32(1)), JobName: new("test"), Revision: new(tc.Revision)}.Build())
+			assertion.Equal(t, tc.Code, status.Code(err))
+			assertion.Equal(t, tc.WantRevision, builder.revision)
+			assertion.Equal(t, tc.BazelVersion, builder.bazelVersion)
+			assertion.False(t, builder.isMainBranch)
 		})
 	}
 }
