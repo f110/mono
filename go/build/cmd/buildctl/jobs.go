@@ -42,7 +42,7 @@ func Jobs(rootCmd *cli.Command, endpoint *string) {
 	list.Flags().Int("repository-id", "Repository ID").Var(&repositoryID).Required()
 	jobs.AddCommand(list)
 
-	var jobName string
+	var jobName, revision string
 	invoke := &cli.Command{
 		Use: "invoke",
 		Run: func(ctx context.Context, _ *cli.Command, _ []string) error {
@@ -54,6 +54,7 @@ func Jobs(rootCmd *cli.Command, endpoint *string) {
 			job, err := apiClient.InvokeJob(ctx, api.RequestInvokeJob_builder{
 				RepositoryId: new(int32(repositoryID)),
 				JobName:      &jobName,
+				Revision:     &revision,
 			}.Build())
 			if err != nil {
 				return xerrors.WithStack(err)
@@ -64,6 +65,7 @@ func Jobs(rootCmd *cli.Command, endpoint *string) {
 	}
 	invoke.Flags().Int("repository-id", "Repository ID").Var(&repositoryID).Required()
 	invoke.Flags().String("name", "Job name").Var(&jobName)
+	invoke.Flags().String("revision", "Full commit hash to run the job on. The tip of the default branch is used if not specified").Var(&revision)
 	jobs.AddCommand(invoke)
 
 	jobs.AddCommand(manifestCommand(endpoint))
