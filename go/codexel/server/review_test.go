@@ -157,7 +157,7 @@ func TestReviewHandlerDiscard(t *testing.T) {
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 }
 
-func TestReviewHandlerApprove(t *testing.T) {
+func TestReviewHandlerReviewed(t *testing.T) {
 	if *jjBinaryPath == "" {
 		t.Skipf("Skip %s because -test.jj-binary is not set", t.Name())
 	}
@@ -169,13 +169,21 @@ func TestReviewHandlerApprove(t *testing.T) {
 	assertion.MustNoError(t, err)
 	id := started.Msg.GetReview().GetId()
 	approve := func(round int) (*connect.Response[api.ResponseFinish], error) {
-		return h.approve(t.Context(), connect.NewRequest(&approveRequest{reviewID: id, round: round}))
+		return h.approve(t.Context(), connect.NewRequest(&reviewedRequest{reviewID: id, round: round}))
+	}
+	requestChanges := func(round int) (*connect.Response[api.ResponseFinish], error) {
+		return h.requestChanges(t.Context(), connect.NewRequest(&reviewedRequest{reviewID: id, round: round}))
 	}
 	state := func() api.ReviewState {
 		got, err := h.Get(t.Context(), connect.NewRequest(api.RequestGetReview_builder{Id: new(id)}.Build()))
 		assertion.MustNoError(t, err)
 		return got.Msg.GetReview().GetState()
 	}
+
+	// The changes are not requested without the unresolved comments because the review would be approved.
+	_, err = requestChanges(1)
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
+	assertion.Equal(t, state(), api.ReviewState_REVIEW_STATE_OPEN)
 
 	// The review stays open if it has the unresolved comments.
 	added, err := h.AddComment(t.Context(), connect.NewRequest(api.RequestAddComment_builder{ReviewId: new(id), Body: new("fix")}.Build()))
@@ -184,17 +192,27 @@ func TestReviewHandlerApprove(t *testing.T) {
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 	assertion.Equal(t, state(), api.ReviewState_REVIEW_STATE_OPEN)
 
-	_, err = h.ResolveComment(t.Context(), connect.NewRequest(api.RequestResolveComment_builder{ReviewId: new(id), CommentId: new(added.Msg.GetComment().GetId()), Resolved: new(true)}.Build()))
+	res, err := requestChanges(1)
 	assertion.MustNoError(t, err)
+	assertion.Equal(t, res.Msg.GetReview().GetState(), api.ReviewState_REVIEW_STATE_FINISHED)
+	assertion.Equal(t, state(), api.ReviewState_REVIEW_STATE_FINISHED)
 
-	// The round started after the reviewed round is not approved.
+	// The round started after the reviewed round is not finished.
 	_, err = h.StartNextRound(t.Context(), connect.NewRequest(api.RequestStartNextRound_builder{ReviewId: new(id)}.Build()))
+	assertion.MustNoError(t, err)
+	_, err = requestChanges(1)
+	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
+	assertion.Contains(t, err.Error(), "the latest round is 2")
+	assertion.Equal(t, state(), api.ReviewState_REVIEW_STATE_OPEN)
+
+	_, err = h.ResolveComment(t.Context(), connect.NewRequest(api.RequestResolveComment_builder{ReviewId: new(id), CommentId: new(added.Msg.GetComment().GetId()), Resolved: new(true)}.Build()))
 	assertion.MustNoError(t, err)
 	_, err = approve(1)
 	assertion.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
+	assertion.Contains(t, err.Error(), "the latest round is 2")
 	assertion.Equal(t, state(), api.ReviewState_REVIEW_STATE_OPEN)
 
-	res, err := approve(2)
+	res, err = approve(2)
 	assertion.MustNoError(t, err)
 	assertion.Equal(t, res.Msg.GetReview().GetState(), api.ReviewState_REVIEW_STATE_APPROVED)
 	assertion.Equal(t, state(), api.ReviewState_REVIEW_STATE_APPROVED)
@@ -238,6 +256,10 @@ func TestReviewMCP(t *testing.T) {
 	text, isError = call("approve_review", map[string]any{"review_id": "01", "round": 1})
 	assertion.True(t, isError)
 	assertion.Contains(t, text, "unresolved comments")
+	// The agents to notify are found by the commits of the repository which must be opened.
+	text, isError = call("request_review_changes", map[string]any{"review_id": "01", "round": 1})
+	assertion.True(t, isError)
+	assertion.Contains(t, text, "is not opened")
 	_, isError = call("resolve_review_comment", map[string]any{"review_id": "01", "comment_id": added.GetComment().GetId()})
 	assertion.False(t, isError)
 
@@ -336,7 +358,9 @@ func TestStartReviewAgent(t *testing.T) {
 	assertion.Contains(t, prompt, r.GetId())
 	assertion.Contains(t, prompt, "add_review_comment")
 	assertion.Contains(t, prompt, "approve_review")
+	assertion.Contains(t, prompt, "request_review_changes")
 	assertion.Contains(t, prompt, "codexel wait-review --round 1 "+r.GetId())
+	assertion.Contains(t, prompt, "- "+r.GetChangeIds()[0]+": "+r.GetRounds()[0].GetCommits()[0].GetCommitId()+"\n")
 
 	_, err = h.Discard(t.Context(), connect.NewRequest(api.RequestDiscard_builder{ReviewId: new(r.GetId())}.Build()))
 	assertion.MustNoError(t, err)

@@ -5,13 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"path"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"text/template"
 	"time"
 
 	"connectrpc.com/connect"
@@ -36,7 +36,31 @@ const (
 	// watchBufferSize is the number of the reviews which wait for being sent to the client of Watch. The following reviews
 	// are dropped so that the slow client doesn't block the operations of the review.
 	watchBufferSize = 16
+
+	// reviewerPrompt is the template of the prompt to the agent which reviews the changes of the latest round.
+	reviewerPrompt = `You are the reviewer of the code review {{ .ReviewID }} in Codexel. Review the changes below and comment on them by the add_review_comment tool of the codexel MCP server. Don't change the files and the commits. Don't start the next round, because the agent which created the changes starts it after addressing the comments. Your comments are the comments whose author is {{ .Author }}. Don't reply to or resolve the comments of the user.
+
+After reviewing all the changes of the round, read the unresolved comments by the list_review_comments tool and do one of the following. Set round of the tools to the round which you reviewed. The round to review now is {{ .Round }}.
+
+- If any of your comments is unresolved, call the request_review_changes tool. It passes the unresolved comments to the agent which created the changes. Then wait for the next round.
+- If the review has no unresolved comments, approve the review by the approve_review tool. After the approval, you have nothing more to do.
+- If only the comments of the user are unresolved, call neither of them because the user finishes the round. Wait for the next round.
+
+If the tool failed, wait for the next round too. Wait by the following command. It exits when a later round is open, or the review is approved or discarded, and prints the state and the commits of the latest round as JSON. It may take hours, so run it in the background if you can. If it is stopped before that, run it again with the same arguments. Pass --addr if Codexel doesn't listen on the default address.
+
+    codexel wait-review --round {{ .Round }} {{ .ReviewID }}
+
+If state is REVIEW_STATE_OPEN, a later round is open. Read the comments and the replies by the list_review_comments tool with include_resolved, and review the difference between the commits which you reviewed last and the new commits, because multiple rounds may have been started since then. Resolve your unresolved comments by the resolve_review_comment tool if the problem is fixed or the reply shows that no change is needed. If the problem remains, leave the comment unresolved and reply with the reason by the reply_review_comment tool. Comment only on the new problems and the resolved comments whose problems remain, because the unresolved comments are passed to the agent again. Then finish the round in the same way with the round set to round of the JSON. If state is REVIEW_STATE_APPROVED or REVIEW_STATE_DISCARDED, the review ended and you have nothing more to do.
+
+The changes (change ID: commit ID):
+{{ range .Changes }}- {{ .ChangeID }}: {{ .CommitID }}
+{{ end }}
+Review them by the following instructions.
+
+{{ .Instructions }}`
 )
+
+var reviewerPromptTemplate = template.Must(template.New("reviewer").Parse(reviewerPrompt))
 
 type ReviewHandler struct {
 	config    *config.File
@@ -358,23 +382,45 @@ func (h *ReviewHandler) Finish(ctx context.Context, req *connect.Request[api.Req
 	return h.finish(ctx, req.Msg.GetReviewId(), func(*review.Review) error { return nil })
 }
 
-type approveRequest struct {
+// reviewedRequest is the request of the agent which reviewed the round.
+type reviewedRequest struct {
 	reviewID string
 	round    int
 }
 
-// approve finishes the review only if it becomes approved. The round is the round which the agent reviewed, so that the
-// round started after that is not approved without the review.
-func (h *ReviewHandler) approve(ctx context.Context, req *connect.Request[approveRequest]) (*connect.Response[api.ResponseFinish], error) {
+// approve finishes the review only if it becomes approved.
+func (h *ReviewHandler) approve(ctx context.Context, req *connect.Request[reviewedRequest]) (*connect.Response[api.ResponseFinish], error) {
 	return h.finish(ctx, req.Msg.reviewID, func(r *review.Review) error {
-		if latest := r.LatestRound(); req.Msg.round != latest {
-			return xerrors.WithMessagef(review.ErrInvalidState, "the latest round is %d, not %d", latest, req.Msg.round)
+		if err := checkReviewedRound(r, req.Msg.round); err != nil {
+			return err
 		}
 		if r.Unresolved() {
 			return xerrors.WithMessage(review.ErrInvalidState, "the review has the unresolved comments")
 		}
 		return nil
 	})
+}
+
+// requestChanges finishes the review only if the unresolved comments are passed to the agents which created the changes.
+func (h *ReviewHandler) requestChanges(ctx context.Context, req *connect.Request[reviewedRequest]) (*connect.Response[api.ResponseFinish], error) {
+	return h.finish(ctx, req.Msg.reviewID, func(r *review.Review) error {
+		if err := checkReviewedRound(r, req.Msg.round); err != nil {
+			return err
+		}
+		if !r.Unresolved() {
+			return xerrors.WithMessage(review.ErrInvalidState, "the review has no unresolved comments")
+		}
+		return nil
+	})
+}
+
+// checkReviewedRound returns the error if round, which the agent reviewed, is not the latest, so that the round started
+// after that is not finished without the review.
+func checkReviewedRound(r *review.Review, round int) error {
+	if latest := r.LatestRound(); round != latest {
+		return xerrors.WithMessagef(review.ErrInvalidState, "the latest round is %d, not %d", latest, round)
+	}
+	return nil
 }
 
 // finish finishes the review if check returns no error. check is called again when the review is updated because the
@@ -581,37 +627,38 @@ func reviewAgent(ctx context.Context, conf *config.File, store *review.Store, re
 	} else if err != nil {
 		return "", "", connect.NewError(connect.CodeInternal, err)
 	}
-	return r.Repository, reviewerPrompt(r, string(instructions)), nil
+	prompt, err := renderReviewerPrompt(r, string(instructions))
+	if err != nil {
+		return "", "", connect.NewError(connect.CodeInternal, err)
+	}
+	return r.Repository, prompt, nil
 }
 
-// reviewerPrompt is the prompt to the agent which reviews the changes of the latest round. instructions are the
+// renderReviewerPrompt returns the prompt to the agent which reviews the changes of the latest round. instructions are the
 // instructions of the repository.
-func reviewerPrompt(r *review.Review, instructions string) string {
-	var b strings.Builder
-	b.WriteString("You are the reviewer of the code review " + r.ID + " in Codexel. Review the changes below and comment on them by the " +
-		"add_review_comment tool of the codexel MCP server. Don't change the files and the commits. Don't reply to or resolve the comments, " +
-		"and don't start the next round. The user decides which comments are passed to the agent which created the changes.\n\n")
-	fmt.Fprintf(&b, "If you have no comment on the round after reviewing all the changes and the review has no unresolved comments, approve the review by the "+
-		"approve_review tool with round set to the round which you reviewed. The round to review now is %d. After the approval, you have nothing more to do. "+
-		"Don't approve the review in the other cases.\n\n", r.LatestRound())
-	fmt.Fprintf(&b, "If you didn't approve the review or the approval failed, wait for the next round by the following command. It exits when a later round is open, or the "+
-		"review is approved or discarded, and prints the state and the commits of the latest round as JSON. It may take hours, so run it in the background "+
-		"if you can. If it is stopped before that, run it again with the same arguments. Pass --addr if Codexel doesn't listen on the default address.\n\n"+
-		"    codexel wait-review --round %d %s\n\n", r.LatestRound(), r.ID)
-	b.WriteString("If state is REVIEW_STATE_OPEN, a later round is open. Read the comments and the replies by the list_review_comments tool with include_resolved, " +
-		"and review the difference between the commits which you reviewed last and the new commits, because multiple rounds may have been started since then. " +
-		"Comment only on the new problems and the resolved comments whose problems " +
-		"remain, because the unresolved comments are still passed to the agent. Then approve the review or wait again in the same way with the round set to round of the JSON. " +
-		"If state is REVIEW_STATE_APPROVED or REVIEW_STATE_DISCARDED, the review ended and you have nothing more to do.\n\n")
-	b.WriteString("The changes (change ID: commit ID):\n")
+func renderReviewerPrompt(r *review.Review, instructions string) (string, error) {
+	type change struct {
+		ChangeID string
+		CommitID string
+	}
+	var changes []change
 	for _, v := range r.Changes {
 		if commit, ok := r.Commit(r.LatestRound(), v); ok {
-			b.WriteString("- " + v + ": " + commit + "\n")
+			changes = append(changes, change{ChangeID: v, CommitID: commit})
 		}
 	}
-	b.WriteString("\nReview them by the following instructions.\n\n")
-	b.WriteString(instructions)
-	return b.String()
+	var b strings.Builder
+	err := reviewerPromptTemplate.Execute(&b, struct {
+		ReviewID     string
+		Author       string
+		Round        int
+		Changes      []change
+		Instructions string
+	}{ReviewID: r.ID, Author: review.AuthorAgent, Round: r.LatestRound(), Changes: changes, Instructions: instructions})
+	if err != nil {
+		return "", xerrors.WithStack(err)
+	}
+	return b.String(), nil
 }
 
 func (h *ReviewHandler) SetViewed(ctx context.Context, req *connect.Request[api.RequestSetViewed]) (*connect.Response[api.ResponseSetViewed], error) {

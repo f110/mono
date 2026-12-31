@@ -49,9 +49,9 @@ type reviewInput struct {
 	ReviewID string `json:"review_id" jsonschema:"ID of the review"`
 }
 
-type approveInput struct {
+type reviewedInput struct {
 	ReviewID string `json:"review_id" jsonschema:"ID of the review"`
-	Round    int    `json:"round" jsonschema:"Number of the reviewed round. The approval fails if a later round is started already"`
+	Round    int    `json:"round" jsonschema:"Number of the reviewed round. The tool fails if a later round is started already"`
 }
 
 // NewMCPHandler returns the HTTP handler which serves MCP for the coding agents. The operations are done by the agent.
@@ -68,7 +68,7 @@ func NewMCPHandler(h *ReviewHandler) http.Handler {
 		return &listCommentsRequest{reviewID: in.ReviewID, includeResolved: in.IncludeResolved}, nil
 	})
 	addTool(s, "add_review_comment", "Comment on the change of the code review. The lines are the lines in the latest round. "+
-		"The comment is passed to the agent which created the changes only if the user decides so", h.AddComment, func(in addCommentInput) (*api.RequestAddComment, error) {
+		"The comment is passed to the agent which created the changes when the round is finished", h.AddComment, func(in addCommentInput) (*api.RequestAddComment, error) {
 		side := api.DiffSide_DIFF_SIDE_UNSPECIFIED
 		if in.Side != "" {
 			v, ok := api.DiffSide_value["DIFF_SIDE_"+strings.ToUpper(in.Side)]
@@ -91,9 +91,13 @@ func NewMCPHandler(h *ReviewHandler) http.Handler {
 		"and the comments are moved to the lines of the anchors", h.StartNextRound, func(in reviewInput) (*api.RequestStartNextRound, error) {
 		return api.RequestStartNextRound_builder{ReviewId: &in.ReviewID}.Build(), nil
 	})
+	addTool(s, "request_review_changes", "Finish the round of the code review and pass the unresolved comments to the agent which created the changes. "+
+		"Only the reviewer started by Codexel calls it. It fails if the review has no unresolved comments", h.requestChanges, func(in reviewedInput) (*reviewedRequest, error) {
+		return &reviewedRequest{reviewID: in.ReviewID, round: in.Round}, nil
+	})
 	addTool(s, "approve_review", "Approve the code review. Only the reviewer started by Codexel calls it. Don't approve the changes which you created. "+
-		"It fails if the review has the unresolved comments", h.approve, func(in approveInput) (*approveRequest, error) {
-		return &approveRequest{reviewID: in.ReviewID, round: in.Round}, nil
+		"It fails if the review has the unresolved comments", h.approve, func(in reviewedInput) (*reviewedRequest, error) {
+		return &reviewedRequest{reviewID: in.ReviewID, round: in.Round}, nil
 	})
 
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true})
